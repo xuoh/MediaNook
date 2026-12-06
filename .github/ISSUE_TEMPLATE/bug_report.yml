@@ -1,0 +1,36 @@
+name: 问题反馈 (Bug Report)
+description: 反馈使用 MediaNook 时遇到的崩溃、异常或界面问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      description: 可在「设置 → 关于」中查看
+      placeholder: 例如 v5.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install_type
+    attributes:
+      label: 安装形态
+      options:
+        - 安装版 (.exe)
+        - 便携版 (.zip)
+        - 自行源码编译
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤
+      description: 请描述操作步骤、预期表现与实际现象
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 诊断日志（可选）
+      description: 可在「设置 → 关于 → 查看最近日志」中一键复制（已自动脱敏）
+      render: text

@@ -1,0 +1,789 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+
+import '../../domain/datasources/online_offline_cache_service.dart';
+import '../../domain/entities/media_enums.dart';
+import '../../domain/entities/online_source_entities.dart';
+import '../datasources/remote/windows_proxy_resolver.dart';
+
+/// Disk-backed persistent offline cache for all four online media types
+/// (`books`, `comics`, `videos`, `audios`) under `<dataDir>/online_offline_cache/`.
+///
+/// Uses SHA-256 deterministic keys and atomic temp-file rewrites so abrupt
+/// process exits never leave corrupted manifests or partial media files.
+class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
+  LocalOnlineOfflineCache({required String dataDirectoryPath})
+      : _rootDirPath = p.join(dataDirectoryPath, 'online_offline_cache');
+
+  final String _rootDirPath;
+
+  String get _booksDir => p.join(_rootDirPath, 'books');
+  String get _comicsDir => p.join(_rootDirPath, 'comics');
+  String get _imagesDir => p.join(_rootDirPath, 'images');
+  String get _videosDir => p.join(_rootDirPath, 'videos');
+  String get _audiosDir => p.join(_rootDirPath, 'audios');
+
+  static String _hashKey(String raw) =>
+      sha256.convert(utf8.encode(raw)).toString();
+
+  File _bookFile(String sourceUuid, String chapterUrl) =>
+      File(p.join(_booksDir, '${_hashKey('$sourceUuid::$chapterUrl')}.json'));
+
+  File _comicFile(String sourceUuid, String chapterUrl) =>
+      File(p.join(_comicsDir, '${_hashKey('$sourceUuid::$chapterUrl')}.json'));
+
+  File _imageFile(String imageUrl) =>
+      File(p.join(_imagesDir, '${_hashKey(imageUrl)}.bin'));
+
+  Directory _mediaStreamDir(
+    MediaType mediaType,
+    String sourceUuid,
+    String chapterUrl,
+  ) {
+    final base = mediaType == MediaType.video ? _videosDir : _audiosDir;
+    return Directory(p.join(base, _hashKey('$sourceUuid::$chapterUrl')));
+  }
+
+  File _mediaManifestFile(
+    MediaType mediaType,
+    String sourceUuid,
+    String chapterUrl,
+  ) =>
+      File(
+        p.join(
+          _mediaStreamDir(mediaType, sourceUuid, chapterUrl).path,
+          'manifest.json',
+        ),
+      );
+
+  Future<void> _atomicWriteBytes(File target, List<int> bytes) async {
+    final parent = target.parent;
+    if (!await parent.exists()) {
+      await parent.create(recursive: true);
+    }
+    final tmp = File(
+      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
+    await tmp.writeAsBytes(bytes, flush: true);
+    try {
+      if (await target.exists()) {
+        await target.delete();
+      }
+      await tmp.rename(target.path);
+    } catch (_) {
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (_) {}
+      rethrow;
+    }
+  }
+
+  @override
+  Future<OnlineBookChapterContent?> readBookChapter({
+    required String sourceUuid,
+    required String chapterUrl,
+  }) async {
+    final file = _bookFile(sourceUuid, chapterUrl);
+    if (!await file.exists()) return null;
+    try {
+      final decoded = jsonDecode(await file.readAsString(encoding: utf8));
+      if (decoded is! Map<String, dynamic>) return null;
+      final rawParas = decoded['paragraphs'];
+      final paragraphs = rawParas is List
+          ? rawParas.whereType<String>().toList(growable: false)
+          : const <String>[];
+      if (paragraphs.isEmpty) return null;
+      return OnlineBookChapterContent(
+        title: decoded['title'] as String? ?? '',
+        paragraphs: paragraphs,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> writeBookChapter({
+    required String sourceUuid,
+    required String chapterUrl,
+    required OnlineBookChapterContent content,
+  }) async {
+    if (content.paragraphs.isEmpty) return;
+    final payload = jsonEncode({
+      'title': content.title,
+      'paragraphs': content.paragraphs,
+    });
+    await _atomicWriteBytes(
+      _bookFile(sourceUuid, chapterUrl),
+      utf8.encode(payload),
+    );
+  }
+
+  @override
+  Future<Set<String>> listCachedBookChapterUrls({
+    required String sourceUuid,
+    required List<String> candidateUrls,
+  }) async {
+    final dir = Directory(_booksDir);
+    if (!await dir.exists()) return const {};
+    final out = <String>{};
+    for (final url in candidateUrls) {
+      if (await _bookFile(sourceUuid, url).exists()) {
+        out.add(url);
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<OnlineComicChapterPages?> readComicChapter({
+    required String sourceUuid,
+    required String chapterUrl,
+  }) async {
+    final file = _comicFile(sourceUuid, chapterUrl);
+    if (!await file.exists()) return null;
+    try {
+      final decoded = jsonDecode(await file.readAsString(encoding: utf8));
+      if (decoded is! Map<String, dynamic>) return null;
+      final rawUrls = decoded['imageUrls'];
+      final urls = rawUrls is List
+          ? rawUrls.whereType<String>().toList(growable: false)
+          : const <String>[];
+      if (urls.isEmpty) return null;
+      final headers = <String, String>{};
+      final rawHeaders = decoded['headers'];
+      if (rawHeaders is Map) {
+        rawHeaders.forEach((k, v) {
+          if (k is String && v is String) headers[k] = v;
+        });
+      }
+      return OnlineComicChapterPages(
+        title: decoded['title'] as String? ?? '',
+        imageUrls: urls,
+        headers: headers,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> writeComicChapter({
+    required String sourceUuid,
+    required String chapterUrl,
+    required OnlineComicChapterPages pages,
+  }) async {
+    if (pages.imageUrls.isEmpty) return;
+    final payload = jsonEncode({
+      'title': pages.title,
+      'imageUrls': pages.imageUrls,
+      if (pages.headers.isNotEmpty) 'headers': pages.headers,
+    });
+    await _atomicWriteBytes(
+      _comicFile(sourceUuid, chapterUrl),
+      utf8.encode(payload),
+    );
+  }
+
+  @override
+  Future<Uint8List?> readComicImage(String imageUrl) async {
+    final file = _imageFile(imageUrl);
+    if (!await file.exists()) return null;
+    try {
+      final bytes = await file.readAsBytes();
+      return bytes.isEmpty ? null : bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> writeComicImage(String imageUrl, Uint8List bytes) async {
+    if (bytes.isEmpty) return;
+    await _atomicWriteBytes(_imageFile(imageUrl), bytes);
+  }
+
+  @override
+  Future<Set<String>> listCachedComicChapterUrls({
+    required String sourceUuid,
+    required List<String> candidateUrls,
+  }) async {
+    final dir = Directory(_comicsDir);
+    if (!await dir.exists()) return const {};
+    final out = <String>{};
+    for (final url in candidateUrls) {
+      if (await _comicFile(sourceUuid, url).exists()) {
+        out.add(url);
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<CachedMediaStreamRecord?> readCachedMediaStream({
+    required String sourceUuid,
+    required String chapterUrl,
+    required MediaType mediaType,
+  }) async {
+    final manifest = _mediaManifestFile(mediaType, sourceUuid, chapterUrl);
+    if (!await manifest.exists()) return null;
+    try {
+      final decoded = jsonDecode(await manifest.readAsString(encoding: utf8));
+      if (decoded is! Map<String, dynamic>) return null;
+      final relEntry = decoded['entryFile'] as String? ?? '';
+      if (relEntry.isEmpty) return null;
+      final entryFile = File(p.join(manifest.parent.path, relEntry));
+      if (!await entryFile.exists()) return null;
+      return CachedMediaStreamRecord(
+        localPath: entryFile.path,
+        isHlsPlaylist: decoded['isHls'] as bool? ?? false,
+        mimeType: decoded['mimeType'] as String? ?? '',
+        lyrics: decoded['lyrics'] as String?,
+        sizeBytes: (decoded['sizeBytes'] as num?)?.toInt() ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<Set<String>> listCachedMediaStreamUrls({
+    required String sourceUuid,
+    required MediaType mediaType,
+    required List<String> candidateUrls,
+  }) async {
+    final baseDir = Directory(
+      mediaType == MediaType.video ? _videosDir : _audiosDir,
+    );
+    if (!await baseDir.exists()) return const {};
+    final out = <String>{};
+    for (final url in candidateUrls) {
+      if (await _mediaManifestFile(mediaType, sourceUuid, url).exists()) {
+        out.add(url);
+      }
+    }
+    return out;
+  }
+
+  HttpClient _buildHttpClient({
+    String? httpProxy,
+    bool followSystemProxy = true,
+  }) {
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20)
+      ..idleTimeout = const Duration(seconds: 25)
+      ..autoUncompress = true;
+    WindowsProxyResolver.configureHttpClient(
+      client,
+      manualProxy: httpProxy,
+      followSystemProxy: followSystemProxy,
+    );
+    return client;
+  }
+
+  Future<HttpClientResponse> _openGet(
+    HttpClient client,
+    Uri uri,
+    Map<String, String> headers,
+  ) async {
+    var current = uri;
+    for (var hops = 0; hops < 6; hops++) {
+      final req = await client.getUrl(current);
+      headers.forEach((k, v) {
+        final lower = k.toLowerCase();
+        if (lower == 'host' || lower == 'content-length') return;
+        req.headers.set(k, v);
+      });
+      if (req.headers.value(HttpHeaders.userAgentHeader) == null) {
+        req.headers.set(
+          HttpHeaders.userAgentHeader,
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        );
+      }
+      req.followRedirects = false;
+      final resp = await req.close();
+      if (resp.statusCode >= 300 && resp.statusCode < 400) {
+        final loc = resp.headers.value(HttpHeaders.locationHeader);
+        await resp.drain<void>();
+        if (loc == null || loc.trim().isEmpty) {
+          throw HttpException('Redirect without Location', uri: current);
+        }
+        current = current.resolve(loc.trim());
+        continue;
+      }
+      return resp;
+    }
+    throw HttpException('Too many redirects', uri: uri);
+  }
+
+  Future<Uint8List> _downloadBytes(
+    HttpClient client,
+    Uri uri,
+    Map<String, String> headers,
+  ) async {
+    final resp = await _openGet(client, uri, headers);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      await resp.drain<void>();
+      throw HttpException('HTTP ${resp.statusCode}', uri: uri);
+    }
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in resp) {
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
+  }
+
+  /// Strips fake PNG/JPG header padding prepended before MPEG-TS sync byte `0x47`.
+  static Uint8List _stripDisguisedTsHeader(Uint8List bytes) {
+    if (bytes.length < 188) return bytes;
+    if (bytes[0] == 0x47 && bytes[188] == 0x47) return bytes;
+    final limit = bytes.length - 376;
+    final scanEnd = limit > 4096 ? 4096 : limit;
+    for (var i = 1; i < scanEnd; i++) {
+      if (bytes[i] == 0x47 &&
+          bytes[i + 188] == 0x47 &&
+          bytes[i + 376] == 0x47) {
+        return Uint8List.sublistView(bytes, i);
+      }
+    }
+    return bytes;
+  }
+
+  static String _guessMediaExtension(
+    Uri uri,
+    String mimeType,
+    MediaType mediaType,
+  ) {
+    final pathLower = uri.path.toLowerCase();
+    for (final ext in const [
+      '.mp4',
+      '.mkv',
+      '.webm',
+      '.mov',
+      '.m4v',
+      '.ts',
+      '.mp3',
+      '.flac',
+      '.m4a',
+      '.m4b',
+      '.ogg',
+      '.opus',
+      '.wav',
+      '.aac',
+    ]) {
+      if (pathLower.endsWith(ext)) return ext;
+    }
+    final mime = mimeType.toLowerCase();
+    if (mime.contains('mp4')) return '.mp4';
+    if (mime.contains('webm')) return '.webm';
+    if (mime.contains('matroska')) return '.mkv';
+    if (mime.contains('flac')) return '.flac';
+    if (mime.contains('mpeg')) return '.mp3';
+    if (mime.contains('ogg')) return '.ogg';
+    if (mime.contains('wav')) return '.wav';
+    return mediaType == MediaType.video ? '.mp4' : '.mp3';
+  }
+
+  @override
+  Future<CachedMediaStreamRecord> downloadAndCacheMediaStream({
+    required String sourceUuid,
+    required String chapterUrl,
+    required MediaType mediaType,
+    required String streamUrl,
+    Map<String, String> headers = const {},
+    String? lyrics,
+    String? httpProxy,
+    bool followSystemProxy = true,
+    bool Function()? isCancelled,
+  }) async {
+    final targetUri = Uri.parse(streamUrl.trim());
+    final dir = _mediaStreamDir(mediaType, sourceUuid, chapterUrl);
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+
+    final client = _buildHttpClient(
+      httpProxy: httpProxy,
+      followSystemProxy: followSystemProxy,
+    );
+    try {
+      final resp = await _openGet(client, targetUri, headers);
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        await resp.drain<void>();
+        throw HttpException('HTTP ${resp.statusCode}', uri: targetUri);
+      }
+
+      final mime = resp.headers.contentType?.mimeType ?? '';
+      final urlLooksHls = targetUri.path.toLowerCase().contains('.m3u8');
+      final mimeLooksHls = mime.toLowerCase().contains('mpegurl');
+
+      if (urlLooksHls || mimeLooksHls) {
+        final rawText = await resp.transform(utf8.decoder).join();
+        if (rawText.trimLeft().startsWith('#EXTM3U')) {
+          return await _cacheHlsPlaylist(
+            client: client,
+            playlistUri: targetUri,
+            playlistText: rawText,
+            headers: headers,
+            dir: dir,
+            mediaType: mediaType,
+            sourceUuid: sourceUuid,
+            chapterUrl: chapterUrl,
+            lyrics: lyrics,
+            isCancelled: isCancelled,
+          );
+        }
+        // Fallback: save bytes directly if content wasn't actually M3U8.
+        final bytes = utf8.encode(rawText);
+        final ext = _guessMediaExtension(targetUri, mime, mediaType);
+        final mediaFile = File(p.join(dir.path, 'media$ext'));
+        await _atomicWriteBytes(mediaFile, bytes);
+        return await _writeStreamManifest(
+          mediaType: mediaType,
+          sourceUuid: sourceUuid,
+          chapterUrl: chapterUrl,
+          entryFileName: 'media$ext',
+          isHls: false,
+          mimeType: mime,
+          lyrics: lyrics,
+          sizeBytes: bytes.length,
+        );
+      }
+
+      // Direct stream (MP4 / MP3 / FLAC / etc.): stream straight to disk.
+      final ext = _guessMediaExtension(targetUri, mime, mediaType);
+      final mediaFile = File(p.join(dir.path, 'media$ext'));
+      final tmpFile = File(
+        '${mediaFile.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+      );
+      final sink = tmpFile.openWrite();
+      var totalBytes = 0;
+      try {
+        await for (final chunk in resp) {
+          if (isCancelled?.call() == true) {
+            throw StateError('Cancelled');
+          }
+          sink.add(chunk);
+          totalBytes += chunk.length;
+        }
+        await sink.flush();
+        await sink.close();
+        if (totalBytes == 0) {
+          throw StateError('Empty media stream response');
+        }
+        if (await mediaFile.exists()) {
+          await mediaFile.delete();
+        }
+        await tmpFile.rename(mediaFile.path);
+      } catch (_) {
+        try {
+          await sink.close();
+        } catch (_) {}
+        try {
+          if (await tmpFile.exists()) await tmpFile.delete();
+        } catch (_) {}
+        rethrow;
+      }
+
+      return await _writeStreamManifest(
+        mediaType: mediaType,
+        sourceUuid: sourceUuid,
+        chapterUrl: chapterUrl,
+        entryFileName: 'media$ext',
+        isHls: false,
+        mimeType: mime,
+        lyrics: lyrics,
+        sizeBytes: totalBytes,
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<CachedMediaStreamRecord> _cacheHlsPlaylist({
+    required HttpClient client,
+    required Uri playlistUri,
+    required String playlistText,
+    required Map<String, String> headers,
+    required Directory dir,
+    required MediaType mediaType,
+    required String sourceUuid,
+    required String chapterUrl,
+    String? lyrics,
+    bool Function()? isCancelled,
+  }) async {
+    var activeUri = playlistUri;
+    var activeText = playlistText;
+
+    // Resolve Master Playlist -> pick highest-bandwidth variant media playlist.
+    if (activeText.contains('#EXT-X-STREAM-INF')) {
+      final lines = const LineSplitter().convert(activeText);
+      Uri? bestUri;
+      var bestBw = -1;
+      for (var i = 0; i < lines.length; i++) {
+        final line = lines[i].trim();
+        if (line.startsWith('#EXT-X-STREAM-INF')) {
+          final bwMatch = RegExp(r'BANDWIDTH=(\d+)').firstMatch(line);
+          final bw = int.tryParse(bwMatch?.group(1) ?? '') ?? 0;
+          for (var j = i + 1; j < lines.length; j++) {
+            final next = lines[j].trim();
+            if (next.isEmpty || next.startsWith('#')) continue;
+            if (bw >= bestBw) {
+              bestBw = bw;
+              bestUri = activeUri.resolve(next);
+            }
+            break;
+          }
+        }
+      }
+      if (bestUri != null) {
+        final variantBytes = await _downloadBytes(client, bestUri, headers);
+        activeUri = bestUri;
+        activeText = utf8.decode(variantBytes, allowMalformed: true);
+      }
+    }
+
+    final lines = const LineSplitter().convert(activeText);
+    final keyUrls = <String, String>{};
+    final segmentTasks = <({int lineIdx, Uri uri, String fileName})>[];
+    var segCounter = 0;
+    var keyCounter = 0;
+
+    final rewritten = List<String>.of(lines);
+    final keyUriRegex = RegExp(r'URI="([^"]+)"');
+
+    for (var i = 0; i < lines.length; i++) {
+      final trimmed = lines[i].trim();
+      if (trimmed.isEmpty) continue;
+      if (trimmed.startsWith('#EXT-X-KEY') || trimmed.startsWith('#EXT-X-MAP')) {
+        final m = keyUriRegex.firstMatch(trimmed);
+        if (m != null) {
+          final rawKeyUri = m.group(1)!;
+          final resolved = activeUri.resolve(rawKeyUri).toString();
+          final localName = keyUrls.putIfAbsent(
+            resolved,
+            () => 'key_${keyCounter++}.bin',
+          );
+          rewritten[i] = trimmed.replaceFirst(
+            'URI="$rawKeyUri"',
+            'URI="$localName"',
+          );
+        }
+        continue;
+      }
+      if (trimmed.startsWith('#')) continue;
+      final segUri = activeUri.resolve(trimmed);
+      final fileName =
+          'seg_${(segCounter++).toString().padLeft(5, '0')}.ts';
+      segmentTasks.add((lineIdx: i, uri: segUri, fileName: fileName));
+      rewritten[i] = fileName;
+    }
+
+    if (segmentTasks.isEmpty) {
+      throw StateError('HLS playlist contains zero media segments');
+    }
+
+    var totalBytes = 0;
+    // Download encryption keys / init segments first.
+    for (final entry in keyUrls.entries) {
+      if (isCancelled?.call() == true) throw StateError('Cancelled');
+      final bytes = await _downloadBytes(client, Uri.parse(entry.key), headers);
+      await _atomicWriteBytes(File(p.join(dir.path, entry.value)), bytes);
+      totalBytes += bytes.length;
+    }
+
+    // Download media segments with bounded 3-way concurrency.
+    var nextSeg = 0;
+    Object? firstError;
+    Future<void> worker() async {
+      while (firstError == null) {
+        if (isCancelled?.call() == true) {
+          firstError ??= StateError('Cancelled');
+          return;
+        }
+        if (nextSeg >= segmentTasks.length) return;
+        final task = segmentTasks[nextSeg++];
+        try {
+          final raw = await _downloadBytes(client, task.uri, headers);
+          final cleaned = _stripDisguisedTsHeader(raw);
+          await _atomicWriteBytes(File(p.join(dir.path, task.fileName)), cleaned);
+          totalBytes += cleaned.length;
+        } catch (e) {
+          firstError ??= e;
+          return;
+        }
+      }
+    }
+
+    await Future.wait([for (var w = 0; w < 3; w++) worker()]);
+    if (firstError != null) {
+      try {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      } catch (_) {}
+      throw firstError!;
+    }
+
+    final playlistBytes = utf8.encode('${rewritten.join('\n')}\n');
+    await _atomicWriteBytes(File(p.join(dir.path, 'index.m3u8')), playlistBytes);
+    totalBytes += playlistBytes.length;
+
+    return _writeStreamManifest(
+      mediaType: mediaType,
+      sourceUuid: sourceUuid,
+      chapterUrl: chapterUrl,
+      entryFileName: 'index.m3u8',
+      isHls: true,
+      mimeType: 'application/vnd.apple.mpegurl',
+      lyrics: lyrics,
+      sizeBytes: totalBytes,
+    );
+  }
+
+  Future<CachedMediaStreamRecord> _writeStreamManifest({
+    required MediaType mediaType,
+    required String sourceUuid,
+    required String chapterUrl,
+    required String entryFileName,
+    required bool isHls,
+    required String mimeType,
+    String? lyrics,
+    required int sizeBytes,
+  }) async {
+    final manifestFile = _mediaManifestFile(mediaType, sourceUuid, chapterUrl);
+    final payload = jsonEncode({
+      'entryFile': entryFileName,
+      'isHls': isHls,
+      'mimeType': mimeType,
+      if (lyrics != null && lyrics.isNotEmpty) 'lyrics': lyrics,
+      'sizeBytes': sizeBytes,
+    });
+    await _atomicWriteBytes(manifestFile, utf8.encode(payload));
+    return CachedMediaStreamRecord(
+      localPath: p.join(manifestFile.parent.path, entryFileName),
+      isHlsPlaylist: isHls,
+      mimeType: mimeType,
+      lyrics: lyrics,
+      sizeBytes: sizeBytes,
+    );
+  }
+
+  @override
+  Future<OnlineOfflineCacheStats> getStats() async {
+    var totalBytes = 0;
+
+    Future<int> scanFlatDir(String path) async {
+      final dir = Directory(path);
+      if (!await dir.exists()) return 0;
+      var count = 0;
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        if (entity.path.endsWith('.tmp')) continue;
+        count++;
+        try {
+          totalBytes += (await entity.stat()).size;
+        } catch (_) {}
+      }
+      return count;
+    }
+
+    Future<int> scanMediaStreamRoot(String path) async {
+      final dir = Directory(path);
+      if (!await dir.exists()) return 0;
+      var count = 0;
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! Directory) continue;
+        final manifest = File(p.join(entity.path, 'manifest.json'));
+        if (await manifest.exists()) count++;
+        await for (final child in entity.list(recursive: true, followLinks: false)) {
+          if (child is File && !child.path.endsWith('.tmp')) {
+            try {
+              totalBytes += (await child.stat()).size;
+            } catch (_) {}
+          }
+        }
+      }
+      return count;
+    }
+
+    final books = await scanFlatDir(_booksDir);
+    final comics = await scanFlatDir(_comicsDir);
+    final images = await scanFlatDir(_imagesDir);
+    final videos = await scanMediaStreamRoot(_videosDir);
+    final audios = await scanMediaStreamRoot(_audiosDir);
+    return OnlineOfflineCacheStats(
+      cachedBookChapters: books,
+      cachedComicChapters: comics,
+      cachedComicImages: images,
+      cachedVideoEpisodes: videos,
+      cachedAudioTracks: audios,
+      totalBytes: totalBytes,
+    );
+  }
+
+  @override
+  Future<void> clearCachedChapters({
+    required String sourceUuid,
+    required MediaType mediaType,
+    required List<String> chapterUrls,
+  }) async {
+    for (final url in chapterUrls) {
+      switch (mediaType) {
+        case MediaType.book:
+          try {
+            final f = _bookFile(sourceUuid, url);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+        case MediaType.comic:
+          final manifest = await readComicChapter(
+            sourceUuid: sourceUuid,
+            chapterUrl: url,
+          );
+          if (manifest != null) {
+            for (final imgUrl in manifest.imageUrls) {
+              try {
+                final imgFile = _imageFile(imgUrl);
+                if (await imgFile.exists()) await imgFile.delete();
+              } catch (_) {}
+            }
+          }
+          try {
+            final f = _comicFile(sourceUuid, url);
+            if (await f.exists()) await f.delete();
+          } catch (_) {}
+        case MediaType.video:
+        case MediaType.audio:
+          try {
+            final d = _mediaStreamDir(mediaType, sourceUuid, url);
+            if (await d.exists()) await d.delete(recursive: true);
+          } catch (_) {}
+      }
+    }
+  }
+
+  @override
+  Future<void> clearWorkCache({
+    required String sourceUuid,
+    required List<String> chapterUrls,
+    required bool isComic,
+  }) =>
+      clearCachedChapters(
+        sourceUuid: sourceUuid,
+        mediaType: isComic ? MediaType.comic : MediaType.book,
+        chapterUrls: chapterUrls,
+      );
+
+  @override
+  Future<void> clearAll() async {
+    final root = Directory(_rootDirPath);
+    if (await root.exists()) {
+      try {
+        await root.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+}

@@ -1,0 +1,3281 @@
+{
+  "@@locale": "en",
+  "ttsTitle": "Read aloud",
+  "ttsFromHere": "Read from here",
+  "ttsResume": "Resume listening",
+  "ttsReturn": "Return to spoken text",
+  "ttsOffline": "Use Windows offline voice",
+  "ttsSystemDefault": "System default voice",
+  "ttsRemoteNotice": "An HTTP backend receives the current and next two passages. Use only trusted endpoints. Credentials and rules are excluded from backups.",
+  "ttsLegado": "Paste one Legado httpTTS JSON rule (declarative GET / POST, no scripts)",
+  "ttsDictionary": "Enable pronunciation replacements",
+  "ttsRules": "One per line: text => pronunciation or re:pattern => replacement. Leave the replacement empty to skip matches.",
+  "ttsEndChapter": "Stop after this chapter",
+  "ttsTimerOff": "No timer",
+  "ttsPrevious": "Previous passage",
+  "ttsNext": "Next passage",
+  "ttsToggle": "Pause / resume speech",
+  "ttsStop": "Stop reading aloud",
+  "ttsPreparing": "Preparing speech…",
+  "ttsVoiceHelp": "Missing a voice? Install a speech pack in Windows language settings.",
+  "ttsConfigError": "Could not read or save settings. Check the endpoint, rules, dictionary and system encryption permissions.",
+  "ttsFailure": "Speech or playback failed. Retry or switch to a system voice.",
+  "ttsMinutes": "{minutes} min",
+  "@ttsMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "ttsEngineOpenAi": "OpenAI / Fish Audio",
+  "ttsEngineLegado": "Legado httpTTS",
+  "ttsEndpointLabel": "Endpoint",
+  "ttsModelLabel": "Model",
+  "ttsVoiceLabel": "Voice",
+  "ttsApiKeyLabel": "API Key",
+  "ttsLegadoRuleLabel": "Voice / Rule",
+  "ttsSettingsSubtitle": "Configure offline or HTTP speech engines, voices, and pronunciation rules",
+  "ttsFetchModelsVoices": "Fetch models & voices",
+  "ttsFetching": "Fetching…",
+  "ttsFetchSummaryServer": "Fetched {models} models · {voices} voices",
+  "@ttsFetchSummaryServer": {
+    "placeholders": {
+      "models": { "type": "int" },
+      "voices": { "type": "int" }
+    }
+  },
+  "ttsFetchSummaryPresetVoices": "Fetched {models} models · Server has no voice list; loaded presets",
+  "@ttsFetchSummaryPresetVoices": {
+    "placeholders": {
+      "models": { "type": "int" }
+    }
+  },
+  "ttsFetchSummaryServerVoices": "Fetched {voices} voices · Loaded {models} preset models",
+  "@ttsFetchSummaryServerVoices": {
+    "placeholders": {
+      "voices": { "type": "int" },
+      "models": { "type": "int" }
+    }
+  },
+  "ttsFetchSummaryNoVoices": "Connected · No voices returned (enter reference_id or leave blank for default)",
+  "ttsProtocolFishAudio": "Detected: Fish Audio",
+  "ttsProtocolOpenAi": "Protocol: OpenAI-compatible",
+  "ttsSelectFromList": "Quick pick",
+  "ttsSearchModels": "Filter models…",
+  "ttsSearchVoices": "Filter voices…",
+  "ttsNoMatchingItems": "No matches",
+  "ttsStartFromCurrent": "Start from current page",
+  "ttsPauseReading": "Pause reading",
+  "ttsResumeReading": "Resume reading",
+  "ttsOpenSettings": "Voice & engine settings",
+  "ttsRefreshVoices": "Refresh system voices",
+  "ttsEngineSection": "Speech engine",
+  "ttsEngineWindowsShort": "Windows offline",
+  "ttsEngineOpenAiShort": "OpenAI / Fish",
+  "ttsEngineLegadoShort": "Legado",
+  "ttsCustomModelHint": "Enter or pick a model, e.g. tts-1",
+  "ttsCustomVoiceHint": "Enter or pick a voice, e.g. alloy",
+  "ttsFishModelHint": "Enter or pick a model, e.g. s3-pro",
+  "ttsFishVoiceHint": "Paste voice reference_id or leave blank for default",
+  "ttsLegadoRuleCount": "{count} voice rules detected",
+  "@ttsLegadoRuleCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "ttsVolumeTooltip": "Speech volume (scroll to adjust)",
+  "ttsRateTooltip": "Speech speed",
+  "ttsSleepTooltip": "Sleep timer",
+  "appTitle": "MediaNook",
+  "navComics": "Comics",
+  "navBooks": "Books",
+  "navVideos": "Videos",
+  "navSources": "Media Sources",
+  "navSettings": "Settings",
+  "searchPlaceholder": "Search title, author, publisher, or summary...",
+  "refreshScan": "Refresh",
+  "scanning": "Scanning...",
+  "scanComplete": "Scan complete",
+  "scanSummary": "Added {added}, updated {updated}, removed {removed}",
+  "sortTitleAsc": "Title (A-Z)",
+  "sortTitleDesc": "Title (Z-A)",
+  "sortAddedDesc": "Recently Added",
+  "sortRecentRead": "Recently Read",
+  "viewGrid": "Grid View",
+  "viewList": "List View",
+  "emptyLibraryTitle": "Your library is empty",
+  "emptyLibrarySubtitle": "Add local folders under Media Sources and scan to start organizing and reading.",
+  "goToSources": "Add Media Sources",
+  "sourcesTitle": "Media Sources",
+  "addSource": "Add Source",
+  "sourceName": "Name",
+  "sourcePath": "Folder Path",
+  "sourceType": "Media Type",
+  "chooseFolder": "Choose Folder",
+  "deleteSource": "Remove Source",
+  "deleteSourceConfirm": "Remove media source \"{name}\"? Your local files will not be deleted.",
+  "scanSource": "Scan Source",
+  "scanAllSources": "Refresh All",
+  "lastScanned": "Last scanned: {time}",
+  "neverScanned": "Never scanned",
+  "mediaTypeComic": "Comic",
+  "mediaTypeBook": "Book",
+  "mediaTypeVideo": "Video",
+  "chaptersCount": "{count} chapters",
+  "episodesCount": "{count} episodes",
+  "pagesCount": "{count} pages",
+  "continueReading": "Continue",
+  "startReading": "Start Reading",
+  "playExternal": "Play Externally",
+  "openFolder": "Open Folder",
+  "cancel": "Cancel",
+  "confirm": "Confirm",
+  "save": "Save",
+  "delete": "Delete",
+  "close": "Close",
+  "back": "Back",
+  "readerChapters": "Contents",
+  "readerBookmarks": "Bookmarks",
+  "readerSettings": "Layout & Style",
+  "readerAddBookmark": "Add Bookmark",
+  "readerNoBookmarks": "No bookmarks yet",
+  "readerNoToc": "No table of contents",
+  "readerFullscreen": "Fullscreen (F11)",
+  "readerExitFullscreen": "Exit Fullscreen (F11)",
+  "readerModeSingle": "Single Page",
+  "readerModeDouble": "Double Page",
+  "readerModeWebtoon": "Webtoon Strip",
+  "readerDirectionLtr": "Left to Right (LTR)",
+  "readerDirectionRtl": "Right to Left (RTL Manga)",
+  "readerCoverOffset": "Separate Cover Page",
+  "readerWideSpreadSingle": "Auto Single Wide Spread",
+  "readerFitWidth": "Fit Width",
+  "readerFitHeight": "Fit Height",
+  "readerFitContain": "Fit Window",
+  "readerFitOriginal": "Original Size",
+  "readerPrevChapter": "Previous Chapter",
+  "readerNextChapter": "Next Chapter",
+  "readerFirstChapterHint": "Already at first chapter",
+  "readerLastChapterHint": "Already at last chapter",
+  "bookModeScroll": "Continuous Scroll",
+  "bookModeSinglePage": "Single Column Paged",
+  "bookModeDoublePage": "Two Column Paged",
+  "pdfModeContinuous": "Continuous Scroll",
+  "pdfModeSingle": "Single Page",
+  "pdfModeDouble": "Double Page",
+  "fontFamily": "Font Family",
+  "fontSize": "Font Size",
+  "lineHeight": "Line Height",
+  "readerTheme": "Theme",
+  "themeLight": "Light",
+  "themeSepia": "Sepia",
+  "themeDarkGray": "Dark Gray",
+  "themePureBlack": "Pure Black",
+  "settingsTitle": "Settings",
+  "settingsAppearance": "Appearance & Language",
+  "settingsThemeMode": "Theme Mode",
+  "themeSystem": "Follow System",
+  "themeModeLight": "Light",
+  "themeModeDark": "Dark",
+  "settingsLanguage": "Language",
+  "languageSystem": "Follow System",
+  "languageZh": "简体中文",
+  "languageEn": "English",
+  "settingsVideoPlayer": "External Video Player",
+  "settingsVideoPlayerHint": "Leave empty to use Windows default player, or choose an executable such as PotPlayer, MPV, or VLC.",
+  "chooseExecutable": "Browse Player",
+  "clearCustomPlayer": "Use System Default",
+  "settingsStorage": "Storage & Portable Mode",
+  "storageModePortable": "Portable Mode (App folder data/)",
+  "storageModeStandard": "Standard Mode (System LocalAppData)",
+  "storageCurrentPath": "Current Data Folder",
+  "storageEnablePortable": "Switch to Portable Mode",
+  "storageDisablePortable": "Switch to Standard Mode",
+  "storageModeRestartHint": "Data migrated and mode updated. Restart the app to apply.",
+  "clearCoverCache": "Clear Cover Cache",
+  "coverCacheCleared": "Cover cache cleared. Thumbnails will regenerate on next scan.",
+  "settingsAbout": "About",
+  "aboutDescription": "Windows 11 modern local manager for comics, books, and videos.",
+  "errorOpenExternalPlayer": "Failed to launch external player: {error}",
+  "errorLoadContent": "Failed to load content: {error}",
+  "toggleNavigationPane": "Expand / Collapse Navigation",
+  "multiSelect": "Select",
+  "exitMultiSelect": "Done",
+  "selectedCount": "{count} selected",
+  "selectAll": "Select All",
+  "clearSelection": "Clear",
+  "addToCollection": "Add to Collection",
+  "createCollection": "Create New Collection",
+  "existingCollection": "Add to Existing Collection",
+  "collectionName": "Collection Name",
+  "collectionNamePlaceholder": "e.g., Light Novel Series / Anthology",
+  "collectionBadge": "Series · {count}",
+  "volumesCount": "{count} volumes",
+  "renameCollection": "Rename Collection",
+  "dissolveCollection": "Ungroup Collection",
+  "dissolveCollectionConfirm": "Ungroup collection \"{name}\"? Books will return to the main library without deleting local files.",
+  "removeFromCollection": "Remove from collection",
+  "collectionUpdated": "Added to collection \"{name}\"",
+  "addMoreBooks": "Add Books",
+  "noAvailableBooksToAdd": "No ungrouped books available",
+  "navHome": "Home",
+  "navRecent": "Recent",
+  "globalSearchPlaceholder": "Search books, comics, or videos...",
+  "homeGreeting": "Hello, welcome back!",
+  "homeSubtitle": "Manage your local media world here ✨",
+  "totalBooksCount": "{count} books",
+  "totalComicsCount": "{count} comics",
+  "totalVideosCount": "{count} videos",
+  "recentlyAdded": "Recently Added",
+  "recentlyRead": "Recently Read",
+  "viewMore": "View more",
+  "noRecentItems": "No media yet. Add local folders under Media Sources.",
+  "openBookInNewTab": "Open Book in New Tab",
+  "filterBooks": "Filter books...",
+  "noMatchingBooks": "No matching books",
+  "uiOpen": "Open",
+  "openBookInNewTab2": "Open Book in New Tab",
+  "previousPage": "Previous Page",
+  "nextPage": "Next Page",
+  "pinAutoHideOutline": "Pin / Auto-Hide Outline",
+  "pinAutoHideInspector": "Pin / Auto-Hide Inspector",
+  "zoomOut": "Zoom Out",
+  "zoomIn": "Zoom In",
+  "theme": "Theme",
+  "customColorPickerThemes": "Custom Color Picker & Themes",
+  "focusViewEsc": "Focus View (Esc)",
+  "toggleDayNight": "Toggle Day / Night",
+  "pinUnpinOutline": "Pin / Unpin Outline",
+  "stats": "Stats",
+  "pinUnpinInspector": "Pin / Unpin Inspector",
+  "myBookmarks": "My Bookmarks",
+  "add": "Add",
+  "currentPage": "Current Page",
+  "closeEsc": "Close (Esc)",
+  "zoomOut2": "Zoom Out",
+  "zoomIn2": "Zoom In",
+  "reset100": "Reset 100%",
+  "autoDetect": "Auto Detect",
+  "pinAutoHideContents": "Pin / Auto-Hide Contents",
+  "font": "Font",
+  "size": "Size",
+  "fontSize2": "Font Size",
+  "line": "Line",
+  "lineHeight2": "Line Height",
+  "tracking": "Tracking",
+  "letterSpacing": "Letter Spacing",
+  "ui00": "0.0",
+  "ui03": "0.3",
+  "ui08": "0.8",
+  "ui14": "1.4",
+  "para": "Para",
+  "paragraphSpacing": "Paragraph Spacing",
+  "ui10": "10",
+  "ui16": "16",
+  "ui22": "22",
+  "ui28": "28",
+  "width": "Width",
+  "readingWidth": "Reading Width",
+  "ui580": "580",
+  "ui780": "780",
+  "ui980": "980",
+  "ui1200": "1200",
+  "encoding": "Encoding",
+  "focusView": "Focus View",
+  "toggleDayNight2": "Toggle Day / Night",
+  "search": "Search",
+  "bookDetails": "Book Details",
+  "currentChapter": "Current Chapter",
+  "estLength": "Est. Length",
+  "readLength": "Read Length",
+  "estRemaining": "Est. Remaining",
+  "ui1Min": "< 1 min",
+  "encoding2": "Encoding",
+  "searchInBook": "Search in book...",
+  "searchAllChapters": "Search All Chapters",
+  "pressEnterToSearchAcrossChapters": "Press Enter to search across chapters",
+  "noMatchesFound": "No matches found",
+  "clearHighlight": "Clear highlight",
+  "previousChapter": "↑ Previous Chapter",
+  "endOfBook": "— End of Book —",
+  "failedToLoadNextChapterRetry": "Failed to load next chapter, retry",
+  "loadingNextChapter": "Loading next chapter...",
+  "openComicInNewTab": "Open Comic in New Tab",
+  "filterComics": "Filter comics...",
+  "noMatchingComics": "No matching comics",
+  "openComicInNewTab2": "Open Comic in New Tab",
+  "pinAutoHideChapters": "Pin / Auto-Hide Chapters",
+  "pinAutoHideStats": "Pin / Auto-Hide Stats",
+  "soloCover": "Solo Cover",
+  "soloWide": "Solo Wide",
+  "saveDefault": "Save Default",
+  "saveCurrentComicSettingsAsGlobal": "Save current comic settings as global default",
+  "savedAsGlobalDefaultComicSettings": "Saved as global default comic settings",
+  "zoomOut3": "Zoom Out (-)",
+  "zoomIn3": "Zoom In (+)",
+  "focusCanvasEsc": "Focus Canvas (Esc)",
+  "pinUnpinChapters": "Pin / Unpin Chapters",
+  "readingOverview": "Reading Overview",
+  "pinUnpinStats": "Pin / Unpin Stats",
+  "nextChapter": "Next Chapter",
+  "nextVolume": "Next Volume",
+  "endOfChapter": "End of Chapter",
+  "readNext": "Read Next",
+  "clearRecentlyRead": "Clear Recently Read",
+  "thisClearsTheRecentlyReadList": "This clears the Recently Read list and reading progress markers without deleting any local files. Continue?",
+  "clear": "Clear",
+  "clearHistory": "Clear History",
+  "removeFromRecent": "Remove from Recent",
+  "allVideosAlreadyHaveMetadata": "All videos already have metadata",
+  "videoScrapingComplete": "Video Scraping Complete",
+  "ratingHighToLow": "Rating (High to Low)",
+  "releaseYear": "Release Year",
+  "scrapeWall": "Scrape Wall",
+  "scrapeUnmatchedVideos": "Scrape Unmatched Videos",
+  "reScrapeAllVideos": "Re-scrape All Videos",
+  "all": "All",
+  "unscraped": "Unscraped",
+  "movies": "Movies",
+  "series": "Series",
+  "scrapeMatch": "Scrape / Match",
+  "noSynopsisYetClickScrapeMatch": "No synopsis yet. Click \"Scrape / Match\" below to fetch poster, rating, and overview from TMDB or Bangumi.",
+  "playEp1": "Play Ep. 1",
+  "playNow": "Play Now",
+  "scrapeMatch2": "Scrape / Match",
+  "videoScraperPosterWall": "Video Scraper & Poster Wall",
+  "defaultScraperSource": "Default Scraper Source",
+  "autoTriesTmdbFirstAndFalls": "Auto tries TMDB first and falls back to Bangumi automatically",
+  "autoTmdbBangumi": "Auto (TMDB + Bangumi)",
+  "tmdbApiKeyOrReadAccess": "TMDB API Key or Read Access Token (auto-detected)",
+  "pasteEitherYour32CharApi": "Paste either your 32-char API Key or Bearer Read Access Token. Stored encrypted via Windows DPAPI and excluded from exported backups.",
+  "pasteTmdbApiKeyOrRead": "Paste TMDB API Key or Read Access Token...",
+  "optionalTmdbApiProxyMirrorUrl": "Optional TMDB API Proxy / Mirror URL",
+  "optionalHttpProxyEGHttp": "Optional HTTP Proxy (e.g. http://127.0.0.1:7890)",
+  "tmdbConnectionSucceeded": "TMDB connection succeeded",
+  "testTmdbConnection": "Test TMDB Connection",
+  "exportNfoPosterJpgToVideo": "Export .nfo & poster.jpg to video folder",
+  "whenOffOriginalFoldersRemainUntouched": "When off, original folders remain untouched; when on, writes missing Kodi/Emby sidecars and skips existing files",
+  "dataStorageLocation": "Data Storage Location",
+  "select": "Select",
+  "dataMigratedRestartMedianookToApply": "Data migrated. Restart MediaNook to apply.",
+  "migrating": "Migrating...",
+  "changeFolder": "Change Folder...",
+  "resetToDefaultFolderRestartMedianook": "Reset to default folder. Restart MediaNook to apply.",
+  "resetDefault": "Reset Default",
+  "used": "Used",
+  "playVideo": "Play Video",
+  "uiOpen2": "Open",
+  "scrapeMatchMetadata": "Scrape / Match Metadata...",
+  "changeCoverImage": "Change Cover Image...",
+  "viewMetadata": "View Metadata",
+  "revealInExplorer": "Reveal in Explorer",
+  "openCollection": "Open Collection",
+  "coverUpdated": "Cover Updated",
+  "failedToUpdateCover": "Failed to Update Cover",
+  "metadataDetails": "Metadata Details",
+  "unableToLoadMetadata": "Unable to load metadata",
+  "changeCover": "Change Cover",
+  "author": "Author",
+  "publisher": "Publisher",
+  "date": "Date",
+  "year": "Year",
+  "rating": "Rating",
+  "language": "Language",
+  "subjects": "Subjects",
+  "format": "Format",
+  "size2": "Size",
+  "modified": "Modified",
+  "location": "Location",
+  "summary": "Summary",
+  "singleComic": "Single Comic",
+  "multiChapterComic": "Multi-Chapter Comic",
+  "singleVideo": "Single Video",
+  "videoSeries": "Video Series",
+  "clickToJumpToPage": "Click to jump to page",
+  "jumpToPage": "Jump to Page",
+  "go": "Go",
+  "backgroundCustomThemes": "Background & Custom Themes",
+  "aaPreview": "Aa Preview",
+  "presets": "Presets",
+  "eyeGreen": "Eye Green",
+  "savedCustomThemes": "Saved Custom Themes",
+  "background": "Background",
+  "textColor": "Text Color",
+  "autoText": "Auto Text",
+  "newThemeName": "New theme name...",
+  "saveTheme": "Save Theme",
+  "exitFullscreen": "Exit Fullscreen",
+  "fullscreen": "Fullscreen",
+  "exitFocusEsc": "Exit Focus (Esc)",
+  "backToLibrary": "Back to Library",
+  "closeTab": "Close Tab",
+  "readTime": "Read Time",
+  "progress": "Progress",
+  "speed": "Speed",
+  "bookmarks": "Bookmarks",
+  "deleteBookmark": "Delete Bookmark",
+  "ui1Min2": "< 1 min",
+  "scrapeMatchVideoMetadata": "Scrape & Match Video Metadata",
+  "exportNfoPoster": "Export .nfo & poster",
+  "movieAnimeTitle": "Movie / Anime title...",
+  "autoDual": "Auto (Dual)",
+  "search2": "Search",
+  "tipTmdbApiKeyNotSet": "Tip: TMDB API Key not set in Settings; Auto mode will fall back to Bangumi.",
+  "downloadingPosterSavingMetadata": "Downloading poster & saving metadata...",
+  "noMatchesFoundTryAShorter": "No matches found. Try a shorter query or switch source.",
+  "apply": "Apply",
+  "settingsAutoWatchTitle": "Auto-Watch Media Source Folders",
+  "settingsAutoWatchSubtitle": "Watches mounted folders in background and runs debounced incremental scans on changes",
+  "pdfPageNumber": "Page {page}",
+  "@pdfPageNumber": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfPageOfTotal": "Page {page} / {total}",
+  "@pdfPageOfTotal": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfSpeedPagesPerHour": "~{speed} p/h",
+  "@pdfSpeedPagesPerHour": {
+    "placeholders": {
+      "speed": {
+        "type": "int"
+      }
+    }
+  },
+  "bookmarksCountShort": "{count}",
+  "@bookmarksCountShort": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pdfBookmarkMeta": "P.{page} · {time}",
+  "@pdfBookmarkMeta": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "txtEncodingDetected": "Encoding ({encoding})",
+  "@txtEncodingDetected": {
+    "placeholders": {
+      "encoding": {
+        "type": "String"
+      }
+    }
+  },
+  "reflowSpeedCharsPerMin": "~{speed} cpm",
+  "@reflowSpeedCharsPerMin": {
+    "placeholders": {
+      "speed": {
+        "type": "int"
+      }
+    }
+  },
+  "reflowBookmarkChapterPage": "Ch.{chapter} · P.{page}",
+  "@reflowBookmarkChapterPage": {
+    "placeholders": {
+      "chapter": {
+        "type": "int"
+      },
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "reflowBookmarkChapter": "Ch.{chapter}",
+  "@reflowBookmarkChapter": {
+    "placeholders": {
+      "chapter": {
+        "type": "int"
+      }
+    }
+  },
+  "reflowTotalCharsWan": "~{total} chars",
+  "@reflowTotalCharsWan": {
+    "placeholders": {
+      "wan": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "reflowReadChars": "{count} chars",
+  "@reflowReadChars": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reflowEstRemainingMin": "~{minutes} min",
+  "@reflowEstRemainingMin": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "searchMatchesFound": "{count} matches",
+  "@searchMatchesFound": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chapterIndexLabel": "Chapter {chapter}",
+  "@chapterIndexLabel": {
+    "placeholders": {
+      "chapter": {
+        "type": "int"
+      }
+    }
+  },
+  "comicChapterFooterStatus": "P. {page}/{total} · {chapters} ch",
+  "@comicChapterFooterStatus": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "chapters": {
+        "type": "int"
+      }
+    }
+  },
+  "comicChaptersShort": "{count} ch",
+  "@comicChaptersShort": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "videoScrapeCancelledSummary": "Cancelled ({total} processed: {succeeded} matched, {failed} unmatched)",
+  "@videoScrapeCancelledSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "succeeded": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "videoScrapeCompletedSummary": "Processed {total}: {succeeded} matched, {failed} unmatched",
+  "@videoScrapeCompletedSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "succeeded": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "videoScrapingButtonLabel": "Scraping ({processed}/{total})",
+  "@videoScrapingButtonLabel": {
+    "placeholders": {
+      "processed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "videoScrapingBannerTitle": "Scraping ({current}/{total}): {title}",
+  "@videoScrapingBannerTitle": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "videoScrapingBannerStats": "OK {succeeded} · Miss {failed}",
+  "@videoScrapingBannerStats": {
+    "placeholders": {
+      "succeeded": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "videoEpisodeListHeader": "Episodes ({count})",
+  "@videoEpisodeListHeader": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "videoEpisodeCountChip": "{count} Episodes",
+  "@videoEpisodeCountChip": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "customCoverSavedMsg": "Custom cover saved for \"{title}\".",
+  "@customCoverSavedMsg": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "pageJumpRangeError": "Enter a page between 1 and {total}",
+  "@pageJumpRangeError": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "pageJumpRangeHint": "Valid range: 1 ~ {total}",
+  "@pageJumpRangeHint": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "customThemeDefaultName": "Theme {hex}",
+  "@customThemeDefaultName": {
+    "placeholders": {
+      "hex": {
+        "type": "String"
+      }
+    }
+  },
+  "durationMinutes": "{minutes} min",
+  "@durationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHours": "{hours} hr",
+  "@durationHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "durationHoursMinutes": "{hours}h {minutes}m",
+  "@durationHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "timestampToday": "Today {time}",
+  "@timestampToday": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "timestampYesterday": "Yesterday {time}",
+  "@timestampYesterday": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "timestampTwoDaysAgo": "2d ago {time}",
+  "@timestampTwoDaysAgo": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "readerAutoLabel": "Auto",
+  "backupExportBtn": "Export Backup...",
+  "backupImportBtn": "Restore Backup...",
+  "backupSectionTitle": "Backup & Restore",
+  "backupSectionSubtitle": "Export or restore database, cover cache, progress, bookmarks, collections, and settings as a ZIP archive (API keys are automatically excluded)",
+  "backupExportSuccess": "Backup exported to: {path}",
+  "@backupExportSuccess": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "backupImportConfirmTitle": "Restore from Backup",
+  "backupImportConfirmBody": "Restoring will safely swap the database and cover cache on next restart with automatic rollback protection, without modifying local media files. Continue?",
+  "backupImportSuccess": "Backup staged. Restart MediaNook to finish restoring.",
+  "coverCacheLimitTitle": "Cover Cache Size Limit",
+  "coverCacheLimitSubtitle": "Automatically evicts least-recently-used covers when exceeded",
+  "coverCacheUnlimited": "Unlimited",
+  "cleanOrphanCoversBtn": "Clean Orphans",
+  "cleanOrphanCoversResult": "Removed {count} orphaned covers ({size} freed)",
+  "@cleanOrphanCoversResult": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "cleanOrphanCoversNone": "No orphaned cover files found",
+  "dropSourceDialogTitle": "Add Dropped Folder as Media Source",
+  "dropSourceFolderHint": "Folder dropped into MediaNook. Choose its media type:",
+  "dropSourceUnsupported": "No folders or supported media files were detected",
+  "autoScrollLabel": "Auto-Scroll",
+  "autoScrollTooltip": "Toggle Auto-Scroll (A)",
+  "autoScrollSpeedTitle": "Auto-Scroll Speed",
+  "autoScrollSlow": "Slow",
+  "autoScrollMedium": "Medium",
+  "autoScrollFast": "Fast",
+  "autoScrollTurbo": "Turbo",
+  "comicNudgeSpreadLabel": "Shift Spread",
+  "comicNudgeSpreadTooltip": "Shift double-page pairing by 1 page (O)",
+  "comicNudgeSpreadToast": "Toggled double-page spread pairing",
+  "comicResumeProgress": "Read {pct}%",
+  "@comicResumeProgress": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "comicCurrentChapterBadge": "Last Read",
+  "collectionItemsCount": "{count} items",
+  "@collectionItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "addMoreItems": "Add Items",
+  "noAvailableItemsToAdd": "No ungrouped items available to add",
+  "selectionCountItems": "{count} selected",
+  "@selectionCountItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "videoSeasonTab": "Season {season}",
+  "@videoSeasonTab": {
+    "placeholders": {
+      "season": {
+        "type": "int"
+      }
+    }
+  },
+  "videoSpecialsTab": "Specials / OVA",
+  "videoAllEpisodesTab": "All",
+  "videoMediaInfoTitle": "Media Details",
+  "videoFilePathLabel": "Relative Path",
+  "videoFileSizeLabel": "File Size",
+  "videoFormatLabel": "Media Tags",
+  "videoMoreMoviesTitle": "More in Library",
+  "videoSynopsisTitle": "Overview",
+  "videoLayoutCardsTooltip": "Detailed episode cards",
+  "videoLayoutCompactTooltip": "Compact episode grid",
+  "videoSeasonsEpisodesChip": "{seasons} Seasons · {episodes} Eps",
+  "@videoSeasonsEpisodesChip": {
+    "placeholders": {
+      "seasons": {
+        "type": "int"
+      },
+      "episodes": {
+        "type": "int"
+      }
+    }
+  },
+  "editEpisodeAction": "Edit / Match Episode",
+  "editEpisodeDialogTitle": "Edit & Match Episode",
+  "episodeSeasonLabel": "Season",
+  "episodeNumberLabel": "Episode #",
+  "episodeTitleLabel": "Episode Title",
+  "episodeSummaryLabel": "Overview",
+  "episodeOnlineMatchHeader": "Match Online (TMDB / Bangumi)",
+  "episodeSearchSeriesPlaceholder": "Enter series title...",
+  "episodeFetchListBtn": "Fetch Episodes",
+  "episodeApplySingleBtn": "Apply",
+  "episodeApplyWholeSeasonBtn": "Apply to Current Season ({count} eps)",
+  "@episodeApplyWholeSeasonBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeAppliedToast": "Episode metadata updated",
+  "episodeBatchAppliedToast": "Updated {count} episodes in current season",
+  "@episodeBatchAppliedToast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeNoRemoteList": "No episodes found. Try another title, source, or season number.",
+  "homeContinueSection": "Continue",
+  "homeContinueResume": "Resume",
+  "homeRecentBooks": "Recent Books",
+  "homeRecentComics": "Recent Comics",
+  "homeRecentVideos": "Recent Videos",
+  "sidebarCollectionsHeader": "Collections",
+  "commandPalettePlaceholder": "Search title, author, summary, collections, or actions…",
+  "commandPaletteItemsGroup": "Library Items",
+  "commandPaletteCollectionsGroup": "Collections",
+  "commandPaletteActionsGroup": "Quick Actions",
+  "commandPaletteActionScan": "Scan All Media Sources",
+  "commandPaletteActionToggleTheme": "Toggle Dark / Light Theme",
+  "commandPaletteActionGoSources": "Manage Media Sources",
+  "commandPaletteActionGoSettings": "Open Settings",
+  "commandPaletteNoResults": "No matching items or commands",
+  "subTypeEpub": "EPUB E-Book",
+  "subTypeMobi": "MOBI E-Book",
+  "subTypeAzw3": "AZW3 E-Book",
+  "subTypeTxt": "TXT Plain Text",
+  "subTypePdf": "PDF Document",
+  "settingsTabGeneral": "General & Appearance",
+  "settingsTabLibrary": "Library & Playback",
+  "settingsTabScraper": "Video Scraper",
+  "settingsTabStorage": "Storage & Backup",
+  "settingsTabAbout": "About",
+  "episodeCustomSeasonOption": "+ Custom season name…",
+  "episodeCustomSeasonLabel": "Custom Season Name",
+  "episodeCustomSeasonPlaceholder": "e.g. Final Season, Movie, Spinoff…",
+  "episodeApplySeasonToFolder": "Also move all {count} episodes in this folder to this season",
+  "@episodeApplySeasonToFolder": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "episodeChangeCoverBtn": "Change Still",
+  "videoMovieTab": "Movies",
+  "scanPhaseWalking": "Scanning folders…",
+  "scanPhaseIndexing": "Updating index…",
+  "scanPhaseCovers": "Extracting covers {done} / {total}",
+  "@scanPhaseCovers": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "scanSkippedDuplicates": "skipped {count} duplicate(s)",
+  "@scanSkippedDuplicates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scanFailedDirsWarning": "Skipped {count} unreadable folder(s): {dirs}",
+  "@scanFailedDirsWarning": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "dirs": {
+        "type": "String"
+      }
+    }
+  },
+  "scanCompleteWithWarnings": "Scan Completed with Warnings",
+  "scanFailedTitle": "Scan Failed",
+  "scanWarningDetailsTitle": "Scan Warnings & Skipped Folders",
+  "viewDetails": "Details",
+  "editSource": "Configure & Excludes",
+  "excludedSubdirsLabel": "Excluded Subdirectories",
+  "excludedSubdirsHint": "Folder name (e.g. Extras, Sample) or relative path (e.g. Series/Extras)",
+  "excludedSubdirsAddBtn": "Add",
+  "excludedSubdirsPickBtn": "Pick Subfolder",
+  "excludedSubdirsCount": "{count} excluded",
+  "@excludedSubdirsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "excludedSubdirsOutsideRoot": "Selected folder must be inside this media source root",
+  "excludedSubdirsPresetsLabel": "Quick presets:",
+  "saveAndRescan": "Save & Rescan",
+  "allAuthors": "All Authors",
+  "filterByAuthor": "Filter by Author",
+  "clearFilter": "Clear Filter",
+  "scrapeSelectedVideos": "Scrape Selected",
+  "readerCopyText": "Copy",
+  "readerHighlightText": "Highlight",
+  "readerRemoveHighlight": "Remove Highlight",
+  "readerSearchSelected": "Search",
+  "readerBookmarkSelected": "Bookmark",
+  "readerSelectAll": "Select All",
+  "readerCopiedToast": "Copied to clipboard",
+  "readerHighlightAddedToast": "Highlight saved to bookmarks",
+  "readerHighlightBadge": "Highlight",
+  "nfoExportConfirmTitle": "Enable .nfo & Poster Export",
+  "nfoExportConfirmBody": "When enabled, scraping videos will write .nfo, poster.jpg, and fanart.jpg sidecars into your original video folders (Kodi / Emby / Jellyfin compatible).\n\nTo preserve your original files, any existing file with the same name will always be skipped and never overwritten. Continue?",
+  "nfoExportConfirmEnableBtn": "Enable",
+  "editMetadata": "Edit Metadata",
+  "editMetadataTitle": "Edit Item Metadata",
+  "editMetadataTitleLabel": "Title",
+  "editMetadataAuthorLabel": "Author",
+  "editMetadataAuthorPlaceholder": "Author name (leave blank to clear)",
+  "editMetadataSummaryLabel": "Summary",
+  "editMetadataSummaryPlaceholder": "Synopsis or description (leave blank to clear)",
+  "editMetadataPersistHint": "Manual edits to title, author, and summary are preserved across rescans",
+  "editMetadataResetBtn": "Reset Custom Edits",
+  "editMetadataSavedToast": "Metadata saved (preserved across rescans)",
+  "editMetadataResetToast": "Custom metadata lock cleared; rescan to restore original metadata",
+  "removeFromIndex": "Remove from Index",
+  "removeFromIndexConfirmTitle": "Remove Work from Index",
+  "removeFromIndexConfirmBody": "Remove \"{title}\" from MediaNook's index?\n\nThe local file will NOT be deleted, sibling files remain unaffected, and future rescans will skip this work (you can restore it anytime in Media Sources).",
+  "@removeFromIndexConfirmBody": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "removeFromIndexSuccessToast": "Removed \"{title}\" from index (local file untouched)",
+  "@removeFromIndexSuccessToast": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "excludedItemsLabel": "Individually Excluded Works",
+  "excludedItemsCount": "{count} removed",
+  "@excludedItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importFilesBtn": "Import Files",
+  "importFilesDialogTitle": "Import Media Files",
+  "importFilesPdfChoiceHint": "PDF file(s) detected. Choose which library to import them into:",
+  "dropFilesDialogTitle": "Import Dropped Media Files",
+  "dropFilesHint": "Supported media file(s) dropped. Confirm to add them to your library:",
+  "dropMixedDialogTitle": "Import Dropped Folders & Files",
+  "importFilesSuccessToast": "Imported {count} media file(s)",
+  "@importFilesSuccessToast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importFilesPartialToast": "Imported {imported} file(s); skipped {skipped} unsupported file(s)",
+  "@importFilesPartialToast": {
+    "placeholders": {
+      "imported": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "singleFileSourceBadge": "Single file(s) · {count}",
+  "@singleFileSourceBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "includedFilesLabel": "Imported Single Files",
+  "addMoreFilesBtn": "Add Files",
+  "videoPlaybackErrorTitle": "Unable to play",
+  "videoPlaybackErrorFileMissing": "The video file cannot be found. It may have been moved or renamed, or its disk may be disconnected.",
+  "videoPlaybackErrorFailed": "This video cannot be played. The file may be damaged, or the format/decoder may be unsupported.{detail}",
+  "@videoPlaybackErrorFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "videoPlaybackRetry": "Retry",
+  "videoPlaybackOpenExternal": "Open in External Player",
+  "navAudio": "Audio",
+  "mediaTypeAudio": "Audio",
+  "totalAudiosCount": "{count} audio items",
+  "@totalAudiosCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tracksCount": "{count} tracks",
+  "@tracksCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "singleAudio": "Single Audio / Episode",
+  "audioAlbum": "Album / Audiobook",
+  "emptyAudiosTitle": "No audio yet",
+  "emptyAudiosSubtitle": "Go to Media Sources to mount local music, audiobook, or podcast folders (MP3, FLAC, M4A, M4B, OGG, OPUS, WAV, etc.)",
+  "audioPlayNow": "Play Now",
+  "audioPlayNext": "Play Next",
+  "audioAddToQueue": "Add to Queue",
+  "audioAddedToQueueToast": "Added to playback queue",
+  "navOnline": "Online",
+  "onlineSourcesBtn": "Online",
+  "onlineSourcesManageTitle": "Manage Online Sources",
+  "onlineSourcesManageSubtitle": "Configure custom JSON & Legado-compatible rules for books, comics, videos, and audio",
+  "commandPaletteActionGoOnline": "Open Online Discover",
+  "scrollLeft": "Scroll left",
+  "scrollRight": "Scroll right",
+  "audioNowPlayingTitle": "Now Playing",
+  "audioQueueEmpty": "Playback queue is empty",
+  "audioLoopAll": "Repeat All",
+  "audioLoopOne": "Repeat One",
+  "audioLoopOff": "Sequential",
+  "audioSleepAfterTrackShort": "End of track",
+  "audioSourceOnline": "Online Audio",
+  "audioSourceLocal": "Local Audio",
+  "audioRewind15s": "Rewind 15s",
+  "audioForward30s": "Forward 30s",
+  "audioPreviousTrack": "Previous Track",
+  "audioNextTrack": "Next Track",
+  "audioPlay": "Play",
+  "audioPause": "Pause",
+  "audioSpeedTooltip": "Playback speed (click to cycle)",
+  "audioSleepActiveTooltip": "Sleep timer active (click to configure)",
+  "audioShuffleOn": "Shuffle (On)",
+  "audioShuffleOff": "Shuffle (Off)",
+  "audioShuffle": "Shuffle",
+  "audioMute": "Mute",
+  "audioUnmute": "Unmute",
+  "audioLyricsAndNowPlaying": "Lyrics & Now Playing",
+  "audioQueueCount": "Queue ({count})",
+  "@audioQueueCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "audioStopAndClose": "Stop and close mini-player",
+  "audioPlaybackSpeed": "Playback Speed · {speed}",
+  "@audioPlaybackSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "audioSetDefaultSpeed": "Set as default",
+  "audioSleepTimer": "Sleep Timer",
+  "audioSleepTimerAfterTrack": "Sleep Timer · Stop after current track",
+  "audioSleepTimerRemaining": "Sleep Timer · {remaining} left",
+  "@audioSleepTimerRemaining": {
+    "placeholders": {
+      "remaining": {
+        "type": "String"
+      }
+    }
+  },
+  "audioSleepOff": "Off",
+  "audioSleepMinutes": "{minutes} min",
+  "@audioSleepMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "audioSleepAfterCurrentTrack": "End of Track",
+  "audioLyricsTab": "Lyrics",
+  "audioLyricsTabWithSource": "Lyrics ({source})",
+  "@audioLyricsTabWithSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "audioEmbeddedLyrics": "Embedded",
+  "audioClearQueue": "Clear Queue",
+  "audioNoLyricsTitle": "No lyrics file or embedded lyrics found",
+  "audioNoLyricsHint": "Place a matching .lrc file alongside the audio for synced lyrics",
+  "audioAllTracks": "All Tracks",
+  "audioPlayAll": "Play All",
+  "audioResumeTrack": "Resume · Track {track} · {time}",
+  "@audioResumeTrack": {
+    "placeholders": {
+      "track": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "audioResumeSingle": "Resume · {time}",
+  "@audioResumeSingle": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "audioLyricsAndDetail": "Lyrics / Now Playing",
+  "audioQueueTitle": "Playback Queue",
+  "audioAddedTracksToQueue": "Added {count} track(s) to queue",
+  "@audioAddedTracksToQueue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "audioInsertedNextToast": "Queued \"{title}\" to play next",
+  "@audioInsertedNextToast": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "audioAddedTrackToast": "Added \"{title}\" to queue",
+  "@audioAddedTrackToast": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "onlineSectionDiscover": "Discover",
+  "onlineSectionFavorites": "Favorites",
+  "onlineSectionHistory": "History",
+  "onlineFavoriteAdd": "Favorite",
+  "onlineFavoriteAdded": "Favorited",
+  "onlineFavoriteAddedToast": "Added to Online Favorites",
+  "onlineFavoriteRemovedToast": "Removed from Favorites",
+  "onlineFavoritesEmptyTitle": "No Online Favorites Yet",
+  "onlineFavoritesEmptySubtitle": "Tap Favorite on any online book, comic, video, or audio detail page to pin and manage it here",
+  "onlineHistoryEmptyTitle": "No Online History Yet",
+  "onlineHistoryEmptySubtitle": "Reading online books/comics or playing online videos/audio automatically saves progress here for quick resume",
+  "onlineHistoryClearAll": "Clear History",
+  "onlineHistoryClearConfirmTitle": "Clear Online History",
+  "onlineHistoryClearConfirmBody": "This clears online reading, watching, and listening history for the current filter (favorites and local library are unaffected).",
+  "onlineHistoryRemovedToast": "Removed from online history",
+  "onlineHistoryClearedToast": "Cleared online history",
+  "onlineSourceMissingToast": "The original online source was deleted and cannot be opened",
+  "onlineSearchingProgress": "Searching {done} / {total} sources ({count} results so far)...",
+  "@onlineSearchingProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onlineStopSearch": "Stop",
+  "onlineRemoveFavoriteTooltip": "Remove favorite",
+  "onlineRemoveHistoryTooltip": "Remove from history",
+  "recentSourceLocal": "Local Library",
+  "recentSourceOnline": "Online History",
+  "readerChapterNumber": "Chapter {num}",
+  "@readerChapterNumber": {
+    "placeholders": {
+      "num": {
+        "type": "int"
+      }
+    }
+  },
+  "videoResumeWithBadge": "Resume · {badge} {time}",
+  "@videoResumeWithBadge": {
+    "placeholders": {
+      "badge": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "videoResumeWithTime": "Resume · {time}",
+  "@videoResumeWithTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "bcSortRatingDesc": "Top Rated",
+  "bcSortYearDesc": "Release Year",
+  "bcBadgeVideo": "Video Collection",
+  "bcBadgeComic": "Comic Collection",
+  "bcBadgeAudio": "Audio Collection",
+  "bcBadgeBook": "Book Collection",
+  "bcCountVideo": "{count} videos",
+  "@bcCountVideo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bcCountComic": "{count} comics",
+  "@bcCountComic": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bcCountAudio": "{count} albums",
+  "@bcCountAudio": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bcActionContinueWatch": "Continue Watching",
+  "bcActionStartWatch": "Start Watching",
+  "bcActionContinueListen": "Continue Listening",
+  "bcActionStartListen": "Start Listening",
+  "bcProgressWatched": "Watched {percent}%",
+  "@bcProgressWatched": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "bcLastProgressTitle": "Last played: {title}",
+  "@bcLastProgressTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "bcFirstItemTitle": "First item: {title}",
+  "@bcFirstItemTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "bcViewGridTooltip": "Poster Grid View",
+  "bcViewListTooltip": "List View",
+  "cpScopeCollections": "Collections",
+  "cpScopeActions": "Actions",
+  "cpSubTypeComicSingle": "One-shot",
+  "cpSubTypeComicSeries": "Series",
+  "cpSubTypeVideoSingle": "Movie",
+  "cpSubTypeVideoCollection": "Series",
+  "cpSubTypeAudioSingle": "Single",
+  "cpSubTypeAudioAlbum": "Album",
+  "cpCollectionCountBooks": "{count} books",
+  "@cpCollectionCountBooks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cpCollectionBadge": "Collection",
+  "cpHintSelect": "Select",
+  "cpHintOpen": "Open",
+  "cpHintSwitchTab": "Switch Filter",
+  "cpShowingCount": "Showing {count}",
+  "@cpShowingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stVideoSectionTitle": "Built-in Video Player (MediaKit), Danmaku & Subtitles",
+  "stVideoUseBuiltInTitle": "Use Built-in Video Player by Default",
+  "stVideoUseBuiltInSubtitle": "Play directly inside the app with speed, auto-next, danmaku, and subtitles; turn off to launch an external player",
+  "stVideoRememberProgressTitle": "Remember Video Progress & Resume",
+  "stVideoRememberProgressSubtitle": "Automatically save playback position and episode for seamless resume",
+  "stDanmakuSourcesTitle": "Custom Danmaku Sources",
+  "stDanmakuSourcesEmpty": "No online danmaku sources yet (supports Dandanplay v2, custom JSON/XML APIs, or direct URLs)",
+  "stDanmakuSourcesSummary": "{total} danmaku sources configured ({enabled} enabled)",
+  "@stDanmakuSourcesSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "enabled": {
+        "type": "int"
+      }
+    }
+  },
+  "stDanmakuManageBtn": "Manage Danmaku Sources",
+  "stSubtitleConfigHint": "Online Subtitle Search (optional; OpenSubtitles API key is DPAPI-encrypted locally and excluded from backups)",
+  "stSubtitleOpenSubPlaceholder": "OpenSubtitles.com API Key (optional)...",
+  "stSubtitleCustomApiHint": "Custom subtitle search API URL (optional, e.g. https://sub.example.com/search?query={query}&lang={lang})",
+  "stAudioSectionTitle": "Local Audio & Audiobook Playback",
+  "stAudioRememberTitle": "Remember Audio & Audiobook Progress",
+  "stAudioRememberSubtitle": "Automatically save last played track and timestamp for long audio, podcasts, and multi-track audiobooks",
+  "stAudioResumeThresholdTitle": "Single-Track Auto-Resume Threshold",
+  "stAudioResumeThresholdSubtitle": "Tracks longer than this duration resume where you left off; shorter songs start from the beginning",
+  "stAudioResumeAll": "Resume all audio tracks",
+  "stAudioResume3Min": "Longer than 3 minutes (Recommended)",
+  "stAudioResume10Min": "Longer than 10 minutes",
+  "stAudioResume30Min": "Longer than 30 minutes",
+  "stAudioMiniLyricsTitle": "Show Live Lyrics in Mini-Player Bar",
+  "stAudioMiniLyricsSubtitle": "Display the active lyric line in the mini-player subtitle when .lrc or embedded synced lyrics exist",
+  "stOnlineJsSandboxTitle": "Enable Sandboxed JS Rule Engine (QuickJS)",
+  "stOnlineJsSandboxSubtitle": "Execute Legado @js: / <js> and AES/DES/3DES scripts in an isolated QuickJS sandbox with zero disk/OS access (3s timeout / 32 MB RAM limit)",
+  "stOnlineJsAjaxTitle": "Allow JS Sandbox Secondary Requests (java.ajax)",
+  "stOnlineJsAjaxSubtitle": "Allows public http/https URLs only, blocks localhost/private IPs against SSRF, and caps each run at 5 sub-requests",
+  "stOnlineSystemProxyTitle": "Auto-Follow Windows System Proxy When Blank",
+  "stOnlineSystemProxySubtitle": "Uses Windows system proxy automatically when HTTP proxy is empty (shared by online sources, TMDB, danmaku, and subtitles; loopback stays direct)",
+  "stProxyAutoFollowSuffix": " (leave blank to auto-follow Windows system proxy)",
+  "odNoExploreTitle": "No Explore Sources",
+  "odNoSearchTitle": "No Search Sources",
+  "odNoExploreMessage": "No enabled sources under this filter define an exploreUrl. Enter a keyword to search instead.",
+  "odNoSearchMessage": "Please add and enable an online rule source that supports search.",
+  "odEnabledSourcesBadge": "{count} enabled sources",
+  "@odEnabledSourcesBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odManageSourcesBtn": "Manage Sources",
+  "odAllEnabledSourcesOption": "All Enabled Sources",
+  "odSearchPlaceholder": "Search books, comics, videos, or audio across sources...",
+  "odSearchBtn": "Search",
+  "odExploreBtn": "Explore",
+  "odExploreResultsTitle": "Explore",
+  "odSearchResultsTitle": "Search Results",
+  "odPageResultSummary": "Page {page} · {count} items",
+  "@odPageResultSummary": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odPrevPage": "Previous Page",
+  "odNextPage": "Next Page",
+  "odPartialSourceError": "Some sources failed: {errors}",
+  "@odPartialSourceError": {
+    "placeholders": {
+      "errors": {
+        "type": "String"
+      }
+    }
+  },
+  "odEmptyFirstSourceTitle": "Add Your First Online Rule Source",
+  "odEmptyFirstSourceSubtitle": "Supports custom JSON rules (JSONPath / CSS / Regex) and Legado book sources for online books, comics, videos, and audio.",
+  "odEmptyManageBtn": "Import / Manage Sources",
+  "odEmptyNoMatches": "No matching results found",
+  "odEmptyPrompt": "Enter keywords to search, or click Explore to browse online catalogs",
+  "odAllDisabledHint": "All rule sources are currently disabled. Enable at least one in Manage Sources.",
+  "odEnabledReadyHint": "{count} enabled rule sources ready",
+  "@odEnabledReadyHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odDetailLoadFailed": "Failed to load details & chapters: {error}",
+  "@odDetailLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "odAudioPlayToastTitle": "Playing Online Audio",
+  "odResumeRead": "Resume · {title}",
+  "@odResumeRead": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "odResumeWatch": "Resume · {title}",
+  "@odResumeWatch": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "odResumePlay": "Resume · {title}",
+  "@odResumePlay": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "odActionStartRead": "Start Reading",
+  "odActionWatchNow": "Watch Now",
+  "odActionPlayAll": "Play All",
+  "odUnitBook": "ch.",
+  "odUnitComic": "ch.",
+  "odUnitVideo": "ep.",
+  "odUnitAudio": "tracks",
+  "odRefreshToc": "Refresh Chapters",
+  "odTocHeaderCount": "Chapters · {count} {unit}",
+  "@odTocHeaderCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "odFilterChaptersPlaceholder": "Filter chapters...",
+  "odSortDesc": "Descending",
+  "odSortAsc": "Ascending",
+  "odTocEmptyRuleHint": "No chapters or episodes parsed. Check the source's tocRule.",
+  "odTocEmptyFilterHint": "No matching chapters",
+  "odBookChapterLoadFailed": "Failed to load chapter: {error}",
+  "@odBookChapterLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "odBookDecreaseFont": "Decrease Font Size",
+  "odBookIncreaseFont": "Increase Font Size",
+  "odBookSwitchTheme": "Switch Paper Theme",
+  "odBookReload": "Reload",
+  "odBookEmptyContent": "This chapter has no text content. Check contentRule.content.",
+  "odBookPrevChapter": "Prev Chapter",
+  "odBookNextChapter": "Next Chapter",
+  "odBookTocTitle": "Contents ({count})",
+  "@odBookTocTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odComicChapterLoadFailed": "Failed to load comic chapter: {error}",
+  "@odComicChapterLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "odComicPageLoadFailed": "Failed to load page {page}",
+  "@odComicPageLoadFailed": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "odComicPageLoading": "Loading page {page}...",
+  "@odComicPageLoading": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "odComicTotalPages": "{count} pages",
+  "@odComicTotalPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odComicSwitchSingle": "Switch to Single Page",
+  "odComicSwitchWebtoon": "Switch to Webtoon Scroll",
+  "odComicEmptyImages": "No image URLs found for this chapter. Check contentRule.images.",
+  "odComicPrevChapter": "Prev Chapter",
+  "odComicNextChapter": "Next Chapter",
+  "odComicPageProgress": "Page {current} / {total}",
+  "@odComicPageProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "odComicTocTitle": "Chapters ({count})",
+  "@odComicTocTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmDefaultSampleQuery": "sample",
+  "osmBatchEnableDone": "Batch Enable Complete",
+  "osmBatchDisableDone": "Batch Disable Complete",
+  "osmBatchEnableMsg": "Enabled {count} online rule sources",
+  "@osmBatchEnableMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmBatchDisableMsg": "Disabled {count} online rule sources",
+  "@osmBatchDisableMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmBatchDeleteTitle": "Delete Online Rule Sources",
+  "osmBatchDeleteBody": "Delete {count} selected online rule sources? This cannot be undone.",
+  "@osmBatchDeleteBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmConfirmDeleteCount": "Delete ({count})",
+  "@osmConfirmDeleteCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmBatchDeleteDone": "Batch Delete Complete",
+  "osmBatchDeleteMsg": "Deleted {count} online rule sources",
+  "@osmBatchDeleteMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmErrJsonEmpty": "Rule JSON cannot be empty",
+  "osmErrSingleObject": "Single edit requires a JSON object (use Paste JSON above for batch import)",
+  "osmErrMissingBaseUrl": "Missing baseUrl (or Legado bookSourceUrl)",
+  "osmErrJsonSyntax": "JSON syntax error: {error}",
+  "@osmErrJsonSyntax": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "osmSavedTitle": "Source Saved",
+  "osmSavedMsg": "\"{name}\" saved to local rule store",
+  "@osmSavedMsg": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "osmSaveFailed": "Save failed: {error}",
+  "@osmSaveFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "osmPasteTitle": "Paste JSON Rules",
+  "osmPasteSubtitle": "Supports MediaNook JSON or Legado book source JSON (single object or array)",
+  "osmPastePlaceholder": "Paste a JSON object or rule array [...] here...",
+  "osmImportRulesBtn": "Import Rules",
+  "osmErrNoValidBaseUrl": "No valid rule entries with baseUrl found",
+  "osmImportDoneTitle": "Import Complete",
+  "osmImportDoneMsg": "Imported/updated {count} online rule sources",
+  "@osmImportDoneMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmJsonParseFailed": "JSON parse failed: {error}",
+  "@osmJsonParseFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "osmImportFailedTitle": "Import Failed",
+  "osmFileNoValidSources": "No valid online rule sources found in file",
+  "osmFileImportOkTitle": "File Imported",
+  "osmFileImportOkMsg": "Imported/updated {count} sources from {fileName}",
+  "@osmFileImportOkMsg": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmFileImportFailedTitle": "File Import Failed",
+  "osmUrlTitle": "Import Rules from URL",
+  "osmUrlSubtitle": "Enter a public rule JSON URL to fetch, merge, and deduplicate",
+  "osmFetchAndImportBtn": "Fetch & Import",
+  "osmErrInvalidUrl": "Please enter a valid URL",
+  "osmErrUrlNoValidList": "No valid rule list returned from this URL",
+  "osmUrlImportDoneTitle": "URL Import Complete",
+  "osmUrlImportDoneMsg": "Imported/updated {count} online rule sources",
+  "@osmUrlImportDoneMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmUrlFetchFailed": "Fetch failed: {error}",
+  "@osmUrlFetchFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "osmExportEmptyTitle": "Nothing to Export",
+  "osmExportEmptyMsg": "No online rule sources under the current filter",
+  "osmExportCopiedTitle": "Copied Rule JSON",
+  "osmExportCopiedMsg": "Copied {count} rules to clipboard (sensitive headers redacted)",
+  "@osmExportCopiedMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmDialogTitle": "Online Rule Sources",
+  "osmDialogSubtitle": "Custom JSON rules and Legado-compatible sources for books, comics, videos, and audio",
+  "osmPasteJsonBtn": "Paste JSON",
+  "osmImportFileBtn": "Import File",
+  "osmImportUrlBtn": "Import URL",
+  "osmExportCopyBtn": "Copy Export",
+  "osmNewTemplateBtn": "New Template",
+  "osmBatchFinishBtn": "Done Batch",
+  "osmBatchManageBtn": "Batch Manage",
+  "osmBatchSelectedCount": "Selected {selected} / {total}",
+  "@osmBatchSelectedCount": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "osmDeselectAll": "Clear Selection",
+  "osmSelectAllVisible": "Select All ({count})",
+  "@osmSelectAllVisible": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmInvertSelection": "Invert",
+  "osmBatchEnableBtn": "Enable Selected",
+  "osmBatchDisableBtn": "Disable Selected",
+  "osmDeleteSelectedBtn": "Delete ({count})",
+  "@osmDeleteSelectedBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmEmptyTitle": "No Online Rule Sources",
+  "osmEmptySubtitle": "Click Paste JSON or New Template above to get started",
+  "osmEditorNewTitle": "New Rule (JSON)",
+  "osmEditorTitle": "Rule JSON Editor",
+  "osmTemplateSuffix": "{type} Template",
+  "@osmTemplateSuffix": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "osmEditorPlaceholder": "Select a source on the left, or click a template button above to author a JSON rule...",
+  "osmTestQueryPlaceholder": "Test keyword (blank tests exploreUrl)",
+  "osmTestRuleBtn": "Test Rule",
+  "osmSaveRuleBtn": "Save Rule",
+  "osmTestFirstHit": "First hit: {title}",
+  "@osmTestFirstHit": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "osmTestFirstChapter": " · 1st ch.: {title}",
+  "@osmTestFirstChapter": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "osmTestPreview": "Preview: {preview}",
+  "@osmTestPreview": {
+    "placeholders": {
+      "preview": {
+        "type": "String"
+      }
+    }
+  },
+  "osmJsTooltipAndroidOnly": "Uses Android-only JVM/system APIs unsupported in desktop sandbox (fields: {fields})",
+  "@osmJsTooltipAndroidOnly": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "osmJsTooltipSandboxEnabled": "Contains JS scripts (fields: {fields}), executed in isolated QuickJS sandbox",
+  "@osmJsTooltipSandboxEnabled": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "osmJsTooltipSandboxDisabled": "Contains JS scripts (fields: {fields}). Enable QuickJS sandbox in Settings to run.",
+  "@osmJsTooltipSandboxDisabled": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "osmDeleteSourceTooltip": "Delete Source",
+  "vpOsdResumed": "Resumed from {time}",
+  "@vpOsdResumed": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vpErrOnlineStreamResolve": "Failed to resolve online stream: {error}",
+  "@vpErrOnlineStreamResolve": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "vpErrOnlineStreamEmpty": "No playable video stream URL extracted",
+  "vpOnlineSubtitleLabel": "Online Subtitles",
+  "vpOnlineDanmakuSourceLabel": "Online Danmaku",
+  "vpOsdOnlineDanmakuLoaded": "Loaded {count} online danmaku",
+  "@vpOsdOnlineDanmakuLoaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpOsdLocalDanmakuLoaded": "Auto-loaded local danmaku ({count})",
+  "@vpOsdLocalDanmakuLoaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpOsdAutoNextEpisode": "Playing next episode...",
+  "vpOsdSpeed": "Speed {speed}",
+  "@vpOsdSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdUnmuted": "Unmuted ({percent}%)",
+  "@vpOsdUnmuted": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "vpOsdMuted": "Muted",
+  "vpOsdSubReadFailed": "Unable to read subtitle file",
+  "vpOsdSubLoaded": "Loaded subtitle: {name}",
+  "@vpOsdSubLoaded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdSubEmpty": "Subtitle file is empty or unreadable",
+  "vpOsdLocalSubLoaded": "Loaded local subtitle: {name}",
+  "@vpOsdLocalSubLoaded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdSubSavedAndLoaded": "Subtitle saved and loaded",
+  "vpOsdOnlineSubLoaded": "Loaded online subtitle: {name}",
+  "@vpOsdOnlineSubLoaded": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdDanmakuLoaded": "Loaded {count} danmaku",
+  "@vpOsdDanmakuLoaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpOsdOnlineExternalUnsupported": "Online streams are only supported in the built-in player",
+  "vpOsdVolume": "Volume {percent}%",
+  "@vpOsdVolume": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "vpOsdDanmakuOn": "Danmaku On",
+  "vpOsdDanmakuOff": "Danmaku Off",
+  "vpBack": "Back",
+  "vpExternalPlay": "External",
+  "vpAspectFill": "Fill",
+  "vpAspectStretch": "Stretch",
+  "vpAspectAuto": "Original",
+  "vpPauseTooltip": "Pause (Space)",
+  "vpPlayTooltip": "Play (Space)",
+  "vpPrevEpisode": "Previous Episode",
+  "vpNextEpisode": "Next Episode",
+  "vpSeekBack10": "Rewind 10s",
+  "vpSeekForward10": "Forward 10s",
+  "vpDanmakuLabel": "Danmaku",
+  "vpDanmakuLabelCount": "Danmaku ({count})",
+  "@vpDanmakuLabelCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpSubtitlesLabel": "Subtitles",
+  "vpEpisodesLabelCount": "Episodes ({current}/{total})",
+  "@vpEpisodesLabelCount": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "vpSettingsLabel": "Settings",
+  "vpMuteTooltip": "Mute (M)",
+  "vpExitFullscreenTooltip": "Exit Fullscreen (F)",
+  "vpFullscreenTooltip": "Fullscreen (F)",
+  "vpDrawerSettingsTitle": "Playback Settings",
+  "vpDrawerSettingsSubtitle": "Auto-next, aspect ratio, audio tracks & shortcuts",
+  "vpDrawerDanmakuTitle": "Danmaku & Sources",
+  "vpDrawerDanmakuTabTip": "Danmaku Settings",
+  "vpDrawerDanmakuOnlineCount": "{count} online sources enabled",
+  "@vpDrawerDanmakuOnlineCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDrawerDanmakuLoadedCount": "{count} danmaku loaded",
+  "@vpDrawerDanmakuLoadedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDrawerSubtitlesTitle": "Subtitles & Audio",
+  "vpDrawerSubtitlesSubtitleDefault": "External / online subtitles & style",
+  "vpDrawerSubtitlesTracksSummary": "{embedded} embedded · {local} local",
+  "@vpDrawerSubtitlesTracksSummary": {
+    "placeholders": {
+      "embedded": {
+        "type": "int"
+      },
+      "local": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDrawerSpeedTitle": "Playback Speed",
+  "vpDrawerSpeedSubtitle": "Current {speed} · Range 0.25x – 4.0x",
+  "@vpDrawerSpeedSubtitle": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "vpDrawerEpisodesTitle": "Episodes ({count})",
+  "@vpDrawerEpisodesTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDrawerEpisodesTabTip": "Episodes",
+  "vpDrawerEpisodesSubtitle": "Playing episode {current} / {total}",
+  "@vpDrawerEpisodesSubtitle": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "vpSecBehavior": "Playback Behavior",
+  "vpAutoNextTitle": "Auto-Play Next Episode",
+  "vpAutoNextSubtitle": "Automatically switch to the next episode when the current one finishes",
+  "vpAutoNextShortTitle": "Auto-play next episode",
+  "vpOsdAutoNextOn": "Auto-play next episode enabled",
+  "vpOsdAutoNextOff": "Auto-play next episode disabled",
+  "vpRememberProgressTitle": "Remember Progress & Resume",
+  "vpRememberProgressSubtitle": "Automatically save timestamp and episode for seamless resume",
+  "vpOsdRememberOn": "Progress resume enabled",
+  "vpOsdRememberOff": "Progress resume disabled",
+  "vpSecAspect": "Aspect Ratio",
+  "vpOsdAspectChanged": "Aspect ratio: {mode}",
+  "@vpOsdAspectChanged": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "vpSecAudioTracks": "Audio Tracks",
+  "vpAudioDefaultTrack": "Using default audio track (auto)",
+  "vpAudioTrackNumber": "Audio #{id}",
+  "@vpAudioTrackNumber": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdAudioSwitched": "Audio track: {name}",
+  "@vpOsdAudioSwitched": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vpSecQuickTools": "Quick Actions & Shortcuts",
+  "vpSpeedBtnLabel": "Speed {speed}",
+  "@vpSpeedBtnLabel": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOpenExternalBtn": "Open in External Player",
+  "vpShortcutPlayPause": "Play/Pause",
+  "vpShortcutSeek": "Seek",
+  "vpShortcutVolume": "Volume",
+  "vpShortcutDanmaku": "Danmaku",
+  "vpShortcutFullscreen": "Fullscreen",
+  "vpShortcutSpeed": "Speed",
+  "vpSecCurrentSpeed": "Current Speed",
+  "vpSpeedPresetsHint": "Quick presets (click to switch, × removes custom)",
+  "vpSecCustomSpeed": "Custom Value (0.25 – 4.0)",
+  "vpCustomSpeedPlaceholder": "e.g. 1.35 or 2.25",
+  "vpApply": "Apply",
+  "vpInvalidSpeedRange": "Enter a number between 0.25 and 4.0",
+  "vpSavePresetBtn": "+ Save Preset",
+  "vpSetDefaultSpeedBtn": "Set as Default Speed ({speed})",
+  "@vpSetDefaultSpeedBtn": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "vpSecDanmakuToggle": "Danmaku & Source",
+  "vpEnableDanmakuTitle": "Enable Danmaku Overlay (D)",
+  "vpDanmakuEmptyStatus": "No danmaku loaded · {count} online sources configured",
+  "@vpDanmakuEmptyStatus": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDanmakuLoadedStatus": "{count} loaded · Source: {source}",
+  "@vpDanmakuLoadedStatus": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "vpUnknownSource": "Unknown",
+  "vpMatchLoadDanmakuBtn": "Match / Load Danmaku",
+  "vpSecAppearance": "Appearance",
+  "vpDanmakuOffset": "Time Offset",
+  "vpDanmakuOpacity": "Opacity",
+  "vpDanmakuFontSize": "Font Size",
+  "vpDanmakuArea": "Display Area",
+  "vpDanmakuScrollSpeed": "Scroll Duration (lower = faster)",
+  "vpSecFilters": "Filters & Blocking",
+  "vpBlockTop": "Block Top",
+  "vpBlockBottom": "Block Bottom",
+  "vpBlockKeywordPlaceholder": "Enter keyword and press Enter...",
+  "vpSecSubLoadSwitch": "Load & Switch Subtitles",
+  "vpLoadLocalSubBtn": "Load Local Subtitle...",
+  "vpSearchOnlineSubBtn": "Search Online Subtitles",
+  "vpDisableSubBtn": "Turn Off Subtitles",
+  "vpOsdSubDisabled": "Subtitles off",
+  "vpActiveExternalSub": "Active external subtitle: {name}",
+  "@vpActiveExternalSub": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "vpSecLocalAndEmbeddedSubs": "Local & Embedded Subtitles",
+  "vpLocalSameDirSubs": "Same-Folder Subtitles",
+  "vpLocalNoSubsFound": "No .srt / .ass / .vtt files found in folder",
+  "vpEmbeddedSubs": "Embedded Subtitle Tracks",
+  "vpEmbeddedNoSubs": "No embedded subtitle tracks",
+  "vpSubTrackNumber": "Subtitle #{id}",
+  "@vpSubTrackNumber": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "vpSecSubStyle": "Subtitle Style",
+  "vpSubFontSize": "Font Size",
+  "vpSubBottomMargin": "Bottom Margin",
+  "vpSecAutoPlay": "Auto-Play",
+  "vpDlgCustomDanmakuDefaultName": "Custom Danmaku Source",
+  "vpDlgAddDanmakuTitle": "Add Danmaku Source",
+  "vpDlgEditDanmakuTitle": "Edit Danmaku Source",
+  "vpDlgDanmakuEditorSubtitle": "Supports Dandanplay v2 API, custom JSON/XML APIs, or direct URL templates",
+  "vpDlgProtocolType": "Protocol",
+  "vpDlgProtoDandan": "Dandanplay API",
+  "vpDlgProtoDandanShort": "Dandanplay",
+  "vpDlgProtoGeneric": "Generic JSON/XML",
+  "vpDlgProtoGenericShort": "Custom API",
+  "vpDlgProtoDirect": "Direct URL",
+  "vpDlgDanmakuName": "Source Name",
+  "vpDlgDanmakuNamePlaceholder": "e.g. Self-hosted Danmaku Server",
+  "vpDlgDanmakuUrl": "Server URL / Template URL",
+  "vpDlgSearchPathOpt": "Search Path (optional)",
+  "vpDlgCommentPathOpt": "Comments Path (optional)",
+  "vpDlgCustomHeadersOpt": "Custom Headers (optional, redacted on backup export)",
+  "vpDlgHeaderNamePlaceholder": "Header name (e.g. Authorization)",
+  "vpDlgHeaderValuePlaceholder": "Header value",
+  "vpDlgDanmakuManagerSubtitle": "Add Dandanplay-compatible or custom danmaku servers with multi-source matching",
+  "vpDlgNoDanmakuSourcesTitle": "No Online Danmaku Sources Yet",
+  "vpDlgNoDanmakuSourcesHint": "Click Add Danmaku Source below, or load local .xml / .ass danmaku files directly in the player.",
+  "vpDlgAddDanmakuBtn": "Add Danmaku Source",
+  "vpDlgErrNoEnabledDanmaku": "No online danmaku sources enabled. Click Manage Danmaku Sources to add one.",
+  "vpDlgErrFetchDanmaku": "Failed to fetch danmaku: {error}",
+  "@vpDlgErrFetchDanmaku": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "vpDlgErrParseLocalDanmaku": "Failed to parse local danmaku: {error}",
+  "@vpDlgErrParseLocalDanmaku": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "vpDlgErrDirectDanmaku": "Failed to load direct danmaku URL: {error}",
+  "@vpDlgErrDirectDanmaku": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "vpDlgDanmakuPickerTitle": "Match & Load Danmaku",
+  "vpDlgDanmakuPickerSubEnabled": "{count} online sources enabled; also supports local XML/ASS/JSON & direct URLs",
+  "@vpDlgDanmakuPickerSubEnabled": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDlgDanmakuPickerSubNone": "Supports local .xml/.ass files, direct URLs, or custom online danmaku sources",
+  "vpDlgLoadLocalDanmakuBtn": "Load Local File...",
+  "vpDlgManageDanmakuCountBtn": "Manage Sources ({count})",
+  "@vpDlgManageDanmakuCountBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDlgAutoMatchFileBtn": "Auto-Match by File",
+  "vpDlgDanmakuSearchPlaceholder": "Enter title keywords to search online danmaku...",
+  "vpDlgSearchDanmakuBtn": "Search",
+  "vpDlgDirectUrlPlaceholder": "Or paste a direct danmaku URL (XML / JSON / ASS)...",
+  "vpDlgLoadDirectBtn": "Load URL",
+  "vpDlgParsingDanmaku": "Parsing danmaku data...",
+  "vpDlgDanmakuEmptyNoSource": "No online danmaku sources configured. Click Manage Sources above or load a local/direct file.",
+  "vpDlgDanmakuEmptyNoMatch": "No matches found. Try simplifying the title and searching again.",
+  "vpDlgLoadBtn": "Load",
+  "vpDlgSubErrNoConfig": "Please configure an OpenSubtitles API Key or custom subtitle search API URL first.",
+  "vpDlgSubErrEmptyContent": "Failed to download valid subtitle content",
+  "vpDlgSubErrDownload": "Subtitle download failed: {error}",
+  "@vpDlgSubErrDownload": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "vpDlgSubSearchSubtitle": "Supports OpenSubtitles REST API v1 and custom search APIs; never overwrites existing files",
+  "vpDlgSubQueryPlaceholder": "Enter movie or episode title (e.g. SeriesName S01E01)...",
+  "vpDlgLangZhCn": "Simplified Chinese",
+  "vpDlgLangZhTw": "Traditional Chinese",
+  "vpDlgLangJa": "Japanese",
+  "vpDlgLangAll": "All Languages",
+  "vpDlgSubConfigTooltip": "Configure Subtitle API / Key",
+  "vpDlgOpenSubKeyLabel": "OpenSubtitles API Key (optional; DPAPI-encrypted locally, excluded from backups)",
+  "vpDlgOpenSubKeyPlaceholder": "Paste OpenSubtitles.com API Key...",
+  "vpDlgCustomSubApiLabel": "Custom Subtitle Search API URL (optional; supports {query} and {lang} placeholders)",
+  "vpDlgSaveConfigAndSearch": "Save & Search",
+  "vpDlgDownloadingSub": "Downloading and decoding subtitle...",
+  "vpDlgSubIdleHint": "Enter keywords and click Search to find online subtitles",
+  "vpDlgSubDownloadsCount": " · {count} downloads",
+  "@vpDlgSubDownloadsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDlgSaveAndLoadBtn": "Save & Load",
+  "retry": "Retry",
+  "edit": "Edit",
+  "done": "Done",
+  "odNextChapterPreloaded": "Next chapter preloaded",
+  "odChapterCachedTag": "Cached",
+  "sidebarCollectionsCollapse": "Collapse collections",
+  "sidebarCollectionsExpand": "Expand collections",
+  "sidebarCollectionDragHint": "Drag to reorder",
+  "sidebarCollectionMoveUp": "Move up",
+  "sidebarCollectionMoveDown": "Move down",
+  "sidebarCollectionMoveTop": "Move to top",
+  "osmValidateSourcesBtn": "Check Sources",
+  "osmStopValidateBtn": "Stop Check",
+  "osmValidateProgress": "Quick check {completed} / {total} ({valid} list OK · {invalid} invalid)…",
+  "@osmValidateProgress": {
+    "placeholders": {
+      "completed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "valid": {
+        "type": "int"
+      },
+      "invalid": {
+        "type": "int"
+      }
+    }
+  },
+  "osmValidateSummary": "Quick check finished: {valid} list OK · {invalid} invalid (use Spot-check for video streams)",
+  "@osmValidateSummary": {
+    "placeholders": {
+      "valid": {
+        "type": "int"
+      },
+      "invalid": {
+        "type": "int"
+      }
+    }
+  },
+  "osmValidateAllHealthy": "All {count} sources passed quick list/search check",
+  "@osmValidateAllHealthy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmValidateStatusValid": "OK",
+  "osmValidateStatusInvalid": "Invalid",
+  "osmValidateValidTooltip": "Healthy: {hits} results ({ms} ms)",
+  "@osmValidateValidTooltip": {
+    "placeholders": {
+      "hits": {
+        "type": "int"
+      },
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "osmValidateErrUnconfigured": "Missing searchUrl and exploreUrl",
+  "osmValidateErrAndroidOnly": "Requires Android-only native APIs ({fields})",
+  "@osmValidateErrAndroidOnly": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
+  "osmValidateErrJsDisabled": "Requires QuickJS sandbox (currently disabled in Settings)",
+  "osmValidateErrTimeout": "Request timed out",
+  "osmValidateErrNoResults": "Explore and search returned no results",
+  "osmValidatePrevErrorTooltip": "Last recorded error: {error}",
+  "@osmValidatePrevErrorTooltip": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "osmRemoveInvalidBtn": "Remove Invalid ({count})",
+  "@osmRemoveInvalidBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmDisableInvalidBtn": "Disable Invalid",
+  "osmRemoveInvalidTitle": "Remove Invalid Sources",
+  "osmRemoveInvalidBody": "The following {count} sources failed validation. Remove them all now? You can re-import them anytime.",
+  "@osmRemoveInvalidBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmConfirmRemoveInvalidBtn": "Remove {count} Invalid",
+  "@osmConfirmRemoveInvalidBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmRemoveInvalidDoneTitle": "Invalid Sources Removed",
+  "osmRemoveInvalidDoneMsg": "Removed {count} invalid sources",
+  "@osmRemoveInvalidDoneMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmDisableInvalidDoneTitle": "Invalid Sources Disabled",
+  "osmDisableInvalidDoneMsg": "Disabled {count} invalid sources",
+  "@osmDisableInvalidDoneMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmValidateClearTooltip": "Dismiss check results",
+  "osmConnectServerBtn": "Connect Server",
+  "osmConnectServerTitle": "Connect Self-Hosted Server or Podcast RSS",
+  "osmConnectServerSubtitle": "Connect Jellyfin, Emby, Navidrome / Subsonic, Calibre (OPDS), or Podcast RSS feeds. Tokens and passwords are encrypted locally with Windows DPAPI and stripped from backups.",
+  "osmServerTypeJellyfin": "Jellyfin",
+  "osmServerTypeEmby": "Emby",
+  "osmServerTypeSubsonic": "Navidrome / Subsonic",
+  "osmServerTypeOpds": "Calibre OPDS",
+  "osmServerTypePodcast": "Podcast RSS",
+  "osmServerNameLabel": "Display Name (optional)",
+  "osmServerUrlLabel": "Server / Feed URL",
+  "osmServerApiKeyLabel": "API Key / Token (optional)",
+  "osmServerUserIdLabel": "User ID (optional, auto-detected)",
+  "osmServerUsernameLabel": "Username (optional)",
+  "osmServerPasswordLabel": "Password (optional)",
+  "osmServerMediaTypeLabel": "Media Category",
+  "osmServerConnectSaveBtn": "Connect & Save",
+  "osmServerSavedTitle": "Server Source Added",
+  "osmServerSavedMsg": "\"{name}\" has been saved and enabled",
+  "@osmServerSavedMsg": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "osmImportSkippedMsg": "Imported {count} sources (skipped {skipped} Android-only spider entries)",
+  "@osmImportSkippedMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "osmMultiFormatHint": "Supports MediaNook/Legado/Yiciyuan JSON, Venera/MusicFree/LX Music .js, TVBox configs, OPML & RSS/OPDS",
+  "osmImportMenuBtn": "Import",
+  "osmImportMenuPasteDesc": "Paste JSON, TVBox, DRPY, IPTV .m3u, Venera/MusicFree/LX .js, or OPML",
+  "osmImportMenuFileDesc": "Choose a local .json, .js, .m3u, .txt, .opml, or .xml file",
+  "osmImportMenuUrlDesc": "Fetch from TVBox remote configs, IPTV lists, Venera, or MusicFree URLs",
+  "osmImportMenuServerDesc": "Configure Jellyfin, Emby, Navidrome/Subsonic, OPDS, or Podcast",
+  "osmSelectiveImportTitle": "Select Sources to Import",
+  "osmSelectiveImportSubtitle": "Parsed {total} sources — check the ones you want to import",
+  "@osmSelectiveImportSubtitle": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "osmSelectiveImportSubtitleSkipped": "Parsed {total} sources (skipped {skipped} Android-only entries) — check the ones to import",
+  "@osmSelectiveImportSubtitleSkipped": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
+  "osmSelectiveImportSearchPlaceholder": "Filter by name, host, or group...",
+  "osmSelectiveImportCount": "Selected {selected} / {total}",
+  "@osmSelectiveImportCount": {
+    "placeholders": {
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "osmSelectiveImportFilteredCount": "Showing {shown} · Selected {selected} / {total}",
+  "@osmSelectiveImportFilteredCount": {
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "selected": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "osmSelectiveImportSelectAll": "Select All",
+  "osmSelectiveImportClearAll": "Clear All",
+  "osmSelectiveImportInvert": "Invert",
+  "osmSelectiveImportOnlyNew": "Only New",
+  "osmSelectiveImportExistingBadge": "Exists",
+  "osmSelectiveImportConfirmBtn": "Import Selected ({count})",
+  "@osmSelectiveImportConfirmBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "osmSelectiveImportNoMatch": "No parsed sources match the current filter",
+  "stOnlineAudioQualityTitle": "Preferred Online Audio Quality",
+  "stOnlineAudioQualitySubtitle": "Preferred audio quality when streaming online audio; smoothly falls back when unavailable",
+  "stAudioQualityAuto": "Auto (Best Available)",
+  "stAudioQualityFlac24": "Hi-Res (FLAC 24bit)",
+  "stAudioQualityFlac": "Lossless (FLAC)",
+  "stAudioQuality320k": "High (320k)",
+  "stAudioQuality128k": "Standard (128k)",
+  "stOnlineLxResolverTitle": "Enable LX Music Cross-Source Resolver",
+  "stOnlineLxResolverSubtitle": "Automatically uses enabled LX Music .js sources for lossless upgrades and playback fallback when a primary audio source fails",
+  "osmSearchSourcesPlaceholder": "Search sources by name, host, or engine...",
+  "osmSearchNoMatchTitle": "No matching sources",
+  "osmSearchNoMatchSubtitle": "Try another keyword or clear the filter",
+  "odSearchSourceDropdownPlaceholder": "Search enabled sources...",
+  "odDropdownNoMatch": "No matching options",
+  "odLxResolverReadyPill": "LX Resolver ({count})",
+  "@odLxResolverReadyPill": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odLxResolverReadyTooltip": "LX Music custom sources only resolve audio streams and lossless upgrades—they do not provide a search API. Search with MusicFree, self-hosted, or rule audio sources and playback will automatically invoke LX resolvers.",
+  "odNoSearchLxOnlyMessage": "Only LX Music stream-resolver sources are currently enabled, which do not support search. Enable at least one MusicFree or searchable audio source—playback will automatically use your LX resolver.",
+  "audioQualityTooltip": "Audio quality: {details}",
+  "@audioQualityTooltip": {
+    "placeholders": {
+      "details": {
+        "type": "String"
+      }
+    }
+  },
+  "audioBufferedLabel": "Buffered {percent}%",
+  "@audioBufferedLabel": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "odMultiSourceBadge": "{count} sources",
+  "@odMultiSourceBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odAggregatedPageResultSummary": "Page {page} · {workCount} works ({sourceHits} source hits)",
+  "@odAggregatedPageResultSummary": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "workCount": {
+        "type": "int"
+      },
+      "sourceHits": {
+        "type": "int"
+      }
+    }
+  },
+  "odSwitchSourceBtn": "Switch source",
+  "odSwitchSourceCountBtn": "Sources ({count})",
+  "@odSwitchSourceCountBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odAvailableSourcesTitle": "Available Sources ({count})",
+  "@odAvailableSourcesTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "odSwitchSourceModalTitle": "Switch Source",
+  "odSwitchSourceModalSubtitle": "Select or search other available sources for \"{title}\"",
+  "@odSwitchSourceModalSubtitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "odSwitchSourceSearchMoreBtn": "Search more sources",
+  "odSwitchSourceSearchingMore": "Searching other enabled sources...",
+  "odSwitchSourceCurrentBadge": "Current",
+  "odSwitchSourceSwitchedToast": "Switched to \"{sourceName}\"",
+  "@odSwitchSourceSwitchedToast": {
+    "placeholders": {
+      "sourceName": {
+        "type": "String"
+      }
+    }
+  },
+  "odSwitchSourceNoMoreFound": "No matching work found in other enabled sources",
+  "odSwitchSourceTryAnotherBtn": "Try another source",
+  "vpSwitchSourceBtn": "Sources",
+  "vpSwitchSourceCountBtn": "Sources ({count})",
+  "@vpSwitchSourceCountBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDrawerSourcesTitle": "Switch Video Source",
+  "vpDrawerSourcesSubtitle": "{count} available sources",
+  "@vpDrawerSourcesSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpCurrentResolutionLabel": "Current video: {resolution}",
+  "@vpCurrentResolutionLabel": {
+    "placeholders": {
+      "resolution": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdSwitchedSource": "Switched to \"{sourceName}\" · {episodeTitle}",
+  "@vpOsdSwitchedSource": {
+    "placeholders": {
+      "sourceName": {
+        "type": "String"
+      },
+      "episodeTitle": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdSwitchSourceFailed": "Source switch failed: {error}",
+  "@vpOsdSwitchSourceFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "vpDanmakuHeatmapTooltip": "{time} · {count} danmaku",
+  "@vpDanmakuHeatmapTooltip": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDanmakuHeatmapToggleTitle": "Timeline Danmaku Heatmap",
+  "vpDanmakuHeatmapToggleSubtitle": "Show danmaku density curve above the seek bar",
+  "qualityTagBlueRay": "Blu-ray",
+  "qualityTagHd": "HD",
+  "qualityTagSd": "SD",
+  "qualityTagCam": "CAM",
+  "qualityTagLossless": "Lossless",
+  "qualityTagLive": "Live",
+  "osmBrowseOnlyBadge": "Browse only",
+  "osmBrowseOnlyTooltip": "Configured as browse-only (searchable: false): excluded from keyword search, still available in Discover",
+  "odNoSearchBrowseOnlyMessage": "Selected sources are browse-only (keyword search disabled). Tap Discover to browse or choose another source.",
+  "osmValidateStatusExploreOk": "Explore OK",
+  "osmValidateStatusSearchOk": "Search OK",
+  "osmValidateStatusLxOk": "LX Ready",
+  "osmValidateExploreOkTooltip": "Explore OK: {hits} items ({ms} ms) — list probe only; use Spot-Check to verify video playback",
+  "@osmValidateExploreOkTooltip": {
+    "placeholders": {
+      "hits": {
+        "type": "int"
+      },
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "osmValidateSearchOkTooltip": "Search OK: {hits} items ({ms} ms) — list probe only; use Spot-Check to verify video playback",
+  "@osmValidateSearchOkTooltip": {
+    "placeholders": {
+      "hits": {
+        "type": "int"
+      },
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "osmValidateLxOkTooltip": "LX resolver ready: {hits} platforms ({ms} ms)",
+  "@osmValidateLxOkTooltip": {
+    "placeholders": {
+      "hits": {
+        "type": "int"
+      },
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "osmSpotCheckPlaybackBtn": "Spot-check",
+  "osmSpotCheckPlaybackTooltip": "Spot-check list -> detail -> manifest -> first segment (or initial MP4 bytes) with player proxy & headers",
+  "osmSpotCheckStageList": "List stage",
+  "osmSpotCheckStageDetail": "Detail/TOC stage",
+  "osmSpotCheckStageResolve": "Stream resolve stage",
+  "osmSpotCheckStageManifest": "Manifest stage",
+  "osmSpotCheckStageSegment": "First segment stage",
+  "osmSpotCheckStageDirect": "Direct stream stage",
+  "osmSpotCheckOkSummary": "Playable: {title} ({route} · read {kb} KB · {ms} ms)",
+  "@osmSpotCheckOkSummary": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "route": {
+        "type": "String"
+      },
+      "kb": {
+        "type": "String"
+      },
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "vpSwitchRouteBtn": "Switch Route",
+  "vpSwitchRouteNextBtn": "Switch Route ({routeName})",
+  "@vpSwitchRouteNextBtn": {
+    "placeholders": {
+      "routeName": {
+        "type": "String"
+      }
+    }
+  },
+  "vpSwitchSameWorkSourceBtn": "Switch Source",
+  "vpDrawerRoutesTitle": "Routes in Current Source",
+  "vpDrawerOtherSourcesTitle": "Other Sources for This Title",
+  "vpOsdSwitchedRoute": "Switched to route \"{routeName}\"",
+  "@vpOsdSwitchedRoute": {
+    "placeholders": {
+      "routeName": {
+        "type": "String"
+      }
+    }
+  },
+  "odClearResultsBtn": "Clear Results",
+  "odClearResultsTooltip": "Clear current search/explore results and reset view",
+  "readerAudioCollapseOrbTooltip": "Collapse to floating orb (drag to move · scroll wheel for volume)",
+  "readerAudioExpandTooltip": "Expand mini audio player (drag to move · scroll wheel for volume)",
+  "readerAudioWheelVolumeHint": "Scroll wheel for volume",
+  "readerAudioNoLyrics": "No lyrics",
+  "readerAudioVolumeBadge": "Vol {percent}%",
+  "@readerAudioVolumeBadge": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "vpSecSubDelay": "Subtitle Timing Offset",
+  "vpSubDelayReset": "Reset",
+  "vpOsdSubDelay": "Subtitle delay: {seconds}s",
+  "@vpOsdSubDelay": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "vpScreenshotBtn": "Screenshot",
+  "vpOpenScreenshotFolderBtn": "Open Screenshots",
+  "vpOsdScreenshotSaved": "Screenshot saved: {fileName}",
+  "@vpOsdScreenshotSaved": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdScreenshotFailed": "Screenshot failed: {error}",
+  "@vpOsdScreenshotFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdScreenshotUnavailable": "No video frame available to capture",
+  "vpSecDecode": "Video Decoding",
+  "vpDecodeAuto": "Auto HW",
+  "vpDecodeAutoSafe": "Safe HW",
+  "vpDecodeSoftware": "Software (CPU)",
+  "vpDecodeHint": "Switch to Safe HW or Software (CPU) if you see green frames or 10-bit stutter",
+  "vpOsdDecodeSwitched": "Decode mode switched: {mode}",
+  "@vpOsdDecodeSwitched": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "vpSecSkipIntroOutro": "Skip Intro / Outro (Per Title)",
+  "vpSkipIntroLabel": "Skip intro",
+  "vpSkipOutroLabel": "Skip outro",
+  "vpSkipOff": "Off",
+  "vpSkipSetHere": "Set here",
+  "vpSkipClear": "Clear",
+  "vpOsdSkippedIntro": "Skipped intro ({time})",
+  "@vpOsdSkippedIntro": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOsdSkippedOutro": "Skipped outro, playing next episode",
+  "vpOsdSkipUpdated": "Skip updated: intro {intro} · outro {outro}",
+  "@vpOsdSkipUpdated": {
+    "placeholders": {
+      "intro": {
+        "type": "String"
+      },
+      "outro": {
+        "type": "String"
+      }
+    }
+  },
+  "vpShortcutScreenshot": "Screenshot",
+  "vpShortcutSubDelay": "Sub delay",
+  "readerExportNotesBtn": "Export",
+  "readerExportNotesTitle": "Export Reading Notes & Bookmarks",
+  "readerExportNotesSubtitle": "{total} items ({highlights} highlights · {bookmarks} bookmarks), ready for Obsidian or Notion",
+  "@readerExportNotesSubtitle": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "highlights": {
+        "type": "int"
+      },
+      "bookmarks": {
+        "type": "int"
+      }
+    }
+  },
+  "readerExportMarkdownBtn": "Export as Markdown (.md)",
+  "readerExportJsonBtn": "Export as JSON (.json)",
+  "readerCopyMarkdownBtn": "Copy Markdown to Clipboard",
+  "readerExportSuccessTitle": "Export Complete",
+  "readerExportSuccessMsg": "Saved to {path}",
+  "@readerExportSuccessMsg": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "readerExportCopiedTitle": "Markdown Copied",
+  "readerExportCopiedMsg": "Copied {count} reading notes & bookmarks to clipboard",
+  "@readerExportCopiedMsg": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "readerExportFailedTitle": "Export Failed",
+  "odOfflineCacheBtn": "Cache Offline",
+  "odOfflineCachedCount": "Cached {cached}/{total}",
+  "@odOfflineCachedCount": {
+    "placeholders": {
+      "cached": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "odOfflineCacheDialogTitle": "Offline Chapter Cache",
+  "odOfflineCacheDialogSubtitle": "{cached} / {total} chapters cached locally for instant offline reading",
+  "@odOfflineCacheDialogSubtitle": {
+    "placeholders": {
+      "cached": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "odOfflineCacheNext50": "Cache next 50 chapters",
+  "odOfflineCacheAll": "Cache all ({count})",
+  "@odOfflineCacheAll": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "odOfflineCacheClearWork": "Clear title cache",
+  "odOfflineCacheProgress": "Caching {done}/{total}…",
+  "@odOfflineCacheProgress": {
+    "placeholders": {
+      "done": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "odOfflineCacheCancelBtn": "Stop",
+  "odOfflineCacheDoneToast": "Offline cache done: {done} cached{failedPart}",
+  "@odOfflineCacheDoneToast": {
+    "placeholders": {
+      "done": { "type": "int" },
+      "failedPart": { "type": "String" }
+    }
+  },
+  "odOfflineCacheClearedToast": "Offline cache cleared for this title",
+  "settingsOnlineCacheTitle": "Online Book & Comic Offline Cache",
+  "settingsOnlineCacheSummary": "{books} book chapters · {comics} comic chapters ({size})",
+  "@settingsOnlineCacheSummary": {
+    "placeholders": {
+      "books": { "type": "int" },
+      "comics": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
+  "settingsOnlineCacheClearBtn": "Clear Cache",
+  "settingsOnlineCacheClearedMsg": "Cleared all offline online book & comic caches",
+  "webDavSectionTitle": "WebDAV Cloud Sync",
+  "webDavSectionSubtitle": "Merge reading progress, highlights, bookmarks, and online favorites via standard WebDAV (password DPAPI-protected, zero secrets uploaded)",
+  "webDavEnableLabel": "Enable WebDAV Sync",
+  "webDavAutoSyncLabel": "Auto-sync on app launch",
+  "webDavServerUrlLabel": "WebDAV Server URL",
+  "webDavUsernameLabel": "Username",
+  "webDavPasswordLabel": "Password / App Password",
+  "webDavRemoteDirLabel": "Remote Directory",
+  "webDavTestBtn": "Test Connection",
+  "webDavSyncNowBtn": "Sync Now",
+  "webDavSyncingLabel": "Syncing…",
+  "webDavTestSuccess": "WebDAV connection succeeded",
+  "webDavTestFailed": "Connection failed: {error}",
+  "@webDavTestFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "webDavSyncSuccess": "Synced: {applied} applied from remote · {pushed} pushed",
+  "@webDavSyncSuccess": {
+    "placeholders": {
+      "applied": { "type": "int" },
+      "pushed": { "type": "int" }
+    }
+  },
+  "webDavSyncFailed": "Sync failed: {error}",
+  "@webDavSyncFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "webDavLastSynced": "Last sync: {summary}",
+  "@webDavLastSynced": {
+    "placeholders": {
+      "summary": { "type": "String" }
+    }
+  },
+  "vpPipBtn": "Mini PiP",
+  "vpPipExitBtn": "Restore",
+  "vpOsdPipOn": "Mini always-on-top window enabled (press P to restore)",
+  "vpOsdPipOff": "Restored main window",
+  "vpShortcutPip": "Mini PiP",
+  "pdfTtsEmptyPage": "No extractable text on this PDF page (may be a scanned image)",
+  "audioEqBtn": "EQ & Sound",
+  "audioEqTitle": "Audio Equalizer & ReplayGain",
+  "audioEqSubtitle": "Tune 5-band frequency response and ReplayGain loudness normalization",
+  "audioEqPresetLabel": "EQ Preset",
+  "audioEqPresetFlat": "Flat",
+  "audioEqPresetBass": "Bass Boost",
+  "audioEqPresetVocal": "Vocal",
+  "audioEqPresetTreble": "Treble",
+  "audioEqPresetRock": "Rock",
+  "audioEqPresetClassical": "Classical",
+  "audioEqPresetCustom": "Custom",
+  "audioEqResetBtn": "Reset Flat",
+  "audioReplayGainLabel": "Loudness Normalization (ReplayGain)",
+  "audioReplayGainOff": "Off",
+  "audioReplayGainTrack": "Track",
+  "audioReplayGainAlbum": "Album",
+  "audioLyricOffsetLabel": "Lyric offset",
+  "settingsCloseBehaviorTitle": "Window Close Behavior",
+  "settingsCloseBehaviorSubtitle": "Minimize to the Windows system tray while music or TTS is active so background playback keeps running",
+  "settingsCloseExit": "Exit directly",
+  "settingsCloseTrayWhenPlaying": "Tray while playing",
+  "settingsCloseAlwaysTray": "Always tray",
+  "trayShowWindow": "Show MediaNook",
+  "trayPlayPause": "Play / Pause",
+  "trayPrevious": "Previous",
+  "trayNext": "Next",
+  "trayExit": "Exit MediaNook",
+  "cliOpenUnsupportedTitle": "Cannot Open File",
+  "cliOpenUnsupportedMsg": "Unsupported file type for direct launch: {name}",
+  "@cliOpenUnsupportedMsg": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "cliOpenFileMissingMsg": "File does not exist or cannot be accessed: {path}",
+  "@cliOpenFileMissingMsg": {
+    "placeholders": {
+      "path": { "type": "String" }
+    }
+  },
+  "settingsDiagnosticsSectionTitle": "Diagnostics & Updates",
+  "settingsDiagnosticsLogTitle": "Crash & Diagnostic Logs",
+  "settingsDiagnosticsLogSubtitle": "Automatically writes uncaught errors and stack traces to a rotating local log (credentials redacted)",
+  "settingsOpenLogsFolderBtn": "Open Logs Folder",
+  "settingsViewLogsBtn": "View Recent Logs",
+  "settingsLogsDialogTitle": "Recent Diagnostic Logs",
+  "settingsLogsEmpty": "No diagnostic log entries recorded yet.",
+  "settingsLogsCopyBtn": "Copy Logs",
+  "settingsLogsCopiedToast": "Diagnostic logs copied to clipboard",
+  "settingsUpdateTitle": "Check for Updates",
+  "settingsUpdateSubtitle": "Check official GitHub Releases for a newer version on demand (never phones home automatically)",
+  "settingsUpdateSourcePlaceholder": "e.g. owner/MediaNook or custom releases JSON URL",
+  "settingsCheckUpdateBtn": "Check for Updates",
+  "settingsCheckingUpdate": "Checking…",
+  "settingsUpdateRepoRequired": "Enter a GitHub repository or releases JSON URL first",
+  "settingsUpdateUpToDate": "You are on the latest version (v{version})",
+  "@settingsUpdateUpToDate": {
+    "placeholders": {
+      "version": { "type": "String" }
+    }
+  },
+  "settingsUpdateAvailable": "Update available: v{latest} (current v{current})",
+  "@settingsUpdateAvailable": {
+    "placeholders": {
+      "latest": { "type": "String" },
+      "current": { "type": "String" }
+    }
+  },
+  "settingsUpdateFailed": "Update check failed: {error}",
+  "@settingsUpdateFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "settingsUpdateOpenReleaseBtn": "Open Release Page",
+  "settingsAboutGithubBtn": "GitHub Repo",
+  "settingsAboutLicenseBadge": "License: {license}",
+  "@settingsAboutLicenseBadge": {
+    "placeholders": {
+      "license": { "type": "String" }
+    }
+  },
+  "settingsAboutDisclaimerTitle": "Disclaimer",
+  "settingsAboutDisclaimerBody": "MediaNook is a local-first media manager, reader, and player. It bundles, hosts, and distributes no copyrighted media or third-party online sources. Users are solely responsible for all local files, user-imported rules/plugins, self-hosted servers, and external AI/speech APIs in compliance with applicable laws.",
+  "audioCategoryAll": "All",
+  "audioCategoryMusic": "Music",
+  "audioCategoryAudiobook": "Audiobooks",
+  "audioCategoryAuto": "Auto-detect",
+  "audioCategoryLabel": "Audio Category",
+  "shelfStatusAll": "All Status",
+  "shelfStatusUnread": "Unread",
+  "shelfStatusReading": "In Progress",
+  "shelfStatusCompleted": "Completed",
+  "shelfStatusOnHold": "On Hold",
+  "shelfStatusLabel": "Shelf Status",
+  "userRatingLabel": "My Rating",
+  "userRatingAll": "Any Rating",
+  "userRatingStarsPlus": "{stars}★ & up",
+  "@userRatingStarsPlus": {
+    "placeholders": {
+      "stars": { "type": "int" }
+    }
+  },
+  "userRatingClear": "Clear rating",
+  "tagsLabel": "Tags",
+  "tagsAll": "All Tags",
+  "tagAddPlaceholder": "Enter a new tag name",
+  "tagAddBtn": "Add Tag",
+  "tagManageTitle": "Manage Tags",
+  "tagEmptyHint": "No custom tags yet. Create tags to organize works across libraries.",
+  "smartViewsLabel": "Smart Views",
+  "smartViewAll": "All Views",
+  "smartViewSaveBtn": "Save as Smart View",
+  "smartViewSaveTitle": "Save Smart View",
+  "smartViewNamePlaceholder": "e.g. Top Rated Unread, Favorite Sci-Fi",
+  "smartViewInProgress": "In Progress",
+  "smartViewCompleted": "Completed",
+  "smartViewUnread": "Not Started",
+  "smartViewOnHold": "On Hold",
+  "smartViewTopRated": "Top Rated (4★+)",
+  "smartViewSavedToast": "Saved smart view: {name}",
+  "@smartViewSavedToast": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "smartViewDeleteTooltip": "Delete smart view",
+  "organizeItemAction": "Status, Rating & Tags",
+  "batchTagAction": "Batch Tag",
+  "batchStatusAction": "Batch Status",
+  "clearAllFilters": "Clear Filters",
+  "filterSourceAll": "All Sources",
+  "filterYearAll": "All Years",
+  "batchUpdatedToast": "Updated {count} items",
+  "@batchUpdatedToast": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "odOfflineSelectChaptersHint": "Pick specific chapters, episodes, or tracks to cache or remove",
+  "odOfflineSelectUncachedBtn": "Select Uncached",
+  "odOfflineClearSelectionBtn": "Clear Selection",
+  "odOfflineDownloadSelectedBtn": "Cache Selected ({count})",
+  "@odOfflineDownloadSelectedBtn": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "odOfflineRemoveSelectedBtn": "Remove Cached ({count})",
+  "@odOfflineRemoveSelectedBtn": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "odOfflineCachedBadge": "Cached",
+  "odOfflineCacheThisTooltip": "Cache this item",
+  "settingsOnlineCacheSummaryAll": "Books {books} · Comics {comics} · Videos {videos} · Audio {audios} · {size}",
+  "@settingsOnlineCacheSummaryAll": {
+    "placeholders": {
+      "books": { "type": "int" },
+      "comics": { "type": "int" },
+      "videos": { "type": "int" },
+      "audios": { "type": "int" },
+      "size": { "type": "String" }
+    }
+  },
+  "navStats": "Insights",
+  "statsTitle": "Annual Reading & Media Report",
+  "statsRangeYear": "Year",
+  "statsRange30Days": "30 Days",
+  "statsRangeAllTime": "All Time",
+  "statsExportPosterBtn": "Export Shareable PNG",
+  "statsExportingPoster": "Rendering PNG…",
+  "statsExportPosterSuccess": "Report image saved to: {path}",
+  "@statsExportPosterSuccess": {
+    "placeholders": {
+      "path": { "type": "String" }
+    }
+  },
+  "statsExportPosterFailed": "Failed to export report image: {error}",
+  "@statsExportPosterFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "statsHeroSubtitle": "{works} works collected · {days} active days · {streak}-day best streak",
+  "@statsHeroSubtitle": {
+    "placeholders": {
+      "works": { "type": "int" },
+      "days": { "type": "int" },
+      "streak": { "type": "int" }
+    }
+  },
+  "statsMetricHours": "Total Time",
+  "statsMetricHoursValue": "{hours} hrs",
+  "@statsMetricHoursValue": {
+    "placeholders": {
+      "hours": { "type": "String" }
+    }
+  },
+  "statsMetricCompleted": "Completed",
+  "statsMetricStreak": "Current Streak",
+  "statsMetricStreakValue": "{days} d",
+  "@statsMetricStreakValue": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "statsMetricAvgRating": "Avg Rating",
+  "statsDistributionTitle": "Media Breakdown & Completion",
+  "statsHeatmapTitle": "Daily Activity Heatmap",
+  "statsHeatmapLess": "Less",
+  "statsHeatmapMore": "More",
+  "statsTopAuthorsTitle": "Top Authors & Creators",
+  "statsTopTagsTitle": "Top Custom Tags",
+  "statsRecentlyCompletedTitle": "Recently Completed",
+  "statsAiCommentaryTitle": "AI Annual Commentary",
+  "statsEmptyHint": "Start reading, watching, or listening and your personal report will build automatically.",
+  "openInNewWindow": "Open in New Window",
+  "openSideBySideReader": "Side-by-Side Split Reading…",
+  "openInDetachedPlayer": "Open in Detached Player",
+  "sideBySidePickSecondTitle": "Pick a Second Work for Side-by-Side Reading",
+  "sideBySidePickSecondHint": "Opens both works in left and right independent windows — ideal for papers and translations",
+  "detachedWindowNotFound": "Target media item could not be found in the library.",
+  "aiAssistantTitle": "AI Assistant",
+  "aiAssistantTooltip": "Toggle AI Assistant (Ctrl+Shift+A)",
+  "aiNewChat": "New Chat",
+  "aiHistoryTitle": "Chat History",
+  "aiHistoryEmpty": "No saved conversations yet",
+  "aiSettingsTitle": "AI Assistant Settings",
+  "aiSettingsTooltip": "Configure LLM, Voice Input (ASR) & Voice Reply (TTS)",
+  "aiSettingsTabLlm": "LLM Model",
+  "aiSettingsTabAsr": "Voice Input (ASR)",
+  "aiSettingsTabTts": "Voice Reply (TTS)",
+  "aiProfileSelect": "Model Profile",
+  "aiProfileAdd": "New Profile",
+  "aiProfileDelete": "Delete",
+  "aiProfileNameLabel": "Profile Name",
+  "aiBaseUrlLabel": "Endpoint (OpenAI-Compatible Base URL)",
+  "aiApiKeyLabel": "API Key (DPAPI-encrypted locally, excluded from backups)",
+  "aiModelLabel": "Model ID",
+  "aiFetchModels": "Fetch Models",
+  "aiFetchingModels": "Fetching…",
+  "aiTemperatureLabel": "Temperature",
+  "aiSystemPromptLabel": "Custom System Prompt (optional)",
+  "aiIncludeContextTitle": "Attach active page, reading & playback context",
+  "aiIncludeContextSubtitle": "Lets AI know what book/chapter or audio/video is currently open without copy-pasting",
+  "aiAsrEnableTitle": "Enable Voice Input (OpenAI-Compatible /audio/transcriptions)",
+  "aiAsrMicLabel": "Microphone Input Device",
+  "aiAsrDefaultMic": "Windows Default Microphone",
+  "aiAsrBaseUrlHint": "Leave blank to reuse the active LLM Base URL",
+  "aiAsrApiKeyHint": "Leave blank to reuse the active LLM API Key",
+  "aiAsrModelLabel": "ASR Model (e.g. whisper-1 / SenseVoice)",
+  "aiAsrLanguageLabel": "Language (e.g. zh / en / auto)",
+  "aiAsrAutoSendTitle": "Auto-send immediately after voice transcription",
+  "aiTtsAutoSpeakTitle": "Auto-speak AI replies (streaming sentence TTS)",
+  "aiTtsReuseBookTitle": "Reuse Book Read-Aloud TTS engine",
+  "aiTtsReuseBookSubtitle": "Uses your configured Windows offline voice, OpenAI, Fish Audio, or Legado TTS",
+  "aiTtsVoiceLabel": "Voice ID (e.g. alloy / nova)",
+  "aiTtsRateLabel": "Voice Reply Speed",
+  "aiContextBadgePrefix": "Context: ",
+  "aiInputPlaceholder": "Ask anything or command any MediaNook feature…",
+  "aiVoiceRecordTooltip": "Start voice input",
+  "aiVoiceStopTooltip": "Stop recording & transcribe",
+  "aiVoiceCancelTooltip": "Cancel recording",
+  "aiVoiceRecordingHint": "Listening… click mic to stop and transcribe",
+  "aiVoiceTranscribingHint": "Transcribing speech…",
+  "aiStopSpeakingTooltip": "Stop speaking",
+  "aiAutoSpeakToggleTooltip": "Toggle auto voice replies",
+  "aiSpeakMessageTooltip": "Read aloud",
+  "aiCopyMessageTooltip": "Copy message",
+  "aiCopiedToast": "Copied to clipboard",
+  "aiToolExecutedBadge": "Ran {count} app actions",
+  "@aiToolExecutedBadge": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "aiConfirmActionTitle": "Safety Confirmation · High-Risk Action",
+  "aiConfirmApprove": "Approve & Run",
+  "aiConfirmReject": "Cancel",
+  "aiStarterSummary": "Summarize my library and annual reading stats",
+  "aiStarterOrganize": "Find unread top-rated books and create a Smart View",
+  "aiStarterAudio": "Play my recent audiobook with a 30-minute sleep timer",
+  "aiStarterReport": "Write personalized commentary for my Annual Report",
+  "aiNotConfiguredHint": "AI is not configured yet. Open Settings above to connect any OpenAI-compatible provider (OpenAI, DeepSeek, Qwen, Ollama, etc.).",
+  "aiSaveSuccessToast": "AI settings encrypted and saved",
+  "aiTestModelBtn": "Test Model",
+  "aiTestingModel": "Testing…",
+  "aiTestModelSuccess": "Connected · {ms} ms{preview}",
+  "@aiTestModelSuccess": {
+    "placeholders": {
+      "ms": { "type": "int" },
+      "preview": { "type": "String" }
+    }
+  },
+  "aiTestModelFailed": "Test failed: {error}",
+  "@aiTestModelFailed": {
+    "placeholders": {
+      "error": { "type": "String" }
+    }
+  },
+  "aiFilterModelsPlaceholder": "Filter models ({count} total)…",
+  "@aiFilterModelsPlaceholder": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "statsSavePosterDialogTitle": "Choose Save Location for Annual Report Image",
+  "detachTabToNewWindow": "Open in Independent Window",
+  "detachTabDragHint": "Release to open in a new window"
+}

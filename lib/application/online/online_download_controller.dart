@@ -1,0 +1,384 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../domain/entities/media_enums.dart';
+import '../../domain/entities/online_source_entities.dart';
+import '../providers/app_providers.dart';
+import 'online_chapter_cache.dart';
+
+/// Immutable progress snapshot for an online offline caching job across books,
+/// comics, videos, and audio.
+class OnlineOfflineDownloadProgress {
+  const OnlineOfflineDownloadProgress({
+    required this.workKey,
+    required this.workTitle,
+    required this.isComic,
+    this.mediaType = MediaType.book,
+    this.completedCount = 0,
+    this.skippedAlreadyCached = 0,
+    this.failedCount = 0,
+    this.totalCount = 0,
+    this.isRunning = false,
+    this.isCancelled = false,
+    this.currentChapterTitle = '',
+  });
+
+  final String workKey;
+  final String workTitle;
+  final bool isComic;
+  final MediaType mediaType;
+  final int completedCount;
+  final int skippedAlreadyCached;
+  final int failedCount;
+  final int totalCount;
+  final bool isRunning;
+  final bool isCancelled;
+  final String currentChapterTitle;
+
+  int get processedCount => completedCount + failedCount;
+  double get fraction =>
+      totalCount > 0 ? (processedCount / totalCount).clamp(0.0, 1.0) : 0.0;
+
+  OnlineOfflineDownloadProgress copyWith({
+    int? completedCount,
+    int? skippedAlreadyCached,
+    int? failedCount,
+    int? totalCount,
+    bool? isRunning,
+    bool? isCancelled,
+    String? currentChapterTitle,
+  }) =>
+      OnlineOfflineDownloadProgress(
+        workKey: workKey,
+        workTitle: workTitle,
+        isComic: isComic,
+        mediaType: mediaType,
+        completedCount: completedCount ?? this.completedCount,
+        skippedAlreadyCached: skippedAlreadyCached ?? this.skippedAlreadyCached,
+        failedCount: failedCount ?? this.failedCount,
+        totalCount: totalCount ?? this.totalCount,
+        isRunning: isRunning ?? this.isRunning,
+        isCancelled: isCancelled ?? this.isCancelled,
+        currentChapterTitle: currentChapterTitle ?? this.currentChapterTitle,
+      );
+}
+
+class _CancelFlag {
+  bool cancelled = false;
+}
+
+/// Manages bounded-concurrency, cancellable offline downloads for ALL four
+/// online media types (book chapters, comic episodes + images, video episodes
+/// [MP4 / HLS], and audio tracks), supporting arbitrary custom chapter/episode
+/// selection.
+class OnlineOfflineDownloadController
+    extends Notifier<Map<String, OnlineOfflineDownloadProgress>> {
+  final Map<String, _CancelFlag> _cancelFlags = {};
+
+  static String workKeyFor(String sourceUuid, String detailUrl) =>
+      '$sourceUuid::$detailUrl';
+
+  @override
+  Map<String, OnlineOfflineDownloadProgress> build() {
+    ref.onDispose(() {
+      for (final flag in _cancelFlags.values) {
+        flag.cancelled = true;
+      }
+      _cancelFlags.clear();
+    });
+    return const {};
+  }
+
+  void _putState(String key, OnlineOfflineDownloadProgress progress) {
+    if (!ref.mounted) return;
+    state = {...state, key: progress};
+  }
+
+  void cancel(String workKey) {
+    final flag = _cancelFlags.remove(workKey);
+    if (flag != null) {
+      flag.cancelled = true;
+    }
+    final cur = state[workKey];
+    if (cur != null && cur.isRunning) {
+      _putState(workKey, cur.copyWith(isRunning: false, isCancelled: true));
+    }
+  }
+
+  /// Downloads arbitrary user-selected [chapters] (chapters, comic episodes,
+  /// video episodes, or audio tracks) of [detail] to persistent offline cache.
+  Future<OnlineOfflineDownloadProgress> downloadChapters({
+    required OnlineWorkDetail detail,
+    required List<OnlineChapter> chapters,
+    String? httpProxy,
+  }) async {
+    final key = workKeyFor(detail.source.uuid, detail.detailUrl);
+    final existing = state[key];
+    if (existing != null && existing.isRunning) {
+      return existing;
+    }
+
+    // Deduplicate chapters by URL so sources that repeat "Latest Chapters" at
+    // the top of the TOC never double-count or double-download a single chapter.
+    final uniqueChapters = <OnlineChapter>[];
+    final seenChapterUrls = <String>{};
+    for (final c in chapters) {
+      if (seenChapterUrls.add(c.url)) {
+        uniqueChapters.add(c);
+      }
+    }
+
+    final mediaType = detail.source.mediaType;
+    final isComic = mediaType == MediaType.comic;
+    final flag = _CancelFlag();
+    _cancelFlags[key] = flag;
+
+    final diskCache = ref.read(onlineOfflineCacheServiceProvider);
+    final memCache = ref.read(onlineChapterCacheProvider);
+    final service = ref.read(onlineSourceServiceProvider);
+    final settings = ref.read(appSettingsProvider).asData?.value;
+    final followProxy = settings?.onlineSourceSettings.followSystemProxy ?? true;
+    final preferredAudioQuality =
+        settings?.onlineSourceSettings.preferredAudioQuality ??
+            OnlineAudioQuality.auto;
+
+    var progress = OnlineOfflineDownloadProgress(
+      workKey: key,
+      workTitle: detail.title,
+      isComic: isComic,
+      mediaType: mediaType,
+      totalCount: uniqueChapters.length,
+      isRunning: true,
+    );
+    _putState(key, progress);
+
+    final urls = [for (final c in uniqueChapters) c.url];
+    final alreadyCached = switch (mediaType) {
+      MediaType.book => await diskCache.listCachedBookChapterUrls(
+          sourceUuid: detail.source.uuid,
+          candidateUrls: urls,
+        ),
+      MediaType.comic => await diskCache.listCachedComicChapterUrls(
+          sourceUuid: detail.source.uuid,
+          candidateUrls: urls,
+        ),
+      MediaType.video || MediaType.audio =>
+        await diskCache.listCachedMediaStreamUrls(
+          sourceUuid: detail.source.uuid,
+          mediaType: mediaType,
+          candidateUrls: urls,
+        ),
+    };
+
+    var completed = 0;
+    var skipped = 0;
+    var failed = 0;
+
+    final pending = <OnlineChapter>[];
+    for (final ch in uniqueChapters) {
+      if (alreadyCached.contains(ch.url)) {
+        completed++;
+        skipped++;
+      } else {
+        pending.add(ch);
+      }
+    }
+
+    if (!flag.cancelled) {
+      progress = progress.copyWith(
+        completedCount: completed,
+        skippedAlreadyCached: skipped,
+      );
+      _putState(key, progress);
+    }
+
+    final concurrency = switch (mediaType) {
+      MediaType.book => 3,
+      MediaType.audio => 2,
+      MediaType.comic || MediaType.video => 1,
+    };
+    var nextIdx = 0;
+
+    Future<void> worker() async {
+      while (!flag.cancelled && ref.mounted) {
+        if (nextIdx >= pending.length) break;
+        final ch = pending[nextIdx++];
+        progress = progress.copyWith(
+          completedCount: completed,
+          skippedAlreadyCached: skipped,
+          failedCount: failed,
+          currentChapterTitle: ch.title,
+        );
+        _putState(key, progress);
+
+        try {
+          switch (mediaType) {
+            case MediaType.book:
+              final content = await service.fetchBookChapter(
+                source: detail.source,
+                chapter: ch,
+                httpProxy: httpProxy,
+              );
+              if (flag.cancelled) break;
+              if (content.paragraphs.isEmpty) {
+                failed++;
+              } else {
+                await diskCache.writeBookChapter(
+                  sourceUuid: detail.source.uuid,
+                  chapterUrl: ch.url,
+                  content: content,
+                );
+                memCache.seedBookChapter(detail.source.uuid, ch.url, content);
+                completed++;
+              }
+
+            case MediaType.comic:
+              final pages = await service.fetchComicPages(
+                source: detail.source,
+                chapter: ch,
+                httpProxy: httpProxy,
+              );
+              if (flag.cancelled) break;
+              if (pages.imageUrls.isEmpty) {
+                failed++;
+              } else {
+                var imgIdx = 0;
+                var imgOk = 0;
+                Future<void> imgWorker() async {
+                  while (!flag.cancelled && ref.mounted) {
+                    if (imgIdx >= pages.imageUrls.length) break;
+                    final imgUrl = pages.imageUrls[imgIdx++];
+                    try {
+                      final existingBytes =
+                          await diskCache.readComicImage(imgUrl);
+                      if (existingBytes != null && existingBytes.isNotEmpty) {
+                        imgOk++;
+                        continue;
+                      }
+                      final bytes = await service.fetchImageBytes(
+                        url: imgUrl,
+                        headers: pages.headers,
+                        httpProxy: httpProxy,
+                      );
+                      if (bytes != null && bytes.isNotEmpty) {
+                        await diskCache.writeComicImage(imgUrl, bytes);
+                        imgOk++;
+                      }
+                    } catch (_) {}
+                  }
+                }
+
+                await Future.wait([for (var i = 0; i < 3; i++) imgWorker()]);
+                if (flag.cancelled) break;
+                if (imgOk > 0) {
+                  await diskCache.writeComicChapter(
+                    sourceUuid: detail.source.uuid,
+                    chapterUrl: ch.url,
+                    pages: pages,
+                  );
+                  memCache.seedComicChapter(detail.source.uuid, ch.url, pages);
+                  completed++;
+                } else {
+                  failed++;
+                }
+              }
+
+            case MediaType.video:
+            case MediaType.audio:
+              final stream = await service.resolveStream(
+                source: detail.source,
+                chapter: ch,
+                preferredAudioQuality: preferredAudioQuality,
+                httpProxy: httpProxy,
+              );
+              if (flag.cancelled) break;
+              if (stream.streamUrl.trim().isEmpty) {
+                failed++;
+              } else {
+                await diskCache.downloadAndCacheMediaStream(
+                  sourceUuid: detail.source.uuid,
+                  chapterUrl: ch.url,
+                  mediaType: mediaType,
+                  streamUrl: stream.streamUrl,
+                  headers: stream.headers,
+                  lyrics: stream.lyricsTextOrUrl,
+                  httpProxy: httpProxy,
+                  followSystemProxy: followProxy,
+                  isCancelled: () => flag.cancelled || !ref.mounted,
+                );
+                if (!flag.cancelled) {
+                  completed++;
+                }
+              }
+          }
+        } catch (_) {
+          if (!flag.cancelled) {
+            failed++;
+          }
+        }
+
+        if (flag.cancelled) break;
+        progress = progress.copyWith(
+          completedCount: completed,
+          skippedAlreadyCached: skipped,
+          failedCount: failed,
+        );
+        _putState(key, progress);
+      }
+    }
+
+    await Future.wait([
+      for (var i = 0; i < concurrency; i++) worker(),
+    ]);
+
+    if (identical(_cancelFlags[key], flag)) {
+      _cancelFlags.remove(key);
+    }
+    final finished = progress.copyWith(
+      completedCount: completed,
+      skippedAlreadyCached: skipped,
+      failedCount: failed,
+      isRunning: false,
+      isCancelled: flag.cancelled,
+    );
+    // Do not clobber a newer download started after this run was cancelled.
+    if (!flag.cancelled || !_cancelFlags.containsKey(key)) {
+      _putState(key, finished);
+    }
+    return finished;
+  }
+
+  Future<void> clearSelectedChapters({
+    required OnlineWorkDetail detail,
+    required List<OnlineChapter> chapters,
+  }) async {
+    if (chapters.isEmpty) return;
+    await ref.read(onlineOfflineCacheServiceProvider).clearCachedChapters(
+          sourceUuid: detail.source.uuid,
+          mediaType: detail.source.mediaType,
+          chapterUrls: [for (final c in chapters) c.url],
+        );
+  }
+
+  Future<void> clearWorkCache(OnlineWorkDetail detail) async {
+    final key = workKeyFor(detail.source.uuid, detail.detailUrl);
+    cancel(key);
+    await ref.read(onlineOfflineCacheServiceProvider).clearCachedChapters(
+          sourceUuid: detail.source.uuid,
+          mediaType: detail.source.mediaType,
+          chapterUrls: [for (final c in detail.chapters) c.url],
+        );
+    final next = Map<String, OnlineOfflineDownloadProgress>.of(state)
+      ..remove(key);
+    if (ref.mounted) {
+      state = next;
+    }
+  }
+}
+
+final onlineOfflineDownloadProvider = NotifierProvider<
+    OnlineOfflineDownloadController,
+    Map<String, OnlineOfflineDownloadProgress>>(
+  OnlineOfflineDownloadController.new,
+);

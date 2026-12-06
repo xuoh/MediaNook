@@ -1,0 +1,57 @@
+name: media_nook
+description: "Cross-platform media manager for local & user-configured books, comics, videos, and audio (Windows 11 Modern Mica Design V5.0)."
+publish_to: 'none'
+version: 5.0.0+66
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  archive: ^4.7.1
+  charset: ^2.0.1
+  collection: ^1.19.1
+  crypto: ^3.0.8
+  dart_des: ^1.0.2
+  drift: ^2.35.4
+  enough_convert: ^1.7.1
+  ffi: ^2.2.0
+  file_selector: ^1.1.0
+  fluent_ui: ^4.17.0
+  fluentui_system_icons: ^1.1.273
+  flutter:
+    sdk: flutter
+  flutter_acrylic: ^1.1.4
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  html: ^0.15.7
+  image: ^4.13.1
+  intl: any
+  media_kit: ^1.2.6
+  media_kit_libs_video: ^1.0.7
+  media_kit_video: ^2.0.1
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  pdfrx: ^3.1.0
+  pointycastle: ^4.0.0
+  qjs: ^0.2.3
+  sqlite3: ^3.9.1
+  sqlite3_flutter_libs: ^0.6.0+eol
+  system_theme: ^3.3.0
+  uuid: ^4.6.0
+  win32: ^6.4.0
+  window_manager: ^0.7.0
+  xml: ^7.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  build_runner: ^2.17.1
+  drift_dev: ^2.35.3
+
+flutter:
+  generate: true
+  uses-material-design: true
+  assets:
+    - assets/icons/

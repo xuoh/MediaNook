@@ -1,0 +1,1172 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:media_nook/application/audio_player/audio_playback_controller.dart';
+import 'package:media_nook/application/online/online_chapter_cache.dart';
+import 'package:media_nook/application/online/online_download_controller.dart';
+import 'package:media_nook/application/providers/app_providers.dart';
+import 'package:media_nook/core/l10n/app_localizations.dart';
+import 'package:media_nook/data/database/app_database.dart';
+import 'package:media_nook/data/datasources/remote/webdav_sync_client.dart';
+import 'package:media_nook/data/parsers/lrc_parser.dart';
+import 'package:media_nook/data/parsers/pdf_speech_parser.dart';
+import 'package:media_nook/data/repositories/drift_repositories.dart';
+import 'package:media_nook/data/storage/local_online_offline_cache.dart';
+import 'package:media_nook/data/storage/secret_cipher.dart';
+import 'package:media_nook/data/storage/storage_path_resolver.dart';
+import 'package:media_nook/domain/datasources/media_file_source.dart';
+import 'package:media_nook/domain/datasources/online_source_service.dart';
+import 'package:media_nook/domain/datasources/webdav_sync_service.dart';
+import 'package:media_nook/domain/entities/media_enums.dart';
+import 'package:media_nook/domain/entities/media_item.dart';
+import 'package:media_nook/domain/entities/online_source_entities.dart';
+import 'package:media_nook/domain/entities/reader_settings.dart';
+import 'package:media_nook/domain/entities/reading_progress.dart';
+import 'package:media_nook/domain/entities/reflow_book.dart';
+import 'package:media_nook/domain/repositories/repositories.dart';
+import 'package:media_nook/presentation/windows/pages/audio_player/audio_now_playing_page.dart';
+import 'package:media_nook/presentation/windows/pages/book_reader/pdf_reader_page.dart';
+import 'package:media_nook/presentation/windows/pages/video_player/video_player_page.dart';
+import 'package:media_nook/presentation/windows/widgets/reader_workbench_shell.dart';
+import 'package:path/path.dart' as p;
+
+class _DirectHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)..findProxy = (_) => 'DIRECT';
+}
+
+class _FakeOnlineSourceService implements OnlineSourceService {
+  bool offline = false;
+  int bookFetchCount = 0;
+  int comicPageListFetchCount = 0;
+  int imageFetchCount = 0;
+
+  @override
+  Future<OnlineBookChapterContent> fetchBookChapter({
+    required OnlineRuleSource source,
+    required OnlineChapter chapter,
+    String? httpProxy,
+  }) async {
+    bookFetchCount++;
+    if (offline) {
+      throw const SocketException('Network offline');
+    }
+    return OnlineBookChapterContent(
+      title: chapter.title,
+      paragraphs: ['Paragraph 1 of ${chapter.title}', 'Paragraph 2 of ${chapter.title}'],
+    );
+  }
+
+  @override
+  Future<OnlineComicChapterPages> fetchComicPages({
+    required OnlineRuleSource source,
+    required OnlineChapter chapter,
+    String? httpProxy,
+  }) async {
+    comicPageListFetchCount++;
+    if (offline) {
+      throw const SocketException('Network offline');
+    }
+    return OnlineComicChapterPages(
+      title: chapter.title,
+      imageUrls: [
+        'https://img.example.invalid/${chapter.index}/01.png',
+        'https://img.example.invalid/${chapter.index}/02.png',
+      ],
+      headers: const {'Referer': 'https://comic.example.invalid/'},
+    );
+  }
+
+  @override
+  Future<Uint8List?> fetchImageBytes({
+    required String url,
+    Map<String, String> headers = const {},
+    String? httpProxy,
+  }) async {
+    imageFetchCount++;
+    if (offline) {
+      throw const SocketException('Network offline');
+    }
+    return Uint8List.fromList(utf8.encode('IMG::$url'));
+  }
+
+  @override
+  Future<List<OnlineSearchResult>> explore({
+    required OnlineRuleSource source,
+    int page = 1,
+    String? httpProxy,
+    String? exploreUrl,
+  }) async =>
+      const [];
+
+  @override
+  Future<OnlineWorkDetail> fetchDetailAndToc({
+    required OnlineRuleSource source,
+    required OnlineSearchResult item,
+    String? httpProxy,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<OnlineRuleSource>> fetchSourcesFromUrl({
+    required String url,
+    String? httpProxy,
+  }) async =>
+      const [];
+
+  @override
+  Future<String?> fetchText({
+    required String url,
+    Map<String, String> headers = const {},
+    String? httpProxy,
+  }) async =>
+      null;
+
+  @override
+  Future<LxMusicScriptInfo> inspectLxMusicSource({
+    required OnlineRuleSource source,
+    String? httpProxy,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OnlineVideoPlaybackProbeReport> probeVideoPlayback({
+    required OnlineRuleSource source,
+    String? httpProxy,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OnlineResolvedStream> resolveStream({
+    required OnlineRuleSource source,
+    required OnlineChapter chapter,
+    OnlineAudioQuality preferredAudioQuality = OnlineAudioQuality.auto,
+    String? httpProxy,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<OnlineResolvedStream> resolveWithLxMusic({
+    required OnlineRuleSource source,
+    required String platformHint,
+    required Map<String, dynamic> musicInfo,
+    OnlineAudioQuality preferredAudioQuality = OnlineAudioQuality.auto,
+    String? httpProxy,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<OnlineSearchResult>> search({
+    required OnlineRuleSource source,
+    required String query,
+    int page = 1,
+    String? httpProxy,
+  }) async =>
+      const [];
+
+  @override
+  Future<OnlineRuleTestReport> testSource({
+    required OnlineRuleSource source,
+    required String keyword,
+    String? httpProxy,
+  }) =>
+      throw UnimplementedError();
+}
+
+class _InMemoryByteSource implements RandomAccessByteSource {
+  _InMemoryByteSource(this._bytes);
+  final Uint8List _bytes;
+
+  @override
+  int get length => _bytes.length;
+
+  @override
+  Future<Uint8List> readRange(int offset, int count) async {
+    if (offset >= _bytes.length) return Uint8List(0);
+    final end = (offset + count).clamp(0, _bytes.length);
+    return Uint8List.sublistView(_bytes, offset, end);
+  }
+
+  @override
+  Future<void> close() async {}
+}
+
+class _NoopProgressRepo implements ReadingProgressRepository {
+  @override
+  Future<ReadingProgress?> getProgress(String mediaItemUuid) async => null;
+
+  @override
+  Future<void> saveProgress({
+    required String mediaItemUuid,
+    String? chapterUuid,
+    required int pageIndex,
+    required int totalPages,
+    required double scrollFraction,
+    required double progressRatio,
+    String? locatorJson,
+  }) async {}
+
+  @override
+  Future<ReadingProgress?> getChapterProgress(
+    String mediaItemUuid,
+    String chapterUuid,
+  ) async =>
+      null;
+
+  @override
+  Future<void> saveChapterProgress({
+    required String mediaItemUuid,
+    required String chapterUuid,
+    required int pageIndex,
+    required int totalPages,
+    required double scrollFraction,
+    required double progressRatio,
+    String? locatorJson,
+  }) async {}
+}
+
+class _FakeMediaFileSource implements MediaFileSource {
+  _FakeMediaFileSource(this._bytes);
+  final Uint8List _bytes;
+
+  @override
+  Future<bool> exists(String sourceRoot, String relativePath) async => true;
+
+  @override
+  Future<MediaFsStat> stat(String sourceRoot, String relativePath) async =>
+      MediaFsStat(
+        exists: true,
+        isDirectory: false,
+        size: _bytes.length,
+        modifiedAt: DateTime.utc(2026, 12, 6),
+      );
+
+  @override
+  Future<List<MediaFsEntry>> listDirectory(
+    String sourceRoot,
+    String relativePath, {
+    bool recursive = false,
+  }) async =>
+      const [];
+
+  @override
+  Future<RandomAccessByteSource> openRandomAccess(
+    String sourceRoot,
+    String relativePath,
+  ) async =>
+      _InMemoryByteSource(_bytes);
+
+  @override
+  Future<Uint8List> readAllBytes(String sourceRoot, String relativePath) async =>
+      _bytes;
+
+  @override
+  String resolveNativePath(String sourceRoot, String relativePath) =>
+      p.join(sourceRoot, relativePath);
+}
+
+class _LoopbackWebDavServer {
+  _LoopbackWebDavServer._(this._server, this.username, this.password);
+
+  final HttpServer _server;
+  final String username;
+  final String password;
+  final Set<String> directories = {'/'};
+  final Map<String, Uint8List> files = {};
+
+  String get baseUrl => 'http://127.0.0.1:${_server.port}/dav';
+
+  static Future<_LoopbackWebDavServer> start({
+    String username = 'demo-user',
+    String password = 'demo-app-password',
+  }) async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final wrapper = _LoopbackWebDavServer._(server, username, password);
+    server.listen(wrapper._handle);
+    return wrapper;
+  }
+
+  Future<void> close() => _server.close(force: true);
+
+  String _normPath(String raw) {
+    final trimmed = raw.endsWith('/') && raw.length > 1
+        ? raw.substring(0, raw.length - 1)
+        : raw;
+    return trimmed.isEmpty ? '/' : trimmed;
+  }
+
+  Future<void> _handle(HttpRequest req) async {
+    final expectedAuth =
+        'Basic ${base64Encode(utf8.encode('$username:$password'))}';
+    if (req.headers.value(HttpHeaders.authorizationHeader) != expectedAuth) {
+      req.response.statusCode = HttpStatus.unauthorized;
+      await req.response.close();
+      return;
+    }
+
+    final path = _normPath(req.uri.path);
+    switch (req.method.toUpperCase()) {
+      case 'PROPFIND':
+      case 'OPTIONS':
+        req.response.statusCode = 207;
+        req.response.write('<multistatus/>');
+        await req.response.close();
+        return;
+      case 'MKCOL':
+        if (directories.contains(path)) {
+          req.response.statusCode = 405;
+        } else {
+          directories.add(path);
+          req.response.statusCode = 201;
+        }
+        await req.response.close();
+        return;
+      case 'GET':
+        final payload = files[path];
+        if (payload == null) {
+          req.response.statusCode = 404;
+        } else {
+          req.response.statusCode = 200;
+          req.response.add(payload);
+        }
+        await req.response.close();
+        return;
+      case 'PUT':
+        final chunks = await req.fold<BytesBuilder>(
+          BytesBuilder(copy: false),
+          (b, data) => b..add(data),
+        );
+        files[path] = chunks.takeBytes();
+        req.response.statusCode = 201;
+        await req.response.close();
+        return;
+      default:
+        req.response.statusCode = 405;
+        await req.response.close();
+        return;
+    }
+  }
+}
+
+OnlineRuleSource _makeRuleSource(String uuid, MediaType type) {
+  final now = DateTime.utc(2026, 12, 6);
+  return OnlineRuleSource(
+    uuid: uuid,
+    name: 'Demo Source',
+    mediaType: type,
+    baseUrl: 'https://source.example.invalid',
+    createdAt: now,
+    updatedAt: now,
+  );
+}
+
+MediaItemWithProgress _dummyVideoEntry() {
+  final now = DateTime.utc(2026, 12, 6);
+  return MediaItemWithProgress(
+    sourceRootPath: r'C:\ExampleVideos',
+    item: MediaItem(
+      uuid: 'video-pip-demo',
+      sourceUuid: 'src-videos',
+      mediaType: MediaType.video,
+      subType: MediaSubType.videoCollection,
+      title: '示例剧集 Beta',
+      relativePath: 'SeriesBeta',
+      fileSize: 2048,
+      fileModifiedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    ),
+  );
+}
+
+MediaItemWithProgress _dummyPdfEntry() {
+  final now = DateTime.utc(2026, 12, 6);
+  return MediaItemWithProgress(
+    sourceRootPath: r'C:\ExampleBooks',
+    item: MediaItem(
+      uuid: 'pdf-tts-demo',
+      sourceUuid: 'src-books',
+      mediaType: MediaType.book,
+      subType: MediaSubType.pdf,
+      title: '示例文档手册',
+      relativePath: 'Manual.pdf',
+      fileSize: 1024,
+      fileModifiedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    ),
+  );
+}
+
+void main() {
+  setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  });
+
+  group('v4.13.0 (1): Online Persistent Offline Cache & Batch Download', () {
+    test(
+      'batch downloads online book & comic chapters, skips cached, serves offline with 0 network calls, and clears cleanly',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('mn_offline_cache_');
+        addTearDown(() async {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final diskCache = LocalOnlineOfflineCache(
+          dataDirectoryPath: tempDir.path,
+        );
+        final fakeService = _FakeOnlineSourceService();
+
+        final container = ProviderContainer(
+          overrides: [
+            onlineOfflineCacheServiceProvider.overrideWithValue(diskCache),
+            onlineSourceServiceProvider.overrideWithValue(fakeService),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final bookSource = _makeRuleSource('src-book-1', MediaType.book);
+        final bookChapters = [
+          for (var i = 0; i < 4; i++)
+            OnlineChapter(
+              index: i,
+              title: 'Chapter ${i + 1}',
+              url: 'https://book.example.invalid/ch/${i + 1}',
+            ),
+        ];
+        final bookDetail = OnlineWorkDetail(
+          source: bookSource,
+          title: '示例连载小说',
+          detailUrl: 'https://book.example.invalid/work/alpha',
+          chapters: bookChapters,
+        );
+
+        final dlCtrl = container.read(onlineOfflineDownloadProvider.notifier);
+        final res1 = await dlCtrl.downloadChapters(
+          detail: bookDetail,
+          chapters: bookChapters,
+        );
+        expect(res1.isRunning, isFalse);
+        expect(res1.completedCount, 4);
+        expect(res1.failedCount, 0);
+        expect(res1.skippedAlreadyCached, 0);
+        expect(fakeService.bookFetchCount, 4);
+
+        // Second run skips all 4 already-cached chapters without touching network.
+        final res2 = await dlCtrl.downloadChapters(
+          detail: bookDetail,
+          chapters: bookChapters,
+        );
+        expect(res2.completedCount, 4);
+        expect(res2.skippedAlreadyCached, 4);
+        expect(fakeService.bookFetchCount, 4);
+
+        // Fresh prefetch cache + offline service reads all 4 chapters purely from disk!
+        fakeService.offline = true;
+        final freshDiskCache = LocalOnlineOfflineCache(
+          dataDirectoryPath: tempDir.path,
+        );
+        final coldPrefetch = OnlineChapterPrefetchCache(
+          service: fakeService,
+          diskCache: freshDiskCache,
+        );
+        for (final ch in bookChapters) {
+          final loaded = await coldPrefetch.getOrFetchBookChapter(
+            source: bookSource,
+            chapter: ch,
+          );
+          expect(loaded.title, ch.title);
+          expect(loaded.paragraphs.first, contains(ch.title));
+        }
+        expect(fakeService.bookFetchCount, 4);
+
+        // Comic batch download (2 chapters × 2 images each).
+        fakeService.offline = false;
+        final comicSource = _makeRuleSource('src-comic-1', MediaType.comic);
+        final comicChapters = [
+          for (var i = 0; i < 2; i++)
+            OnlineChapter(
+              index: i,
+              title: 'Episode ${i + 1}',
+              url: 'https://comic.example.invalid/ep/${i + 1}',
+            ),
+        ];
+        final comicDetail = OnlineWorkDetail(
+          source: comicSource,
+          title: '示例连载画集',
+          detailUrl: 'https://comic.example.invalid/work/beta',
+          chapters: comicChapters,
+        );
+        final comicRes = await dlCtrl.downloadChapters(
+          detail: comicDetail,
+          chapters: comicChapters,
+        );
+        expect(comicRes.completedCount, 2);
+        expect(comicRes.failedCount, 0);
+        expect(fakeService.comicPageListFetchCount, 2);
+        expect(fakeService.imageFetchCount, 4);
+
+        // Verify comic chapters & images load purely from disk while offline.
+        fakeService.offline = true;
+        final cachedPages = await coldPrefetch.getOrFetchComicChapter(
+          source: comicSource,
+          chapter: comicChapters.first,
+        );
+        expect(cachedPages.imageUrls.length, 2);
+        final cachedImg = await coldPrefetch.getOrFetchComicImage(
+          url: cachedPages.imageUrls.first,
+          headers: cachedPages.headers,
+        );
+        expect(
+          utf8.decode(cachedImg!),
+          'IMG::${cachedPages.imageUrls.first}',
+        );
+        expect(fakeService.comicPageListFetchCount, 2);
+        expect(fakeService.imageFetchCount, 4);
+
+        final statsBefore = await freshDiskCache.getStats();
+        expect(statsBefore.cachedBookChapters, 4);
+        expect(statsBefore.cachedComicChapters, 2);
+        expect(statsBefore.cachedComicImages, 4);
+        expect(statsBefore.totalBytes, greaterThan(0));
+
+        // Clear only the comic work cache; book chapters remain intact.
+        await dlCtrl.clearWorkCache(comicDetail);
+        final statsMid = await freshDiskCache.getStats();
+        expect(statsMid.cachedBookChapters, 4);
+        expect(statsMid.cachedComicChapters, 0);
+        expect(statsMid.cachedComicImages, 0);
+
+        await freshDiskCache.clearAll();
+        final statsAfter = await freshDiskCache.getStats();
+        expect(statsAfter.isEmpty, isTrue);
+      },
+    );
+  });
+
+  group('v4.13.0 (2): WebDAV Smart Cloud Sync & DPAPI / Backup Security', () {
+    test('mergeWebDavSyncPayloads applies LWW by updatedAtMs and honors isDeleted tombstones', () {
+      final local = WebDavSyncPayload(
+        exportedAtMs: 1000,
+        readingProgress: [
+          {
+            'mediaType': 'book',
+            'relativePath': 'Novel/Alpha.epub',
+            'pageIndex': 3,
+            'progressRatio': 0.3,
+            'updatedAtMs': 2000,
+            'isDeleted': false,
+          },
+          {
+            'mediaType': 'book',
+            'relativePath': 'Novel/LocalOnly.txt',
+            'pageIndex': 10,
+            'progressRatio': 0.8,
+            'updatedAtMs': 2500,
+            'isDeleted': false,
+          },
+        ],
+        bookmarks: [
+          {
+            'uuid': 'bm-1',
+            'mediaType': 'book',
+            'relativePath': 'Novel/Alpha.epub',
+            'title': 'Highlight A',
+            'updatedAtMs': 1500,
+            'isDeleted': false,
+          },
+        ],
+      );
+      final remote = WebDavSyncPayload(
+        exportedAtMs: 3000,
+        readingProgress: [
+          {
+            'mediaType': 'book',
+            'relativePath': 'Novel/Alpha.epub',
+            'pageIndex': 8,
+            'progressRatio': 0.75,
+            'updatedAtMs': 3500, // Newer remote wins
+            'isDeleted': false,
+          },
+        ],
+        bookmarks: [
+          {
+            'uuid': 'bm-1',
+            'mediaType': 'book',
+            'relativePath': 'Novel/Alpha.epub',
+            'title': 'Highlight A',
+            'updatedAtMs': 4000, // Newer remote delete tombstone wins!
+            'isDeleted': true,
+          },
+        ],
+      );
+
+      final res = mergeWebDavSyncPayloads(
+        local: local,
+        remote: remote,
+        nowMs: 5000,
+      );
+      expect(res.remoteNewerProgress.length, 1);
+      expect(res.remoteNewerProgress.first['pageIndex'], 8);
+      expect(res.remoteNewerBookmarks.length, 1);
+      expect(res.remoteNewerBookmarks.first['isDeleted'], isTrue);
+      expect(res.pushedCount, 1); // LocalOnly.txt pushed to remote
+      expect(res.merged.readingProgress.length, 2);
+    });
+
+    test(
+      'end-to-end WebDAV sync across two PCs with different drive roots + Basic Auth validation',
+      () async {
+        await HttpOverrides.runWithHttpOverrides(() async {
+          final server = await _LoopbackWebDavServer.start();
+          addTearDown(server.close);
+
+          final dbA = AppDatabase.inMemory();
+          final dbB = AppDatabase.inMemory();
+          addTearDown(dbA.close);
+          addTearDown(dbB.close);
+
+          final now = DateTime.utc(2026, 12, 6, 12, 0, 0);
+          final nowMs = now.millisecondsSinceEpoch;
+          final srcRepoA = DriftMediaSourceRepository(dbA);
+          final progRepoA = DriftReadingProgressRepository(dbA);
+          final bmRepoA = DriftBookmarkRepository(dbA);
+          final favRepoA = DriftOnlineFavoriteRepository(dbA);
+
+          final srcA = await srcRepoA.addSource(
+            name: 'Books PC-A',
+            rootPath: r'C:\LibraryA',
+            mediaType: MediaType.book,
+          );
+          await dbA.into(dbA.mediaItemsTable).insert(
+            MediaItemsTableCompanion.insert(
+              uuid: 'pc-a-book-uuid',
+              sourceUuid: srcA.uuid,
+              mediaType: MediaType.book.value,
+              subType: MediaSubType.epub.value,
+              title: '示例长篇书籍',
+              relativePath: 'Novels/SampleBook.epub',
+              fileModifiedAt: nowMs,
+              createdAt: nowMs,
+              updatedAt: nowMs,
+            ),
+          );
+          await progRepoA.saveProgress(
+            mediaItemUuid: 'pc-a-book-uuid',
+            pageIndex: 4,
+            totalPages: 20,
+            scrollFraction: 0.25,
+            progressRatio: 0.25,
+          );
+          await bmRepoA.addBookmark(
+            mediaItemUuid: 'pc-a-book-uuid',
+            title: 'Ch 5 Note',
+            excerpt: 'Sample highlighted passage',
+            pageIndex: 4,
+          );
+          await favRepoA.toggleFavorite(
+            const OnlineFavorite(
+              sourceUuid: 'online-src-1',
+              workKey: 'https://book.example.invalid/item/1',
+              mediaType: MediaType.book,
+              title: '示例在线收藏',
+            ),
+          );
+
+          // PC-B has a DIFFERENT drive root AND DIFFERENT local item UUID,
+          // sharing only the normalized portable relativePath.
+          final srcRepoB = DriftMediaSourceRepository(dbB);
+          final progRepoB = DriftReadingProgressRepository(dbB);
+          final bmRepoB = DriftBookmarkRepository(dbB);
+          final favRepoB = DriftOnlineFavoriteRepository(dbB);
+
+          final srcB = await srcRepoB.addSource(
+            name: 'Books PC-B',
+            rootPath: r'D:\MediaB',
+            mediaType: MediaType.book,
+          );
+          await dbB.into(dbB.mediaItemsTable).insert(
+            MediaItemsTableCompanion.insert(
+              uuid: 'pc-b-book-uuid',
+              sourceUuid: srcB.uuid,
+              mediaType: MediaType.book.value,
+              subType: MediaSubType.epub.value,
+              title: '示例长篇书籍',
+              relativePath: 'Novels/SampleBook.epub',
+              fileModifiedAt: nowMs,
+              createdAt: nowMs,
+              updatedAt: nowMs,
+            ),
+          );
+
+          final goodCfg = WebDavSyncSettings(
+            enabled: true,
+            serverUrl: server.baseUrl,
+            username: server.username,
+            password: server.password,
+            remoteDir: '/MediaNook/Sync',
+          );
+          final badCfg = goodCfg.copyWith(password: 'wrong-password');
+
+          final clientA = HttpWebDavSyncClient(db: dbA);
+          final clientB = HttpWebDavSyncClient(db: dbB);
+
+          // Auth check
+          await clientA.testConnection(goodCfg, followSystemProxy: false);
+          await expectLater(
+            () => clientA.testConnection(badCfg, followSystemProxy: false),
+            throwsStateError,
+          );
+
+          // 1. PC-A pushes initial snapshot
+          final syncA1 = await clientA.syncNow(
+            goodCfg,
+            followSystemProxy: false,
+          );
+          expect(syncA1.pushedToRemote, greaterThanOrEqualTo(3));
+
+          // 2. PC-B pulls & merges into its differently-rooted library
+          final syncB1 = await clientB.syncNow(
+            goodCfg,
+            followSystemProxy: false,
+          );
+          expect(syncB1.appliedFromRemote, greaterThanOrEqualTo(3));
+
+          final progB = await progRepoB.getProgress('pc-b-book-uuid');
+          expect(progB, isNotNull);
+          expect(progB!.pageIndex, 4);
+          final bmsB = await bmRepoB.watchBookmarks('pc-b-book-uuid').first;
+          expect(bmsB.length, 1);
+          expect(bmsB.first.excerpt, 'Sample highlighted passage');
+          final favsB = await favRepoB.watchFavorites().first;
+          expect(favsB.length, 1);
+          expect(favsB.first.title, '示例在线收藏');
+
+          // 3. PC-B reads further (chapter 12) and pushes; PC-A receives update
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+          await progRepoB.saveProgress(
+            mediaItemUuid: 'pc-b-book-uuid',
+            pageIndex: 12,
+            totalPages: 20,
+            scrollFraction: 0.6,
+            progressRatio: 0.6,
+          );
+          final syncB2 = await clientB.syncNow(
+            goodCfg,
+            followSystemProxy: false,
+          );
+          expect(syncB2.pushedToRemote, greaterThanOrEqualTo(1));
+
+          final syncA2 = await clientA.syncNow(
+            goodCfg,
+            followSystemProxy: false,
+          );
+          expect(syncA2.appliedFromRemote, greaterThanOrEqualTo(1));
+          final progAAfter = await progRepoA.getProgress('pc-a-book-uuid');
+          expect(progAAfter?.pageIndex, 12);
+        }, _DirectHttpOverrides());
+      },
+    );
+
+    test(
+      'WebDAV password is encrypted at rest via DPAPI and stripped in Fail-Closed backup ZIP',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp('mn_webdav_sec_');
+        addTearDown(() async {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final exeDir = p.join(tempDir.path, 'app');
+        final dataDir = p.join(tempDir.path, 'data');
+        await Directory(exeDir).create(recursive: true);
+        final resolver = await StoragePathResolver.initializeForTesting(
+          executableDir: exeDir,
+          defaultDataDir: dataDir,
+        );
+        final db = AppDatabase.openFile(resolver.databaseFilePath);
+
+        try {
+          final settingsRepo = DriftSettingsRepository(db);
+          const secretPassword = 'super-secret-webdav-app-token';
+          await settingsRepo.saveSettings(
+            const AppSettings(
+              webDavSyncSettings: WebDavSyncSettings(
+                enabled: true,
+                serverUrl: 'https://dav.example.invalid/dav/',
+                username: 'alice',
+                password: secretPassword,
+              ),
+            ),
+          );
+
+          // Raw DB row must NOT contain plaintext password on Windows DPAPI
+          final rawRows = await db
+              .customSelect(
+                "SELECT value_json FROM app_preferences WHERE key = 'app_settings_v1'",
+              )
+              .get();
+          expect(rawRows.length, 1);
+          final rawJson = rawRows.first.read<String>('value_json');
+          if (Platform.isWindows) {
+            expect(rawJson.contains(secretPassword), isFalse);
+            expect(rawJson.contains(SecretCipher.dpapiPrefix), isTrue);
+          }
+
+          // Round-trip decrypt restores exact password
+          final loaded = await settingsRepo.loadSettings();
+          expect(loaded.webDavSyncSettings.password, secretPassword);
+
+          // Fail-Closed backup ZIP strips WebDAV password completely
+          resolver.attachBeforeMigrateHook(db.checkpointWal);
+          final zipPath = p.join(tempDir.path, 'backup.zip');
+          await resolver.exportBackupZip(zipPath);
+
+          final archive = ZipDecoder().decodeBytes(
+            await File(zipPath).readAsBytes(),
+          );
+          final dbEntry = archive.findFile('db/medianook.sqlite');
+          expect(dbEntry, isNotNull);
+
+          final extractedDbPath = p.join(tempDir.path, 'extracted.db');
+          await File(extractedDbPath).writeAsBytes(
+            dbEntry!.content as List<int>,
+            flush: true,
+          );
+          final extractedDb = AppDatabase.openFile(extractedDbPath);
+          try {
+            final extractedRaw = await extractedDb
+                .customSelect(
+                  "SELECT value_json FROM app_preferences WHERE key = 'app_settings_v1'",
+                )
+                .getSingle();
+            final jsonText = extractedRaw.read<String>('value_json');
+            expect(jsonText.contains(secretPassword), isFalse);
+            expect(jsonText.contains(SecretCipher.dpapiPrefix), isFalse);
+            final decoded = jsonDecode(jsonText) as Map<String, dynamic>;
+            final webDavMap =
+                decoded['webDavSyncSettings'] as Map<String, dynamic>;
+            expect(webDavMap['password'], '');
+            expect(webDavMap['username'], 'alice');
+          } finally {
+            await extractedDb.close();
+          }
+        } finally {
+          await db.close();
+        }
+      },
+    );
+  });
+
+  group('v4.13.0 (3A): Video Player Always-on-Top Mini-Window (PiP)', () {
+    testWidgets('toggles compact PiP mode and restores full cinema HUD cleanly', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appDatabaseProvider.overrideWithValue(db)],
+          child: FluentApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: VideoPlayerPage(
+              entry: _dummyVideoEntry(),
+              playlist: const [
+                VideoPlaylistItem(
+                  title: 'EP01',
+                  relativePath: 'SeriesBeta/EP01.mp4',
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byKey(const Key('video_player_pip_btn')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('video_player_pip_btn')));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Compact PiP restore control appears cleanly (test at compact 480x270 too)
+      expect(
+        find.byKey(const Key('video_player_pip_restore_btn')),
+        findsOneWidget,
+      );
+      await tester.binding.setSurfaceSize(const Size(480, 270));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+
+      // Restore back to normal cinema view
+      await tester.tap(find.byKey(const Key('video_player_pip_restore_btn')));
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.byKey(const Key('video_player_pip_btn')), findsOneWidget);
+    });
+  });
+
+  group('v4.13.0 (3B): PDF Reader Text-Extraction TTS', () {
+    test('splitPdfExtractedTextToBlocks cleans CJK line wraps, English hyphens, and blank pages', () {
+      expect(splitPdfExtractedTextToBlocks('   \n\r\n  '), isEmpty);
+
+      const sample = '第一行中文内容\n紧接第二行继续。\n\n'
+          'This is a hyphen-\nated word across lines.\n'
+          'And a second sentence.';
+      final blocks = splitPdfExtractedTextToBlocks(sample);
+      expect(blocks.length, 2);
+      expect(
+        (blocks[0] as ReflowParagraphBlock).text,
+        '第一行中文内容紧接第二行继续。',
+      );
+      expect(
+        (blocks[1] as ReflowParagraphBlock).text,
+        'This is a hyphenated word across lines. And a second sentence.',
+      );
+    });
+
+    testWidgets('PdfReaderPage exposes unified TTS toolbar dropdown button', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      final entry = _dummyPdfEntry();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            readingProgressRepositoryProvider.overrideWithValue(
+              _NoopProgressRepo(),
+            ),
+            mediaFileSourceProvider.overrideWithValue(
+              _FakeMediaFileSource(Uint8List.fromList(utf8.encode('%PDF-1.4'))),
+            ),
+          ],
+          child: FluentApp(
+            locale: const Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: PdfReaderPage(
+              entry: entry,
+              tabBarConfig: ReaderTabBarConfig(
+                tabs: [
+                  ReaderTabItem(
+                    id: entry.item.uuid,
+                    title: entry.item.title,
+                    icon: FluentIcons.pdf,
+                  ),
+                ],
+                activeTabId: entry.item.uuid,
+                onSelectTab: (_) {},
+                onCloseTab: (_) {},
+                onExitWorkspace: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      final ttsBtn = find.byKey(const Key('pdf_toolbar_tts_btn'));
+      expect(ttsBtn, findsOneWidget);
+      final chip = tester.widget<ReaderToolbarDropdownChip>(ttsBtn);
+      expect(
+        chip.onPressed,
+        isNotNull,
+        reason: 'TTS button should be enabled after PDF byteSource opens',
+      );
+
+      await tester.tap(ttsBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byKey(const Key('pdf_tts_flyout_start_btn')), findsOneWidget);
+      expect(
+        find.byKey(const Key('pdf_tts_flyout_settings_btn')),
+        findsOneWidget,
+      );
+
+      // Dismiss flyout and advance FakeAsync clock after unmount so Drift's
+      // StreamQuery close timer fires cleanly before db.close() in tearDown.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byKey(const Key('pdf_tts_flyout_start_btn')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  });
+
+  group('v4.13.0 (3C): Audio Player EQ Equalizer, ReplayGain & Lyric Offset', () {
+    test('buildMpvEqualizerFilter and AudioPlayerSettings JSON round-trip accurately', () {
+      expect(
+        buildMpvEqualizerFilter(
+          preset: 'flat',
+          gainsDb: AudioPlayerSettings.defaultEqGains,
+        ),
+        '',
+      );
+      final bassFilter = buildMpvEqualizerFilter(
+        preset: 'bass_boost',
+        gainsDb: AudioPlayerSettings.defaultEqGains,
+      );
+      expect(bassFilter, startsWith('lavfi=['));
+      expect(bassFilter, contains('equalizer=f=60:t=q:w=1:g=5.5'));
+      expect(bassFilter, contains('equalizer=f=230:t=q:w=1:g=3.0'));
+
+      final customFilter = buildMpvEqualizerFilter(
+        preset: 'custom',
+        gainsDb: const [20.0, 0.0, -18.0, 0.0, 2.5],
+      );
+      expect(customFilter, contains('equalizer=f=60:t=q:w=1:g=12.0'));
+      expect(customFilter, contains('equalizer=f=910:t=q:w=1:g=-12.0'));
+      expect(customFilter, contains('equalizer=f=14000:t=q:w=1:g=2.5'));
+
+      final settings = const AudioPlayerSettings().copyWith(
+        eqPreset: 'custom',
+        eqBandGainsDb: const [4.0, 1.5, 0.0, -1.0, 3.0],
+        replayGainMode: 'album',
+      );
+      final roundTrip = AudioPlayerSettings.fromJson(settings.toJson());
+      expect(roundTrip.eqPreset, 'custom');
+      expect(roundTrip.eqBandGainsDb, [4.0, 1.5, 0.0, -1.0, 3.0]);
+      expect(roundTrip.replayGainMode, 'album');
+      expect(AudioPlayerSettings.normalizeReplayGainMode('unknown'), 'no');
+    });
+
+    test('AudioPlaybackController manages EQ, ReplayGain, and lyric offset live', () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      final container = ProviderContainer(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(container.dispose);
+
+      // Wait for settings hydration
+      await container.read(appSettingsProvider.future);
+      final ctrl = container.read(audioPlaybackProvider.notifier);
+
+      await ctrl.setEqualizer(preset: 'rock');
+      expect(container.read(audioPlaybackProvider).eqPreset, 'rock');
+      expect(
+        container.read(audioPlaybackProvider).eqBandGainsDb,
+        AudioPlayerSettings.eqPresetCurves['rock'],
+      );
+
+      await ctrl.setEqBandGain(0, 8.5);
+      expect(container.read(audioPlaybackProvider).eqPreset, 'custom');
+      expect(container.read(audioPlaybackProvider).eqBandGainsDb[0], 8.5);
+
+      await ctrl.setReplayGainMode('track');
+      expect(container.read(audioPlaybackProvider).replayGainMode, 'track');
+
+      // Verify lyric timing offset shifts activeLyricIndex
+      final lyrics = LrcParser.parse(
+        '[00:05.00]Line One\n[00:10.00]Line Two\n[00:15.00]Line Three',
+      )!;
+      final base = AudioPlaybackState(
+        position: const Duration(milliseconds: 9700),
+        currentLyrics: lyrics,
+        lyricOffsetSec: 0.0,
+      );
+      expect(base.activeLyricIndex, 0);
+      expect(base.copyWith(lyricOffsetSec: 0.5).activeLyricIndex, 1);
+      expect(base.copyWith(lyricOffsetSec: -5.0).activeLyricIndex, -1);
+
+      ctrl.shiftLyricOffset(0.5);
+      expect(container.read(audioPlaybackProvider).lyricOffsetSec, 0.5);
+      ctrl.setLyricOffset(0.0);
+      expect(container.read(audioPlaybackProvider).lyricOffsetSec, 0.0);
+    });
+
+    testWidgets('AudioNowPlayingPage opens EQ / ReplayGain modal and shifts synced lyrics', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+
+      final container = ProviderContainer(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(container.dispose);
+      await container.read(appSettingsProvider.future);
+
+      final ctrl = container.read(audioPlaybackProvider.notifier);
+      await ctrl.playTrackList(const [
+        AudioQueueTrack(
+          mediaItemUuid: 'audio-eq-demo',
+          sourceRootPath: r'C:\ExampleAudio',
+          relativePath: 'Track01.flac',
+          title: '示例无损单曲',
+          artist: '示例乐团',
+          durationSec: 210,
+        ),
+      ]);
+      // Seed synced lyrics into playback state for UI verification
+      ctrl.state = ctrl.state.copyWith(
+        currentLyrics: LrcParser.parse(
+          '[00:02.00]第一句歌词\n[00:06.00]第二句歌词',
+        ),
+        position: const Duration(seconds: 3),
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const FluentApp(
+            locale: Locale('zh'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: AudioNowPlayingPage(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Verify synced lyric timing offset controls
+      expect(find.byKey(const Key('audio_lyric_offset_bar')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('audio_lyric_offset_plus_btn')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(container.read(audioPlaybackProvider).lyricOffsetSec, 0.5);
+
+      await tester.tap(find.byKey(const Key('audio_lyric_offset_reset_btn')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(container.read(audioPlaybackProvider).lyricOffsetSec, 0.0);
+
+      // Open EQ & ReplayGain modal dialog
+      final eqBtn = find.byKey(const Key('audio_now_playing_eq_btn'));
+      await tester.ensureVisible(eqBtn);
+      await tester.tap(eqBtn);
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(find.byKey(const Key('audio_eq_preset_bass_boost')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('audio_eq_preset_bass_boost')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(container.read(audioPlaybackProvider).eqPreset, 'bass_boost');
+
+      await tester.tap(find.byKey(const Key('audio_replaygain_track')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(container.read(audioPlaybackProvider).replayGainMode, 'track');
+    });
+  });
+}
