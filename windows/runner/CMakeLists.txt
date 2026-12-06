@@ -35,8 +35,11 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 add_library(medianook_speech SHARED "book_speech.cpp")
-target_compile_features(medianook_speech PRIVATE cxx_std_17)
-target_compile_options(medianook_speech PRIVATE /EHsc /W4 /WX)
+target_compile_features(medianook_speech PRIVATE cxx_std_20)
+target_compile_definitions(medianook_speech PRIVATE
+  _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+)
+target_compile_options(medianook_speech PRIVATE /EHsc /W4 /WX /external:anglebrackets /external:W0)
 target_link_libraries(medianook_speech PRIVATE windowsapp.lib ole32.lib)
 add_dependencies(${BINARY_NAME} medianook_speech)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "runtimeobject.lib" "shcore.lib")
