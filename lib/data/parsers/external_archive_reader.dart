@@ -299,14 +299,13 @@ class ExternalArchiveReader {
     if (_cachedSevenZipExe != null) {
       final res = await Process.run(
         _cachedSevenZipExe!,
-        ['l', '-slt', '-sccUTF-8', '-ba', '--', archiveNativePath],
-        stdoutEncoding: utf8,
-        stderrEncoding: utf8,
+        ['l', '-slt', '-sccUTF-8', '--', archiveNativePath],
+        stdoutEncoding: null,
+        stderrEncoding: null,
       );
       if (res.exitCode == 0) {
-        // `-ba` omits the `----------` header, so prepend a synthetic marker.
         final parsed = parseSevenZipSltOutput(
-          '----------\n${res.stdout as String}',
+          decodeCliBytes(res.stdout as List<int>),
         );
         if (parsed.isNotEmpty) return parsed;
       }

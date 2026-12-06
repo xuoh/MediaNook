@@ -146,9 +146,32 @@ Size = 4096
     test(
       'scans multi-chapter .cb7 with ComicInfo.xml, extracts cover, opens chapters, and cleans up temp dir',
       () async {
+        if (!Platform.isWindows) {
+          return;
+        }
+        String? findSevenZip() {
+          for (final candidate in const [
+            r'C:\Program Files\7-Zip\7z.exe',
+            r'C:\Program Files (x86)\7-Zip\7z.exe',
+          ]) {
+            if (File(candidate).existsSync()) return candidate;
+          }
+          final pathEnv = Platform.environment['PATH'] ?? '';
+          for (final dir in pathEnv.split(';')) {
+            final t = dir.trim();
+            if (t.isEmpty) continue;
+            for (final name in const ['7z.exe', '7za.exe']) {
+              final c = p.join(t, name);
+              if (File(c).existsSync()) return c;
+            }
+          }
+          return null;
+        }
+
+        final sevenZipExe = findSevenZip();
         final sysRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
         final tarExe = p.join(sysRoot, 'System32', 'tar.exe');
-        if (!Platform.isWindows || !File(tarExe).existsSync()) {
+        if (sevenZipExe == null && !File(tarExe).existsSync()) {
           return;
         }
 
@@ -183,10 +206,19 @@ Size = 4096
         await libDir.create(recursive: true);
         final cb7Path = p.join(libDir.path, 'demo_series.cb7');
 
-        final createRes = await Process.run(
-          tarExe,
-          ['-a', '--format=7zip', '-cf', cb7Path, '-C', srcDir.path, '.'],
-        );
+        // Prefer 7z.exe when available (full Win32 UTF-16 Unicode support on
+        // en-US Windows Server / CI runners where bsdtar's CP1252 ACP rejects
+        // CJK filenames or lacks `--format=7zip`); fall back to Windows 11 bsdtar.
+        final createRes = sevenZipExe != null
+            ? await Process.run(
+                sevenZipExe,
+                ['a', '-t7z', '-y', '--', cb7Path, '*'],
+                workingDirectory: srcDir.path,
+              )
+            : await Process.run(
+                tarExe,
+                ['-a', '--format=7zip', '-cf', cb7Path, '-C', srcDir.path, '.'],
+              );
         expect(createRes.exitCode, 0, reason: '${createRes.stderr}');
 
         final db = AppDatabase.inMemory();
