@@ -1,6 +1,6 @@
 # MediaNook
 
-[![Version](https://img.shields.io/badge/version-v5.0.0-2563EB.svg)](https://github.com/xuoh/MediaNook/releases)
+[![Version](https://img.shields.io/badge/version-v5.0.1-2563EB.svg)](https://github.com/xuoh/MediaNook/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D4.svg)](https://github.com/xuoh/MediaNook/releases)
 [![License](https://img.shields.io/badge/license-MIT-16A34A.svg)](LICENSE)
 
@@ -10,9 +10,9 @@ MediaNook 是一款基于 **Flutter** 开发的 Windows 桌面端本地与自扩
 
 ## 功能概览与界面预览
 
-### 1. 四库统一管理、智能视图与全应用 AI 助手
+### 1. 四库统一管理、多维筛选与全应用 AI 助手
 
-- 支持图书、漫画、视频、音频（自动区分为**音乐**与**有声书**）四大本地媒体库增量扫描与目录监听；提供书架状态（未读 / 在读 / 已读 / 搁置）、个人评分、彩色标签、合集与按规则动态聚合的**智能视图**。
+- 支持图书、漫画、视频、音频（自动区分为**音乐**与**有声书**，并支持当前分类一键全部播放）四大本地媒体库增量扫描与目录监听；提供书架状态（未读 / 在读 / 已读 / 搁置）、个人评分、彩色标签与合集整理。
 - 内置 OpenAI 兼容协议的**全应用 AI 助手**（支持全局快捷键 `Ctrl+Shift+A` 与各页面快捷入口），支持多模型方案、全量模型拉取与连通性测试、实时阅读/播放上下文感知、全应用工具调用（高风险与批量操作带人工确认卡），以及基于 Windows 原生麦克风录音的语音输入与流式语音回复。
 
 ![媒体库与右侧 AI 助手](docs/screenshots/library_ai_assistant.png)
@@ -26,7 +26,7 @@ MediaNook 是一款基于 **Flutter** 开发的 Windows 桌面端本地与自扩
 
 ### 3. 年度阅读与媒体报告
 
-- 自动汇总年度 / 近 30 天 / 全部时间的阅读、观影与收听时长、完成进度、连续打卡、26 周每日活跃热力图、高频作者/标签与 AI 年度评语，支持一键导出高分辨率 PNG 分享长图并自由选择保存位置。
+- 自动汇总本地与在线作品在年度 / 近 30 天 / 全部时间的阅读、观影与收听时长、完成进度、连续打卡、26 周每日活跃热力图、高频作者/标签与 AI 年度评语，支持一键导出高分辨率 PNG 分享长图并自由选择保存位置。
 
 ![年度阅读与媒体报告](docs/screenshots/annual_report.png)
 
@@ -44,8 +44,8 @@ MediaNook 是一款基于 **Flutter** 开发的 Windows 桌面端本地与自扩
 
 | 版本形态 | 文件名示例 | 适用场景 |
 |---|---|---|
-| **安装版（推荐）** | `MediaNook-5.0.0-windows-x64-setup.exe` | 标准 Windows 安装向导，单用户免管理员安装，支持可选右键「打开方式」文件关联与开始菜单快捷方式 |
-| **便携版** | `MediaNook-5.0.0-windows-x64-portable.zip` | 解压即用，内含 `portable.mode` 标记，全部数据库与缓存保存在程序同级 `data/` 目录 |
+| **安装版（推荐）** | `MediaNook-5.0.1-windows-x64-setup.exe` | 标准 Windows 安装向导，单用户免管理员安装，支持可选右键「打开方式」文件关联与开始菜单快捷方式 |
+| **便携版** | `MediaNook-5.0.1-windows-x64-portable.zip` | 解压即用，内含 `portable.mode` 标记，全部数据库与缓存保存在程序同级 `data/` 目录 |
 | **校验清单** | `SHA256SUMS.txt` | 用于核对安装包与压缩包的 SHA-256 文件完整性 |
 
 ### 系统要求
@@ -60,7 +60,7 @@ MediaNook 是一款基于 **Flutter** 开发的 Windows 桌面端本地与自扩
 可在 PowerShell 中核对下载文件的 SHA-256 哈希值：
 
 ```powershell
-Get-FileHash .\MediaNook-5.0.0-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\MediaNook-5.0.1-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 ---

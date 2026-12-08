@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/entities/library_organization.dart';
 import '../../domain/entities/media_chapter.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/media_item.dart';
@@ -20,7 +19,6 @@ class LibraryViewState {
     this.minUserRating = 0,
     this.selectedSourceUuid,
     this.selectedYear,
-    this.activeSmartViewUuid,
   });
 
   final String searchQuery;
@@ -33,36 +31,18 @@ class LibraryViewState {
   final int minUserRating;
   final String? selectedSourceUuid;
   final int? selectedYear;
-  final String? activeSmartViewUuid;
 
+  /// True only when secondary dropdown filters (status, tag, rating, year,
+  /// source, author) are active. Top-level category switches such as Audio's
+  /// Music/Audiobook tabs are intentionally excluded so switching categories
+  /// does not trigger a "Clear Filters" button.
   bool get hasActiveFilters =>
       selectedAuthor != null ||
-      audioFilter != AudioLibraryFilter.all ||
       shelfStatusFilter != null ||
       selectedTag != null ||
       minUserRating > 0 ||
       selectedSourceUuid != null ||
-      selectedYear != null ||
-      activeSmartViewUuid != null;
-
-  SmartViewRule toSmartViewRule(MediaType mediaType) => SmartViewRule(
-        mediaType: mediaType,
-        shelfStatuses: shelfStatusFilter != null
-            ? {shelfStatusFilter!}
-            : const <ShelfStatus>{},
-        requiredTags:
-            selectedTag != null ? <String>[selectedTag!] : const <String>[],
-        authorContains: selectedAuthor ?? '',
-        sourceUuid: selectedSourceUuid,
-        yearFrom: selectedYear,
-        yearTo: selectedYear,
-        minUserRating: minUserRating,
-        audioCategory: switch (audioFilter) {
-          AudioLibraryFilter.all => null,
-          AudioLibraryFilter.music => AudioCategory.music,
-          AudioLibraryFilter.audiobook => AudioCategory.audiobook,
-        },
-      );
+      selectedYear != null;
 
   LibraryViewState copyWith({
     String? searchQuery,
@@ -75,7 +55,6 @@ class LibraryViewState {
     int? minUserRating,
     Object? selectedSourceUuid = _unsetField,
     Object? selectedYear = _unsetField,
-    Object? activeSmartViewUuid = _unsetField,
   }) {
     return LibraryViewState(
       searchQuery: searchQuery ?? this.searchQuery,
@@ -98,9 +77,6 @@ class LibraryViewState {
       selectedYear: identical(selectedYear, _unsetField)
           ? this.selectedYear
           : selectedYear as int?,
-      activeSmartViewUuid: identical(activeSmartViewUuid, _unsetField)
-          ? this.activeSmartViewUuid
-          : activeSmartViewUuid as String?,
     );
   }
 }
@@ -108,13 +84,9 @@ class LibraryViewState {
 /// Pure Dart filter evaluation used across all four media libraries and tests.
 bool matchesLibraryViewFilters(
   MediaItemWithProgress entry,
-  LibraryViewState view, {
-  SmartView? activeSmartView,
-}) {
+  LibraryViewState view,
+) {
   final item = entry.item;
-  if (activeSmartView != null && !activeSmartView.rule.matches(entry)) {
-    return false;
-  }
   if (item.mediaType == MediaType.audio &&
       view.audioFilter != AudioLibraryFilter.all) {
     final effective = resolveEffectiveAudioCategory(item);
@@ -192,7 +164,7 @@ class LibraryViewNotifier extends Notifier<Map<MediaType, LibraryViewState>> {
         : null;
     state = {
       ...state,
-      type: cur.copyWith(selectedAuthor: clean, activeSmartViewUuid: null),
+      type: cur.copyWith(selectedAuthor: clean),
     };
   }
 
@@ -208,7 +180,7 @@ class LibraryViewNotifier extends Notifier<Map<MediaType, LibraryViewState>> {
     final cur = stateFor(type);
     state = {
       ...state,
-      type: cur.copyWith(shelfStatusFilter: status, activeSmartViewUuid: null),
+      type: cur.copyWith(shelfStatusFilter: status),
     };
   }
 
@@ -217,7 +189,7 @@ class LibraryViewNotifier extends Notifier<Map<MediaType, LibraryViewState>> {
     final clean = (tag != null && tag.trim().isNotEmpty) ? tag.trim() : null;
     state = {
       ...state,
-      type: cur.copyWith(selectedTag: clean, activeSmartViewUuid: null),
+      type: cur.copyWith(selectedTag: clean),
     };
   }
 
@@ -225,10 +197,7 @@ class LibraryViewNotifier extends Notifier<Map<MediaType, LibraryViewState>> {
     final cur = stateFor(type);
     state = {
       ...state,
-      type: cur.copyWith(
-        minUserRating: minRating.clamp(0, 5),
-        activeSmartViewUuid: null,
-      ),
+      type: cur.copyWith(minUserRating: minRating.clamp(0, 5)),
     };
   }
 
@@ -239,7 +208,7 @@ class LibraryViewNotifier extends Notifier<Map<MediaType, LibraryViewState>> {
         : null;
     state = {
       ...state,
-      type: cur.copyWith(selectedSourceUuid: clean, activeSmartViewUuid: null),
+      type: cur.copyWith(selectedSourceUuid: clean),
     };
   }
 
@@ -247,26 +216,7 @@ class LibraryViewNotifier extends Notifier<Map<MediaType, LibraryViewState>> {
     final cur = stateFor(type);
     state = {
       ...state,
-      type: cur.copyWith(selectedYear: year, activeSmartViewUuid: null),
-    };
-  }
-
-  void setActiveSmartView(MediaType type, String? smartViewUuid) {
-    final cur = stateFor(type);
-    final clean = (smartViewUuid != null && smartViewUuid.trim().isNotEmpty)
-        ? smartViewUuid.trim()
-        : null;
-    state = {
-      ...state,
-      type: cur.copyWith(
-        activeSmartViewUuid: clean,
-        shelfStatusFilter: null,
-        selectedTag: null,
-        minUserRating: 0,
-        selectedAuthor: null,
-        selectedSourceUuid: null,
-        selectedYear: null,
-      ),
+      type: cur.copyWith(selectedYear: year),
     };
   }
 
@@ -278,6 +228,7 @@ class LibraryViewNotifier extends Notifier<Map<MediaType, LibraryViewState>> {
         searchQuery: cur.searchQuery,
         sortBy: cur.sortBy,
         viewMode: cur.viewMode,
+        audioFilter: cur.audioFilter,
       ),
     };
   }

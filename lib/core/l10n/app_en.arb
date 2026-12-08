@@ -3077,23 +3077,6 @@
   "tagAddBtn": "Add Tag",
   "tagManageTitle": "Manage Tags",
   "tagEmptyHint": "No custom tags yet. Create tags to organize works across libraries.",
-  "smartViewsLabel": "Smart Views",
-  "smartViewAll": "All Views",
-  "smartViewSaveBtn": "Save as Smart View",
-  "smartViewSaveTitle": "Save Smart View",
-  "smartViewNamePlaceholder": "e.g. Top Rated Unread, Favorite Sci-Fi",
-  "smartViewInProgress": "In Progress",
-  "smartViewCompleted": "Completed",
-  "smartViewUnread": "Not Started",
-  "smartViewOnHold": "On Hold",
-  "smartViewTopRated": "Top Rated (4★+)",
-  "smartViewSavedToast": "Saved smart view: {name}",
-  "@smartViewSavedToast": {
-    "placeholders": {
-      "name": { "type": "String" }
-    }
-  },
-  "smartViewDeleteTooltip": "Delete smart view",
   "organizeItemAction": "Status, Rating & Tags",
   "batchTagAction": "Batch Tag",
   "batchStatusAction": "Batch Status",
@@ -3249,7 +3232,7 @@
   "aiConfirmApprove": "Approve & Run",
   "aiConfirmReject": "Cancel",
   "aiStarterSummary": "Summarize my library and annual reading stats",
-  "aiStarterOrganize": "Find unread top-rated books and create a Smart View",
+  "aiStarterOrganize": "Find unread top-rated books and tag them as Must-Read",
   "aiStarterAudio": "Play my recent audiobook with a 30-minute sleep timer",
   "aiStarterReport": "Write personalized commentary for my Annual Report",
   "aiNotConfiguredHint": "AI is not configured yet. Open Settings above to connect any OpenAI-compatible provider (OpenAI, DeepSeek, Qwen, Ollama, etc.).",

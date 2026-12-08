@@ -4627,44 +4627,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tagEmptyHint => '暂无自定义标签，可随时创建并批量归类作品';
 
   @override
-  String get smartViewsLabel => '智能视图';
-
-  @override
-  String get smartViewAll => '全部视图';
-
-  @override
-  String get smartViewSaveBtn => '保存为智能视图';
-
-  @override
-  String get smartViewSaveTitle => '保存智能视图';
-
-  @override
-  String get smartViewNamePlaceholder => '如：高分待看、2025 科幻合集';
-
-  @override
-  String get smartViewInProgress => '在读 / 在看';
-
-  @override
-  String get smartViewCompleted => '已读 / 已看';
-
-  @override
-  String get smartViewUnread => '未开始';
-
-  @override
-  String get smartViewOnHold => '搁置待续';
-
-  @override
-  String get smartViewTopRated => '我的高分 (4★+)';
-
-  @override
-  String smartViewSavedToast(String name) {
-    return '已保存智能视图：$name';
-  }
-
-  @override
-  String get smartViewDeleteTooltip => '删除智能视图';
-
-  @override
   String get organizeItemAction => '状态、评分与标签';
 
   @override
@@ -4990,7 +4952,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiStarterSummary => '总结我当前媒体库与年度阅读数据';
 
   @override
-  String get aiStarterOrganize => '帮我找出未读的高分图书并建立智能视图';
+  String get aiStarterOrganize => '帮我找出未读的高分图书并批量打上必读标签';
 
   @override
   String get aiStarterAudio => '播放我最近收听的有声书并定时 30 分钟';

@@ -2027,6 +2027,24 @@ class DriftOnlineReadingProgressRepository
   }
 
   @override
+  Future<List<OnlineReadingProgress>> getRecent({
+    MediaType? mediaType,
+    int limit = 5000,
+  }) async {
+    final q = _db.select(_db.onlineReadingProgressTable)
+      ..where(
+        (t) => mediaType == null
+            ? t.isDeleted.equals(false)
+            : (t.isDeleted.equals(false) &
+                t.mediaType.equals(mediaType.value)),
+      )
+      ..orderBy([(t) => OrderingTerm.desc(t.lastReadAt)])
+      ..limit(limit);
+    final rows = await q.get();
+    return rows.map(_mapOnlineProgress).toList();
+  }
+
+  @override
   Future<void> saveProgress({
     required String sourceUuid,
     required String workKey,
@@ -2096,6 +2114,36 @@ class DriftOnlineReadingProgressRepository
       await (_db.update(_db.onlineReadingProgressTable)
             ..where((t) => t.uuid.equals(existing.uuid)))
           .write(companion);
+    }
+
+    // Record online reading / watching / listening activity into the unified
+    // daily activity log so Annual Report & heatmaps include online sessions.
+    final clampedRatio = progressRatio.clamp(0.0, 1.0);
+    final becameCompleted = clampedRatio >= 0.98 &&
+        (existing == null || existing.progressRatio < 0.98);
+    int deltaSec;
+    if (existing == null) {
+      deltaSec = positionMs > 0 ? (positionMs ~/ 1000).clamp(30, 180) : 30;
+    } else {
+      final wallDelta = ((nowMs - existing.lastReadAt) ~/ 1000).clamp(0, 180);
+      final posDelta = positionMs > existing.positionMs
+          ? ((positionMs - existing.positionMs) ~/ 1000).clamp(0, 180)
+          : 0;
+      deltaSec = wallDelta > posDelta ? wallDelta : posDelta;
+    }
+    final advancedUnit = existing != null &&
+        (chapterIndex != existing.chapterIndex ||
+            pageIndex != existing.pageIndex);
+    if (deltaSec > 0 || advancedUnit || becameCompleted) {
+      try {
+        await DriftLibraryOrganizationRepository(_db).recordActivity(
+          dateKey: formatActivityDateKey(DateTime.now()),
+          mediaType: mediaType,
+          durationSec: deltaSec,
+          unitsCompleted: advancedUnit ? 1 : 0,
+          worksCompleted: becameCompleted ? 1 : 0,
+        );
+      } catch (_) {}
     }
   }
 
@@ -2213,6 +2261,20 @@ class DriftOnlineFavoriteRepository implements OnlineFavoriteRepository {
       )
       ..orderBy([(t) => OrderingTerm.desc(t.savedAt)]);
     return q.watch().map((rows) => rows.map(_mapOnlineFavorite).toList());
+  }
+
+  @override
+  Future<List<OnlineFavorite>> getFavorites({MediaType? mediaType}) async {
+    final q = _db.select(_db.onlineFavoritesTable)
+      ..where(
+        (t) => mediaType == null
+            ? t.isDeleted.equals(false)
+            : (t.isDeleted.equals(false) &
+                t.mediaType.equals(mediaType.value)),
+      )
+      ..orderBy([(t) => OrderingTerm.desc(t.savedAt)]);
+    final rows = await q.get();
+    return rows.map(_mapOnlineFavorite).toList();
   }
 
   @override

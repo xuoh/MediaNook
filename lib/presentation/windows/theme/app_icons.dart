@@ -88,6 +88,7 @@ abstract final class AppIcons {
   static const IconData chevronLeft = fi.FluentIcons.chevron_left_20_regular;
   static const IconData pin = fi.FluentIcons.pin_20_regular;
   static const IconData pinFilled = fi.FluentIcons.pin_20_filled;
+  static const IconData target = fi.FluentIcons.my_location_20_regular;
   static const IconData panelRight = fi.FluentIcons.panel_right_20_regular;
   static const IconData singleColumn = fi.FluentIcons.text_column_one_20_regular;
   static const IconData twoColumn = fi.FluentIcons.text_column_two_20_regular;

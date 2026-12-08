@@ -4738,45 +4738,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'No custom tags yet. Create tags to organize works across libraries.';
 
   @override
-  String get smartViewsLabel => 'Smart Views';
-
-  @override
-  String get smartViewAll => 'All Views';
-
-  @override
-  String get smartViewSaveBtn => 'Save as Smart View';
-
-  @override
-  String get smartViewSaveTitle => 'Save Smart View';
-
-  @override
-  String get smartViewNamePlaceholder =>
-      'e.g. Top Rated Unread, Favorite Sci-Fi';
-
-  @override
-  String get smartViewInProgress => 'In Progress';
-
-  @override
-  String get smartViewCompleted => 'Completed';
-
-  @override
-  String get smartViewUnread => 'Not Started';
-
-  @override
-  String get smartViewOnHold => 'On Hold';
-
-  @override
-  String get smartViewTopRated => 'Top Rated (4★+)';
-
-  @override
-  String smartViewSavedToast(String name) {
-    return 'Saved smart view: $name';
-  }
-
-  @override
-  String get smartViewDeleteTooltip => 'Delete smart view';
-
-  @override
   String get organizeItemAction => 'Status, Rating & Tags';
 
   @override
@@ -5117,7 +5078,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aiStarterOrganize =>
-      'Find unread top-rated books and create a Smart View';
+      'Find unread top-rated books and tag them as Must-Read';
 
   @override
   String get aiStarterAudio =>

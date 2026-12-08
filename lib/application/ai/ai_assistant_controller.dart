@@ -1045,7 +1045,7 @@ class AiAssistantController extends Notifier<AiAssistantState> {
         'You are the built-in AI Assistant of MediaNook, a local-first Windows desktop media library & reader for Books, Comics, Videos, and Audio (Music & Audiobooks).',
       )
       ..writeln(
-        'You can inspect the library, summarize or discuss what the user is reading/playing, organize tags/ratings/shelf statuses/smart views/collections, open single or side-by-side windows, control audio/TTS playback, change app & reader settings, search/cache online chapters, and generate Annual Report commentary using your function tools.',
+        'You can inspect the library, summarize or discuss what the user is reading/playing, organize tags/ratings/shelf statuses/collections, open single or side-by-side windows, control audio/TTS playback, change app & reader settings, search/cache online chapters, and generate Annual Report commentary using your function tools.',
       )
       ..writeln(
         'Guidelines: Be concise, helpful, and reply in the same language the user speaks (Chinese by default). Never fabricate library items—call tools when needed. For destructive or batch operations, invoke the dedicated tool; the host will prompt the user with a safety confirmation card automatically.',

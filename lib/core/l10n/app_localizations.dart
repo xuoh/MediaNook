@@ -8231,78 +8231,6 @@ abstract class AppLocalizations {
   /// **'暂无自定义标签，可随时创建并批量归类作品'**
   String get tagEmptyHint;
 
-  /// No description provided for @smartViewsLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'智能视图'**
-  String get smartViewsLabel;
-
-  /// No description provided for @smartViewAll.
-  ///
-  /// In zh, this message translates to:
-  /// **'全部视图'**
-  String get smartViewAll;
-
-  /// No description provided for @smartViewSaveBtn.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存为智能视图'**
-  String get smartViewSaveBtn;
-
-  /// No description provided for @smartViewSaveTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存智能视图'**
-  String get smartViewSaveTitle;
-
-  /// No description provided for @smartViewNamePlaceholder.
-  ///
-  /// In zh, this message translates to:
-  /// **'如：高分待看、2025 科幻合集'**
-  String get smartViewNamePlaceholder;
-
-  /// No description provided for @smartViewInProgress.
-  ///
-  /// In zh, this message translates to:
-  /// **'在读 / 在看'**
-  String get smartViewInProgress;
-
-  /// No description provided for @smartViewCompleted.
-  ///
-  /// In zh, this message translates to:
-  /// **'已读 / 已看'**
-  String get smartViewCompleted;
-
-  /// No description provided for @smartViewUnread.
-  ///
-  /// In zh, this message translates to:
-  /// **'未开始'**
-  String get smartViewUnread;
-
-  /// No description provided for @smartViewOnHold.
-  ///
-  /// In zh, this message translates to:
-  /// **'搁置待续'**
-  String get smartViewOnHold;
-
-  /// No description provided for @smartViewTopRated.
-  ///
-  /// In zh, this message translates to:
-  /// **'我的高分 (4★+)'**
-  String get smartViewTopRated;
-
-  /// No description provided for @smartViewSavedToast.
-  ///
-  /// In zh, this message translates to:
-  /// **'已保存智能视图：{name}'**
-  String smartViewSavedToast(String name);
-
-  /// No description provided for @smartViewDeleteTooltip.
-  ///
-  /// In zh, this message translates to:
-  /// **'删除智能视图'**
-  String get smartViewDeleteTooltip;
-
   /// No description provided for @organizeItemAction.
   ///
   /// In zh, this message translates to:
@@ -8906,7 +8834,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiStarterOrganize.
   ///
   /// In zh, this message translates to:
-  /// **'帮我找出未读的高分图书并建立智能视图'**
+  /// **'帮我找出未读的高分图书并批量打上必读标签'**
   String get aiStarterOrganize;
 
   /// No description provided for @aiStarterAudio.

@@ -370,6 +370,9 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
   final FocusNode _focusNode = FocusNode();
   final AnchoredListController _webtoonController = AnchoredListController();
   final ScrollController _singlePageScrollController = ScrollController();
+  final ScrollController _tocScrollController = ScrollController();
+  int _lastSyncedTocChapter = -1;
+  bool _leftTocVisible = false;
   final TransformationController _pagedViewerController =
       TransformationController();
   Size _lastPagedViewportSize = Size.zero;
@@ -1603,6 +1606,7 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
     _fitFlyout.dispose();
     _colorThemeFlyout.dispose();
     _singlePageScrollController.dispose();
+    _tocScrollController.dispose();
     _pagedViewerController.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -1692,6 +1696,13 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
           pinRightSidebar: _pinRightSidebar,
           onUnpinLeftSidebar: () => setState(() => _pinLeftSidebar = false),
           onUnpinRightSidebar: () => setState(() => _pinRightSidebar = false),
+          onLeftSidebarVisibilityChanged: (visible) {
+            _leftTocVisible = visible;
+            if (visible) {
+              _lastSyncedTocChapter = -1;
+              if (mounted) setState(() {});
+            }
+          },
           showFloatingAudio: widget.isActiveTab,
           ribbonLeading: [
             ReaderToolbarIconButton(
@@ -2025,6 +2036,23 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
     int totalPages,
     bool isZh,
   ) {
+    if ((_leftTocVisible || _pinLeftSidebar) &&
+        widget.chapters.isNotEmpty &&
+        _chapterIndex != _lastSyncedTocChapter) {
+      final shouldAnimate = _lastSyncedTocChapter >= 0;
+      _lastSyncedTocChapter = _chapterIndex;
+      final targetIdx = _chapterIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          scrollReaderTocToIndex(
+            _tocScrollController,
+            targetIdx,
+            animate: shouldAnimate,
+          );
+        }
+      });
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2042,6 +2070,19 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
                 ),
               ),
               const Spacer(),
+              if (widget.chapters.isNotEmpty)
+                ReaderToolbarIconButton(
+                  key: const Key('comic_toc_locate_current_btn'),
+                  icon: AppIcons.target,
+                  iconSize: 13.5,
+                  palette: palette,
+                  tooltip: isZh ? '定位当前章节' : 'Jump to current chapter',
+                  onPressed: () => scrollReaderTocToIndex(
+                    _tocScrollController,
+                    _chapterIndex,
+                    animate: true,
+                  ),
+                ),
               ReaderToolbarIconButton(
                 icon: _pinLeftSidebar ? AppIcons.pinFilled : AppIcons.pin,
                 iconSize: 13.5,
@@ -2056,7 +2097,10 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
         ),
         Expanded(
           child: ListView.builder(
+            key: const Key('comic_toc_list_view'),
+            controller: _tocScrollController,
             primary: false,
+            itemExtent: ReaderTocItemTile.itemExtent,
             padding: const EdgeInsets.symmetric(vertical: 4),
             itemCount: widget.chapters.length,
             itemBuilder: (context, idx) {

@@ -275,6 +275,11 @@ abstract interface class OnlineReadingProgressRepository {
     int limit = 60,
   });
 
+  Future<List<OnlineReadingProgress>> getRecent({
+    MediaType? mediaType,
+    int limit = 5000,
+  });
+
   Future<void> saveProgress({
     required String sourceUuid,
     required String workKey,
@@ -311,6 +316,8 @@ abstract interface class OnlineReadingProgressRepository {
 
 abstract interface class OnlineFavoriteRepository {
   Stream<List<OnlineFavorite>> watchFavorites({MediaType? mediaType});
+
+  Future<List<OnlineFavorite>> getFavorites({MediaType? mediaType});
 
   Stream<bool> watchIsFavorite({
     required String sourceUuid,

@@ -1390,49 +1390,130 @@ class HttpOnlineSourceClient implements OnlineSourceService {
       );
     }
     final cRule = source.contentRule;
+    final reqSpec = _resolveRequestSpec(
+      source: source,
+      rawTemplate: chapter.url,
+    );
     final baseHeaders = <String, String>{
       'Referer': source.normalizedBaseUrl,
       ...source.headers,
+      ...reqSpec.extraHeaders,
       ...cRule.mediaHeaders,
     };
 
-    if (cRule.isDirectStream || cRule.streamUrl.trim().isEmpty) {
+    final directChapterUrl =
+        LocalHlsProxyServer.unwrapEmbeddedStreamParam(reqSpec.url);
+    final chapterLooksDirectMedia =
+        LocalHlsProxyServer.looksLikeHlsUrl(directChapterUrl) ||
+            LocalHlsProxyServer.looksLikeDirectAudioUrl(directChapterUrl) ||
+            directChapterUrl.toLowerCase().contains('.mp4') ||
+            directChapterUrl.toLowerCase().contains('.mkv') ||
+            directChapterUrl.toLowerCase().contains('.flv');
+    final streamRuleTrimmed = cRule.streamUrl.trim();
+    final isJsStreamRule = streamRuleTrimmed.startsWith('@js:') ||
+        streamRuleTrimmed.contains('<js>');
+
+    if (cRule.isDirectStream ||
+        (chapterLooksDirectMedia && !isJsStreamRule) ||
+        (streamRuleTrimmed.isEmpty &&
+            cRule.sourceRegex.trim().isEmpty &&
+            chapterLooksDirectMedia)) {
       return OnlineResolvedStream(
-        streamUrl: chapter.url,
+        streamUrl: directChapterUrl,
         headers: baseHeaders,
+        isHlsStream: LocalHlsProxyServer.looksLikeHlsUrl(directChapterUrl),
       );
     }
 
     final runner = _runnerFor(source, httpProxy);
     final body = await _fetchText(
-      url: chapter.url,
+      url: reqSpec.url,
+      method: reqSpec.method,
+      body: reqSpec.body,
       headers: {
         'Referer': source.normalizedBaseUrl,
         ...source.headers,
+        ...reqSpec.extraHeaders,
       },
-      charsetHint: source.charset,
+      charsetHint: reqSpec.charset,
       httpProxy: httpProxy,
     );
 
-    final rawStream = (await runner.extractString(
-      body,
-      cRule.streamUrl,
-      baseUrl: chapter.url,
-      title: chapter.title,
-    ))
-        .trim();
-    if (rawStream.isEmpty) {
+    final inlineStreamHeaders = <String, String>{};
+    String rawStream = '';
+    if (streamRuleTrimmed.isNotEmpty) {
+      rawStream = (await runner.extractString(
+        body,
+        streamRuleTrimmed,
+        baseUrl: reqSpec.url,
+        title: chapter.title,
+      ))
+          .trim();
+      if (rawStream.isNotEmpty && cRule.replaceRegex.trim().isNotEmpty) {
+        rawStream = OnlineRuleEvaluator.applyReplaceRegex(
+          rawStream,
+          cRule.replaceRegex,
+        ).trim();
+      }
+    }
+
+    String candidateUrl = '';
+    if (rawStream.isNotEmpty) {
+      final firstLine = OnlineRuleEvaluator.firstNonEmptyLine(rawStream);
+      final parsedEntry = OnlineRuleEvaluator.parseLegadoImageEntry(firstLine);
+      if (parsedEntry.headers.isNotEmpty) {
+        inlineStreamHeaders.addAll(parsedEntry.headers);
+      }
+      final cleaned = parsedEntry.url.trim();
+      final looksLikeCleanUrl = cleaned.startsWith('http://') ||
+          cleaned.startsWith('https://') ||
+          cleaned.startsWith('//') ||
+          (cleaned.startsWith('/') && !cleaned.contains(' ') && !cleaned.contains('<'));
+      if (looksLikeCleanUrl) {
+        candidateUrl = OnlineRuleEvaluator.resolveUrl(reqSpec.url, cleaned);
+      } else {
+        candidateUrl = LocalHlsProxyServer.extractPlayableAudioUrlFromHtml(
+              rawStream,
+              reqSpec.url,
+              sourceRegex: cRule.sourceRegex,
+            ) ??
+            LocalHlsProxyServer.extractPlayableUrlFromHtml(
+              rawStream,
+              reqSpec.url,
+            ) ??
+            '';
+      }
+    }
+
+    if (candidateUrl.isEmpty) {
+      candidateUrl = LocalHlsProxyServer.extractPlayableAudioUrlFromHtml(
+            body,
+            reqSpec.url,
+            sourceRegex: cRule.sourceRegex,
+          ) ??
+          LocalHlsProxyServer.extractPlayableUrlFromHtml(body, reqSpec.url) ??
+          '';
+    }
+
+    if (candidateUrl.isEmpty && streamRuleTrimmed.isEmpty) {
+      // Fallback: if no rule was configured and body is an HLS playlist or
+      // direct endpoint, let the player attempt the chapter URL directly.
+      candidateUrl = directChapterUrl;
+    }
+
+    if (candidateUrl.isEmpty) {
       throw StateError('未能按规则提取到可播放的流媒体地址');
     }
+
     final resolvedStream =
-        OnlineRuleEvaluator.resolveUrl(chapter.url, rawStream);
+        LocalHlsProxyServer.unwrapEmbeddedStreamParam(candidateUrl);
 
     Future<String?> resolveOpt(String rule) async {
       if (rule.trim().isEmpty) return null;
       final v = (await runner.extractString(
         body,
         rule,
-        baseUrl: chapter.url,
+        baseUrl: reqSpec.url,
         title: chapter.title,
       ))
           .trim();
@@ -1441,7 +1522,7 @@ class HttpOnlineSourceClient implements OnlineSourceService {
           v.startsWith('https://') ||
           v.startsWith('/') ||
           v.startsWith('./')) {
-        return OnlineRuleEvaluator.resolveUrl(chapter.url, v);
+        return OnlineRuleEvaluator.resolveUrl(reqSpec.url, v);
       }
       return v;
     }
@@ -1449,13 +1530,17 @@ class HttpOnlineSourceClient implements OnlineSourceService {
     return OnlineResolvedStream(
       streamUrl: resolvedStream,
       headers: {
-        'Referer': chapter.url,
+        'Referer': reqSpec.url,
         ...source.headers,
+        ...reqSpec.extraHeaders,
         ...cRule.mediaHeaders,
+        ...inlineStreamHeaders,
       },
       subtitleUrl: await resolveOpt(cRule.subtitles),
       lyricsTextOrUrl: await resolveOpt(cRule.lyrics),
       danmakuUrl: await resolveOpt(cRule.danmakuUrl),
+      isHlsStream: LocalHlsProxyServer.looksLikeHlsUrl(resolvedStream) ||
+          body.trimLeft().startsWith('#EXTM3U'),
     );
   }
 

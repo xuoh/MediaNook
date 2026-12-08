@@ -333,6 +333,40 @@ abstract final class OnlineRuleEvaluator {
     return suffix.isEmpty ? resolved : '$resolved$suffix';
   }
 
+  /// Applies Legado-style newline-separated `pattern##replacement` regex rules
+  /// to [input] (used for both chapter prose cleanup and audio/video stream URL
+  /// rewriting).
+  static String applyReplaceRegex(String input, String replaceRegex) {
+    if (input.isEmpty || replaceRegex.trim().isEmpty) return input;
+    var working = input;
+    for (final line in replaceRegex.split('\n')) {
+      final rule = line.trim();
+      if (rule.isEmpty) continue;
+      final cleanRule = rule.startsWith('##') ? rule.substring(2) : rule;
+      final parts = cleanRule.split('##');
+      final pattern = parts.first;
+      if (pattern.isEmpty) continue;
+      final rep = parts.length > 1 ? parts[1] : '';
+      try {
+        final reg = RegExp(pattern, multiLine: true, dotAll: true);
+        if (rep.contains(r'$')) {
+          working = working.replaceAllMapped(reg, (m) {
+            return rep.replaceAllMapped(RegExp(r'\$(\d+)'), (gm) {
+              final idx = int.tryParse(gm.group(1) ?? '') ?? -1;
+              if (idx >= 0 && idx <= m.groupCount) {
+                return m.group(idx) ?? '';
+              }
+              return gm.group(0) ?? '';
+            });
+          });
+        } else {
+          working = working.replaceAll(reg, rep);
+        }
+      } catch (_) {}
+    }
+    return working;
+  }
+
   /// Converts an HTML chapter body or plain prose text into clean, readable
   /// paragraphs (stripping `<script>`, `<style>`, ads, and collapsing whitespace).
   static List<String> htmlOrTextToParagraphs(
@@ -345,8 +379,10 @@ abstract final class OnlineRuleEvaluator {
       for (final line in replaceRegex.split('\n')) {
         final rule = line.trim();
         if (rule.isEmpty) continue;
-        final parts = rule.split('##');
+        final cleanRule = rule.startsWith('##') ? rule.substring(2) : rule;
+        final parts = cleanRule.split('##');
         final pattern = parts.first;
+        if (pattern.isEmpty) continue;
         final rep = parts.length > 1 ? parts[1] : '';
         if (pattern.contains('<')) {
           htmlRules.add((pattern: pattern, replacement: rep));

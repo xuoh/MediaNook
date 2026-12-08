@@ -250,7 +250,8 @@ class _AnnualReportPageState extends ConsumerState<AnnualReportPage> {
                             const SizedBox(height: 18),
                             _buildAuthorsAndTagsRow(l10n, pal, summary),
                           ],
-                          if (summary.recentlyCompleted.isNotEmpty) ...[
+                          if (summary.recentlyCompleted.isNotEmpty ||
+                              summary.onlineRecentlyCompleted.isNotEmpty) ...[
                             const SizedBox(height: 18),
                             _buildCompletedWall(l10n, pal, summary),
                           ],
@@ -320,16 +321,57 @@ class _AnnualReportPageState extends ConsumerState<AnnualReportPage> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  l10n.statsHeroSubtitle(
-                    summary.totalWorks,
-                    summary.activeDaysCount,
-                    summary.longestStreakDays,
-                  ),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: pal.textSecondary,
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      l10n.statsHeroSubtitle(
+                        summary.totalWorks,
+                        summary.activeDaysCount,
+                        summary.longestStreakDays,
+                      ),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: pal.textSecondary,
+                      ),
+                    ),
+                    if (summary.onlineWorksCount > 0)
+                      Container(
+                        key: const Key('stats_online_works_badge'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: pal.accent.withValues(alpha: 0.14),
+                          borderRadius: AppRadii.fullAll,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              AppIcons.globe,
+                              size: 11.5,
+                              color: pal.accentText,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              Localizations.localeOf(context).languageCode ==
+                                      'zh'
+                                  ? '含 ${summary.onlineWorksCount} 部在线'
+                                  : '${summary.onlineWorksCount} online',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: pal.accentText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -836,6 +878,42 @@ class _AnnualReportPageState extends ConsumerState<AnnualReportPage> {
                         ],
                       ),
                     ),
+                  ),
+                ),
+              for (final op in summary.onlineRecentlyCompleted)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pal.surface2,
+                    borderRadius: AppRadii.smAll,
+                    border: Border.all(color: pal.borderSubtle),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        AppIcons.globe,
+                        size: 13.5,
+                        color: pal.accent,
+                      ),
+                      const SizedBox(width: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 220),
+                        child: Text(
+                          op.workTitle.isNotEmpty ? op.workTitle : op.workKey,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: pal.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
             ],

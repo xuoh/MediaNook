@@ -93,17 +93,33 @@ class LocalHlsProxyServer implements HlsStreamProxyService {
         low.contains('format=m3u8');
   }
 
-  /// Unwraps common `?url=https://...m3u8` / `?v=https://...mp4` query wrappers
-  /// used by MacCMS web player routes.
+  static bool looksLikeDirectAudioUrl(String url) {
+    final low = url.trim().toLowerCase();
+    if (!(low.startsWith('http://') || low.startsWith('https://'))) return false;
+    final cleanPath = low.split('?').first.split('#').first;
+    return cleanPath.endsWith('.mp3') ||
+        cleanPath.endsWith('.m4a') ||
+        cleanPath.endsWith('.m4b') ||
+        cleanPath.endsWith('.aac') ||
+        cleanPath.endsWith('.ogg') ||
+        cleanPath.endsWith('.opus') ||
+        cleanPath.endsWith('.flac') ||
+        cleanPath.endsWith('.wav') ||
+        cleanPath.endsWith('.wma');
+  }
+
+  /// Unwraps common `?url=https://...m3u8` / `?v=https://...mp4` / audio query
+  /// wrappers used by web player routes.
   static String unwrapEmbeddedStreamParam(String rawUrl) {
     final uri = Uri.tryParse(rawUrl.trim());
     if (uri == null) return rawUrl.trim();
-    for (final key in const ['url', 'v', 'src', 'play', 'link']) {
+    for (final key in const ['url', 'v', 'src', 'play', 'link', 'audio']) {
       final candidate = uri.queryParameters[key]?.trim() ?? '';
       if (candidate.isEmpty) continue;
       final low = candidate.toLowerCase();
       if ((low.startsWith('http://') || low.startsWith('https://')) &&
           (looksLikeHlsUrl(candidate) ||
+              looksLikeDirectAudioUrl(candidate) ||
               low.contains('.mp4') ||
               low.contains('.flv') ||
               low.contains('.mkv'))) {
@@ -111,6 +127,85 @@ class LocalHlsProxyServer implements HlsStreamProxyService {
       }
     }
     return rawUrl.trim();
+  }
+
+  /// Extracts an embedded playable audio / audiobook URL (`.m4a`, `.mp3`,
+  /// `.m4b`, `.aac`, `.ogg`, `.opus`, `.flac`, `.wav`, `.m3u8`, `.mp4`, or
+  /// `<audio src>` / custom Legado `sourceRegex`) from an HTML / JS page.
+  static String? extractPlayableAudioUrlFromHtml(
+    String html,
+    String pageUrl, {
+    String sourceRegex = '',
+  }) {
+    if (html.trim().isEmpty) return null;
+    final normalized = html
+        .replaceAll(r'\/', '/')
+        .replaceAll('&amp;', '&');
+    final base = Uri.tryParse(pageUrl);
+
+    String? resolveCandidate(String raw) {
+      var clean = raw.trim();
+      if (clean.isEmpty) return null;
+      if (clean.startsWith('//')) {
+        clean = '${base?.scheme ?? 'https'}:$clean';
+      }
+      if (clean.startsWith('http://') || clean.startsWith('https://')) {
+        return clean;
+      }
+      if (base != null) {
+        final resolved = base.resolve(clean).toString();
+        if (resolved.startsWith('http://') || resolved.startsWith('https://')) {
+          return resolved;
+        }
+      }
+      return null;
+    }
+
+    // 1. User/source-declared Legado `sourceRegex` (highest priority).
+    final customRe = sourceRegex.trim();
+    if (customRe.isNotEmpty) {
+      try {
+        final re = RegExp(customRe, caseSensitive: false);
+        final m = re.firstMatch(normalized);
+        if (m != null) {
+          final hit =
+              (m.groupCount >= 1 ? m.group(1) : m.group(0))?.trim() ?? '';
+          final resolved = resolveCandidate(hit);
+          if (resolved != null) return resolved;
+        }
+      } catch (_) {}
+    }
+
+    // 2. HTML <audio src="..."> / <source src="..."> elements.
+    final tagPattern = RegExp(
+      r'''<(?:audio|source)\b[^>]*?\bsrc\s*=\s*["']([^"']+)["']''',
+      caseSensitive: false,
+    );
+    final tagMatch = tagPattern.firstMatch(normalized);
+    if (tagMatch != null) {
+      final resolved = resolveCandidate(tagMatch.group(1) ?? '');
+      if (resolved != null) return resolved;
+    }
+
+    // 3. Direct or quoted media URLs in JS/JSON/HTML payloads.
+    final patterns = <RegExp>[
+      RegExp(
+        r'''https?://[^\s"'<>\\]+?\.(?:m4a|mp3|m4b|aac|ogg|opus|flac|wav|m3u8|mp4)(?:\?[^\s"'<>\\]*)?''',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'''["']((?://|/|\.\.?/)[^"'<>\\]+?\.(?:m4a|mp3|m4b|aac|ogg|opus|flac|wav|m3u8|mp4)(?:\?[^"'<>\\]*)?)["']''',
+        caseSensitive: false,
+      ),
+    ];
+    for (final re in patterns) {
+      final m = re.firstMatch(normalized);
+      if (m == null) continue;
+      final hit = (m.groupCount >= 1 ? m.group(1) : m.group(0))?.trim() ?? '';
+      final resolved = resolveCandidate(hit);
+      if (resolved != null) return resolved;
+    }
+    return null;
   }
 
   /// Extracts an embedded `.m3u8` or `.mp4` playable media URL from an HTML /

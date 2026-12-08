@@ -165,6 +165,9 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
   final FocusNode _focusNode = FocusNode();
   final FocusNode _searchInputFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
+  final ScrollController _tocScrollController = ScrollController();
+  int _lastSyncedTocRowIndex = -1;
+  bool _leftTocVisible = false;
   final TextEditingController _searchController = TextEditingController();
 
   final FlyoutController _fontFlyout = FlyoutController();
@@ -2458,6 +2461,7 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
     _selectionAnchorTick.dispose();
     _selectionTracker.clear();
     _scrollController.dispose();
+    _tocScrollController.dispose();
     _searchController.dispose();
     _searchInputFocusNode.dispose();
     _fontFlyout.dispose();
@@ -2543,6 +2547,13 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
         pinRightSidebar: _pinRightSidebar,
         onUnpinLeftSidebar: () => setState(() => _pinLeftSidebar = false),
         onUnpinRightSidebar: () => setState(() => _pinRightSidebar = false),
+        onLeftSidebarVisibilityChanged: (visible) {
+          _leftTocVisible = visible;
+          if (visible) {
+            _lastSyncedTocRowIndex = -1;
+            if (mounted) setState(() {});
+          }
+        },
         keepRightSidebarOpenWhenFocused: _searchInputFocused,
         showFloatingAudio: widget.isActiveTab && !speakingHere,
         ribbonLeading: [
@@ -2929,6 +2940,30 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
     final rawToc = _book?.toc ?? const <ReflowTocEntry>[];
     final metrics = _computeBookMetrics(settings);
 
+    // Ensure the active chapter's ancestor volume/group is never collapsed when
+    // syncing TOC position so Chapter 100 is always directly visible.
+    if (_collapsedTocGroupIndices.isNotEmpty && rawToc.isNotEmpty) {
+      int activeRaw = -1;
+      for (var i = 0; i < rawToc.length; i++) {
+        if (rawToc[i].chapterIndex == _chapterIndex) {
+          activeRaw = i;
+          break;
+        }
+        if (rawToc[i].chapterIndex < _chapterIndex) {
+          activeRaw = i;
+        }
+      }
+      if (activeRaw > 0) {
+        var curDepth = rawToc[activeRaw].depth;
+        for (var i = activeRaw - 1; i >= 0 && curDepth > 0; i--) {
+          if (rawToc[i].depth < curDepth) {
+            _collapsedTocGroupIndices.remove(i);
+            curDepth = rawToc[i].depth;
+          }
+        }
+      }
+    }
+
     final visibleEntries =
         <({int rawIndex, ReflowTocEntry entry, bool isGroup})>[];
     int? activeCollapsedDepth;
@@ -2949,6 +2984,34 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
       }
     }
 
+    var activeVisibleIdx = -1;
+    for (var i = 0; i < visibleEntries.length; i++) {
+      final ch = visibleEntries[i].entry.chapterIndex;
+      if (ch == _chapterIndex) {
+        activeVisibleIdx = i;
+        if (!visibleEntries[i].isGroup) break;
+      } else if (ch < _chapterIndex) {
+        activeVisibleIdx = i;
+      }
+    }
+
+    if ((_leftTocVisible || _pinLeftSidebar) &&
+        activeVisibleIdx >= 0 &&
+        activeVisibleIdx != _lastSyncedTocRowIndex) {
+      final shouldAnimate = _lastSyncedTocRowIndex >= 0;
+      _lastSyncedTocRowIndex = activeVisibleIdx;
+      final targetIdx = activeVisibleIdx;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          scrollReaderTocToIndex(
+            _tocScrollController,
+            targetIdx,
+            animate: shouldAnimate,
+          );
+        }
+      });
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2966,6 +3029,19 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
                 ),
               ),
               const Spacer(),
+              if (activeVisibleIdx >= 0)
+                ReaderToolbarIconButton(
+                  key: const Key('reader_toc_locate_current_btn'),
+                  icon: AppIcons.target,
+                  iconSize: 13.5,
+                  palette: palette,
+                  tooltip: isZh ? '定位当前章节' : 'Jump to current chapter',
+                  onPressed: () => scrollReaderTocToIndex(
+                    _tocScrollController,
+                    activeVisibleIdx,
+                    animate: true,
+                  ),
+                ),
               ReaderToolbarIconButton(
                 icon: _pinLeftSidebar ? AppIcons.pinFilled : AppIcons.pin,
                 iconSize: 13.5,
@@ -2989,6 +3065,10 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
                   ),
                 )
               : ListView.builder(
+                  key: const Key('reader_toc_list_view'),
+                  controller: _tocScrollController,
+                  primary: false,
+                  itemExtent: ReaderTocItemTile.itemExtent,
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   itemCount: visibleEntries.length,
                   itemBuilder: (context, idx) {

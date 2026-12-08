@@ -1424,6 +1424,23 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     });
   }
 
+  /// Immediately hides top/bottom player chrome when the pointer leaves the
+  /// player surface (no 3-second delay), unless a drawer, scrubbing drag,
+  /// error overlay, or overlaid route is active.
+  void _hideHudImmediatelyOnExit() {
+    _hudHideTimer?.cancel();
+    if (!mounted ||
+        !_hudVisible ||
+        _drawerTab != _PlayerDrawerTab.none ||
+        _isScrubbing ||
+        _playbackErrorMessage != null) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    setState(() => _hudVisible = false);
+  }
+
   Future<void> _togglePlayPause() async {
     if (_player == null) {
       setState(() => _isPlaying = !_isPlaying);
@@ -2362,10 +2379,13 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       child: ColoredBox(
       color: const Color(0xFF000000),
       child: MouseRegion(
+        key: const Key('vp_root_mouse_region'),
         cursor: _hudVisible || _drawerTab != _PlayerDrawerTab.none
             ? SystemMouseCursors.basic
             : SystemMouseCursors.none,
+        onEnter: (_) => _revealHud(),
         onHover: (_) => _revealHud(),
+        onExit: (_) => _hideHudImmediatelyOnExit(),
         child: Listener(
           onPointerSignal: (signal) {
             if (signal is PointerScrollEvent &&
@@ -2512,6 +2532,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                 left: 0,
                 right: 0,
                 child: AnimatedOpacity(
+                  key: const Key('vp_top_hud_opacity'),
                   opacity: _hudVisible ? 1.0 : 0.0,
                   duration: AppDurations.fast,
                   child: IgnorePointer(
@@ -2624,6 +2645,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                 right: 0,
                 bottom: 0,
                 child: AnimatedOpacity(
+                  key: const Key('vp_bottom_hud_opacity'),
                   opacity: _hudVisible ? 1.0 : 0.0,
                   duration: AppDurations.fast,
                   child: IgnorePointer(

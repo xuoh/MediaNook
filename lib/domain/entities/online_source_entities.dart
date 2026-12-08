@@ -316,6 +316,7 @@ class OnlineContentRule {
     this.streamUrl = '',
     this.isDirectStream = false,
     this.replaceRegex = '',
+    this.sourceRegex = '',
     this.subtitles = '',
     this.lyrics = '',
     this.danmakuUrl = '',
@@ -328,6 +329,9 @@ class OnlineContentRule {
   final String streamUrl;
   final bool isDirectStream;
   final String replaceRegex;
+  /// Optional media sniff regex (Legado `ruleContent.sourceRegex`) used by
+  /// online audiobook / video rules to extract `.mp3` / `.m4a` / `.m3u8` URLs.
+  final String sourceRegex;
   final String subtitles;
   final String lyrics;
   final String danmakuUrl;
@@ -342,6 +346,7 @@ class OnlineContentRule {
         if (streamUrl.isNotEmpty) 'streamUrl': streamUrl,
         if (isDirectStream) 'isDirectStream': true,
         if (replaceRegex.isNotEmpty) 'replaceRegex': replaceRegex,
+        if (sourceRegex.isNotEmpty) 'sourceRegex': sourceRegex,
         if (subtitles.isNotEmpty) 'subtitles': subtitles,
         if (lyrics.isNotEmpty) 'lyrics': lyrics,
         if (danmakuUrl.isNotEmpty) 'danmakuUrl': danmakuUrl,
@@ -375,6 +380,7 @@ class OnlineContentRule {
       streamUrl: pick(['streamUrl', 'playUrl', 'videoUrl', 'audioUrl', 'url']),
       isDirectStream: json['isDirectStream'] == true,
       replaceRegex: pick(['replaceRegex']),
+      sourceRegex: pick(['sourceRegex', 'sniffRegex']),
       subtitles: pick(['subtitles', 'subtitleUrl']),
       lyrics: pick(['lyrics', 'lrc', 'lyricsUrl']),
       danmakuUrl: pick(['danmakuUrl', 'danmaku']),
@@ -800,6 +806,8 @@ class OnlineRuleSource {
             ? OnlineContentRule(
                 streamUrl: contentRule.content,
                 isDirectStream: contentRule.isDirectStream,
+                replaceRegex: contentRule.replaceRegex,
+                sourceRegex: contentRule.sourceRegex,
                 subtitles: contentRule.subtitles,
                 lyrics: contentRule.lyrics,
                 danmakuUrl: contentRule.danmakuUrl,

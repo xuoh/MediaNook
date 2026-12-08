@@ -248,6 +248,7 @@ class ReaderWorkbenchShell extends StatefulWidget {
     this.pinRightSidebar = false,
     this.onUnpinLeftSidebar,
     this.onUnpinRightSidebar,
+    this.onLeftSidebarVisibilityChanged,
     this.keepRightSidebarOpenWhenFocused = false,
     this.immersiveMode = false,
     this.onExitImmersiveMode,
@@ -281,6 +282,7 @@ class ReaderWorkbenchShell extends StatefulWidget {
   final bool pinRightSidebar;
   final VoidCallback? onUnpinLeftSidebar;
   final VoidCallback? onUnpinRightSidebar;
+  final ValueChanged<bool>? onLeftSidebarVisibilityChanged;
   final bool keepRightSidebarOpenWhenFocused;
 
   final bool immersiveMode;
@@ -304,6 +306,7 @@ class _ReaderWorkbenchShellState extends State<ReaderWorkbenchShell> {
   bool _hoverRightRevealed = false;
   bool _hoverBottomRevealed = false;
   bool _scrubbingBottomBar = false;
+  bool _lastReportedLeftVisible = false;
 
   Timer? _hideLeftTimer;
   Timer? _hideRightTimer;
@@ -494,6 +497,16 @@ class _ReaderWorkbenchShellState extends State<ReaderWorkbenchShell> {
                     !dockLeft &&
                     ((widget.pinLeftSidebar && !widget.immersiveMode) ||
                         _hoverLeftRevealed);
+                final isLeftVisible = dockLeft || showFloatingLeft;
+                if (isLeftVisible != _lastReportedLeftVisible) {
+                  _lastReportedLeftVisible = isLeftVisible;
+                  final cb = widget.onLeftSidebarVisibilityChanged;
+                  if (cb != null) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) cb(isLeftVisible);
+                    });
+                  }
+                }
 
                 final dockRight = !widget.immersiveMode &&
                     widget.rightSidebar != null &&
@@ -1316,6 +1329,33 @@ class _DocumentTabChipState extends State<_DocumentTabChip> {
   }
 }
 
+/// Scrolls a reader TOC [ListView] with fixed [ReaderTocItemTile.itemExtent]
+/// so that [activeIndex] sits comfortably around the upper-middle (~35%) of the
+/// sidebar viewport.
+void scrollReaderTocToIndex(
+  ScrollController controller,
+  int activeIndex, {
+  bool animate = false,
+  double verticalPadding = 4.0,
+}) {
+  if (activeIndex < 0 || !controller.hasClients) return;
+  final pos = controller.position;
+  if (!pos.hasViewportDimension) return;
+  final itemTop = verticalPadding + activeIndex * ReaderTocItemTile.itemExtent;
+  final target = (itemTop - pos.viewportDimension * 0.35)
+      .clamp(0.0, pos.maxScrollExtent);
+  if ((pos.pixels - target).abs() < 2.0) return;
+  if (animate) {
+    controller.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  } else {
+    controller.jumpTo(target);
+  }
+}
+
 /// Modern floating capsule progress bar with generous open breathing room on left/right:
 /// - Prev/Next step buttons
 /// - Percentage pill badge
@@ -1895,6 +1935,9 @@ class ReaderToolbarToggleChip extends StatelessWidget {
 
 /// Styled TOC list row.
 class ReaderTocItemTile extends StatelessWidget {
+  /// Fixed outer vertical extent (`height: 35` + `1.5` top + `1.5` bottom).
+  static const double itemExtent = 38.0;
+
   const ReaderTocItemTile({
     super.key,
     required this.title,

@@ -3195,23 +3195,6 @@
   "tagAddBtn": "添加标签",
   "tagManageTitle": "管理标签",
   "tagEmptyHint": "暂无自定义标签，可随时创建并批量归类作品",
-  "smartViewsLabel": "智能视图",
-  "smartViewAll": "全部视图",
-  "smartViewSaveBtn": "保存为智能视图",
-  "smartViewSaveTitle": "保存智能视图",
-  "smartViewNamePlaceholder": "如：高分待看、2025 科幻合集",
-  "smartViewInProgress": "在读 / 在看",
-  "smartViewCompleted": "已读 / 已看",
-  "smartViewUnread": "未开始",
-  "smartViewOnHold": "搁置待续",
-  "smartViewTopRated": "我的高分 (4★+)",
-  "smartViewSavedToast": "已保存智能视图：{name}",
-  "@smartViewSavedToast": {
-    "placeholders": {
-      "name": { "type": "String" }
-    }
-  },
-  "smartViewDeleteTooltip": "删除智能视图",
   "organizeItemAction": "状态、评分与标签",
   "batchTagAction": "批量打标签",
   "batchStatusAction": "批量改状态",
@@ -3367,7 +3350,7 @@
   "aiConfirmApprove": "确认执行",
   "aiConfirmReject": "取消操作",
   "aiStarterSummary": "总结我当前媒体库与年度阅读数据",
-  "aiStarterOrganize": "帮我找出未读的高分图书并建立智能视图",
+  "aiStarterOrganize": "帮我找出未读的高分图书并批量打上必读标签",
   "aiStarterAudio": "播放我最近收听的有声书并定时 30 分钟",
   "aiStarterReport": "为我的年度报告撰写一段个性化评语",
   "aiNotConfiguredHint": "尚未配置 AI 接口，点击右上角设置按钮填入任意 OpenAI 兼容服务（OpenAI / DeepSeek / 通义 / Ollama 等）即可开启全应用操控。",

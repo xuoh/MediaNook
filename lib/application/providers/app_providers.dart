@@ -254,10 +254,6 @@ final mediaTagsStreamProvider = StreamProvider<List<MediaTag>>(
   (ref) => ref.watch(libraryOrganizationRepositoryProvider).watchTags(),
 );
 
-final smartViewsStreamProvider = StreamProvider<List<SmartView>>(
-  (ref) => ref.watch(libraryOrganizationRepositoryProvider).watchSmartViews(),
-);
-
 final readingActivityLogsStreamProvider =
     StreamProvider<List<ReadingActivityEntry>>(
   (ref) => ref.watch(libraryOrganizationRepositoryProvider).watchActivityLogs(),

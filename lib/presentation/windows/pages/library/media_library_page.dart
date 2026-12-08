@@ -60,34 +60,19 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
       e.item.summary!.trim().isEmpty ||
       e.item.rating == null;
 
-  List<SmartView> _allSmartViews(
-    AppLocalizations l10n,
-    List<SmartView> userViews,
-  ) {
-    final builtIns = SmartView.builtIns(
-      unreadLabel: l10n.smartViewUnread,
-      inProgressLabel: l10n.smartViewInProgress,
-      completedLabel: l10n.smartViewCompleted,
-      onHoldLabel: l10n.smartViewOnHold,
-      topRatedLabel: l10n.smartViewTopRated,
-    );
-    final scopedUserViews = userViews
-        .where(
-          (v) => v.mediaType == null || v.mediaType == widget.mediaType,
-        )
-        .toList();
-    return [...builtIns, ...scopedUserViews];
-  }
-
   List<BookLibraryEntry> _applyAllFiltersToEntries(
     List<BookLibraryEntry> entries,
     LibraryViewState viewState,
-    SmartView? activeSmartView,
   ) {
     final hasVideoFilter = widget.mediaType == MediaType.video &&
         _videoFilter != _VideoLibraryFilter.all;
-    final hasOtherFilters = viewState.hasActiveFilters || activeSmartView != null;
-    if (!hasVideoFilter && !hasOtherFilters) return entries;
+    final hasAudioCategoryFilter = widget.mediaType == MediaType.audio &&
+        viewState.audioFilter != AudioLibraryFilter.all;
+    if (!hasVideoFilter &&
+        !hasAudioCategoryFilter &&
+        !viewState.hasActiveFilters) {
+      return entries;
+    }
 
     bool matchesItem(MediaItemWithProgress e) {
       if (hasVideoFilter) {
@@ -101,11 +86,7 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
         };
         if (!okVideo) return false;
       }
-      return matchesLibraryViewFilters(
-        e,
-        viewState,
-        activeSmartView: activeSmartView,
-      );
+      return matchesLibraryViewFilters(e, viewState);
     }
 
     return entries.where((entry) {
@@ -115,6 +96,36 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
           collectionWithItems.items.any(matchesItem),
       };
     }).toList();
+  }
+
+  Future<void> _playAllVisibleAudios(
+    List<MediaItemWithProgress> items,
+  ) async {
+    if (items.isEmpty) return;
+    final l10n = AppLocalizations.of(context);
+    final queued =
+        await ref.read(audioPlaybackProvider.notifier).playItems(items);
+    if (!mounted) return;
+    final err = ref.read(audioPlaybackProvider).errorMessage;
+    if (err != null && err.trim().isNotEmpty) {
+      showModernToast(
+        context,
+        title: l10n.audioPlayAll,
+        message: err,
+        severity: ModernToastSeverity.error,
+        duration: const Duration(seconds: 4),
+      );
+      return;
+    }
+    if (queued > 0) {
+      showModernToast(
+        context,
+        title: l10n.audioPlayAll,
+        message: l10n.audioAddedTracksToQueue(queued),
+        severity: ModernToastSeverity.success,
+        duration: const Duration(seconds: 2),
+      );
+    }
   }
 
   @override
@@ -491,18 +502,21 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
         isAudioLibrary ? allRawItems : const <MediaItemWithProgress>[];
     final allTags = ref.watch(mediaTagsStreamProvider).asData?.value ??
         const <MediaTag>[];
-    final userSmartViews = ref.watch(smartViewsStreamProvider).asData?.value ??
-        const <SmartView>[];
-    final combinedSmartViews = _allSmartViews(l10n, userSmartViews);
-    SmartView? activeSmartView;
-    if (viewState.activeSmartViewUuid != null) {
-      for (final sv in combinedSmartViews) {
-        if (sv.uuid == viewState.activeSmartViewUuid) {
-          activeSmartView = sv;
-          break;
-        }
-      }
-    }
+    final visibleAudioItems = isAudioLibrary
+        ? <MediaItemWithProgress>[
+            for (final entry in _applyAllFiltersToEntries(
+              unifiedEntriesAsync.asData?.value ?? const <BookLibraryEntry>[],
+              viewState,
+            ))
+              ...switch (entry) {
+                StandaloneBookEntry(:final book) => [book],
+                CollectionBookEntry(:final collectionWithItems) =>
+                  collectionWithItems.items.where(
+                    (e) => matchesLibraryViewFilters(e, viewState),
+                  ),
+              },
+          ]
+        : const <MediaItemWithProgress>[];
     final allSources = ref.watch(mediaSourcesProvider).asData?.value ?? const [];
     final typeSources =
         allSources.where((s) => s.mediaType == widget.mediaType).toList();
@@ -1010,15 +1024,17 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
         if (isVideoLibrary && allVideoItems.isNotEmpty)
           _buildVideoFilterRow(allVideoItems),
         if (isAudioLibrary && allAudioItems.isNotEmpty)
-          _buildAudioCategoryFilterRow(allAudioItems, viewState),
+          _buildAudioCategoryFilterRow(
+            allAudioItems,
+            visibleAudioItems,
+            viewState,
+          ),
         if (allRawItems.isNotEmpty)
           _buildSmartFilterBar(
             l10n: l10n,
             pal: pal,
             viewState: viewState,
             allTags: allTags,
-            smartViews: combinedSmartViews,
-            activeSmartView: activeSmartView,
             typeSources: typeSources,
             availableYears: availableYears,
           ),
@@ -1158,7 +1174,6 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
           child: _buildUnifiedEntriesContent(
             unifiedEntriesAsync,
             viewState,
-            activeSmartView,
             bookSelection,
             l10n,
           ),
@@ -1170,7 +1185,6 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
   Widget _buildUnifiedEntriesContent(
     AsyncValue<List<BookLibraryEntry>> entriesAsync,
     LibraryViewState viewState,
-    SmartView? activeSmartView,
     BookSelectionState selection,
     AppLocalizations l10n,
   ) {
@@ -1182,7 +1196,6 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
         final entries = _applyAllFiltersToEntries(
           rawEntries,
           viewState,
-          activeSmartView,
         );
         if (entries.isEmpty) {
           return EmptyStateView(
@@ -1352,6 +1365,7 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
 
   Widget _buildAudioCategoryFilterRow(
     List<MediaItemWithProgress> allAudios,
+    List<MediaItemWithProgress> visibleAudios,
     LibraryViewState viewState,
   ) {
     final l10n = AppLocalizations.of(context);
@@ -1369,26 +1383,43 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
       padding: const EdgeInsets.fromLTRB(32, 0, 32, 10),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: ModernSegmentedControl<AudioLibraryFilter>(
-          key: const Key('audio_category_filter_segment'),
-          value: viewState.audioFilter,
-          compact: true,
-          onChanged: (f) =>
-              ref.read(libraryViewProvider.notifier).setAudioFilter(f),
-          options: [
-            ModernOption(
-              value: AudioLibraryFilter.all,
-              label: '${l10n.audioCategoryAll} (${allAudios.length})',
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ModernSegmentedControl<AudioLibraryFilter>(
+              key: const Key('audio_category_filter_segment'),
+              value: viewState.audioFilter,
+              compact: true,
+              onChanged: (f) =>
+                  ref.read(libraryViewProvider.notifier).setAudioFilter(f),
+              options: [
+                ModernOption(
+                  value: AudioLibraryFilter.all,
+                  label: '${l10n.audioCategoryAll} (${allAudios.length})',
+                ),
+                ModernOption(
+                  value: AudioLibraryFilter.music,
+                  label: '${l10n.audioCategoryMusic} ($musicCount)',
+                  icon: AppIcons.audio,
+                ),
+                ModernOption(
+                  value: AudioLibraryFilter.audiobook,
+                  label: '${l10n.audioCategoryAudiobook} ($audiobookCount)',
+                  icon: AppIcons.headphones,
+                ),
+              ],
             ),
-            ModernOption(
-              value: AudioLibraryFilter.music,
-              label: '${l10n.audioCategoryMusic} ($musicCount)',
-              icon: AppIcons.audio,
-            ),
-            ModernOption(
-              value: AudioLibraryFilter.audiobook,
-              label: '${l10n.audioCategoryAudiobook} ($audiobookCount)',
-              icon: AppIcons.headphones,
+            ModernPillButton(
+              key: const Key('audio_play_all_btn'),
+              icon: AppIcons.play,
+              label: l10n.audioPlayAll,
+              compact: true,
+              variant: ModernButtonVariant.primary,
+              onPressed: visibleAudios.isEmpty
+                  ? null
+                  : () => _playAllVisibleAudios(visibleAudios),
             ),
           ],
         ),
@@ -1401,14 +1432,10 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     required AppPalette pal,
     required LibraryViewState viewState,
     required List<MediaTag> allTags,
-    required List<SmartView> smartViews,
-    required SmartView? activeSmartView,
     required List<dynamic> typeSources,
     required List<int> availableYears,
   }) {
     final notifier = ref.read(libraryViewProvider.notifier);
-    final canSaveSmartView = viewState.hasActiveFilters &&
-        viewState.activeSmartViewUuid == null;
     final tagNames = <String>{
       for (final t in allTags) t.name,
       if (viewState.selectedTag != null) viewState.selectedTag!,
@@ -1422,23 +1449,6 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
         runSpacing: 8,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          ModernDropdownPill<String>(
-            key: const Key('library_smart_view_dropdown'),
-            value: viewState.activeSmartViewUuid ?? '',
-            leadingIcon: AppIcons.sparkles,
-            compact: true,
-            minWidth: 132,
-            maxWidth: 210,
-            onChanged: (val) => notifier.setActiveSmartView(
-              widget.mediaType,
-              val.isEmpty ? null : val,
-            ),
-            options: [
-              ModernOption(value: '', label: l10n.smartViewAll),
-              for (final sv in smartViews)
-                ModernOption(value: sv.uuid, label: sv.name),
-            ],
-          ),
           ModernDropdownPill<String>(
             key: const Key('library_shelf_status_dropdown'),
             value: viewState.shelfStatusFilter?.value ?? '',
@@ -1524,33 +1534,6 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                 for (final s in typeSources)
                   ModernOption(value: s.uuid as String, label: s.name as String),
               ],
-            ),
-          if (canSaveSmartView)
-            ModernPillButton(
-              key: const Key('library_save_smart_view_btn'),
-              icon: AppIcons.add,
-              label: l10n.smartViewSaveBtn,
-              compact: true,
-              variant: ModernButtonVariant.subtle,
-              onPressed: () => showSaveSmartViewDialog(
-                context: context,
-                ref: ref,
-                mediaType: widget.mediaType,
-                initialRule: viewState.toSmartViewRule(widget.mediaType),
-              ),
-            ),
-          if (activeSmartView != null && !activeSmartView.isBuiltIn)
-            ModernIconButton(
-              icon: AppIcons.delete,
-              tooltip: l10n.smartViewDeleteTooltip,
-              size: 30,
-              iconSize: 14,
-              onPressed: () async {
-                notifier.setActiveSmartView(widget.mediaType, null);
-                await ref
-                    .read(libraryOrganizationRepositoryProvider)
-                    .deleteSmartView(activeSmartView.uuid);
-              },
             ),
           if (viewState.hasActiveFilters)
             ModernPillButton(

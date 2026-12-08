@@ -60,6 +60,9 @@ class PdfReaderPage extends ConsumerStatefulWidget {
 class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
   final FocusNode _focusNode = FocusNode();
   final PdfViewerController _pdfController = PdfViewerController();
+  final ScrollController _outlineScrollController = ScrollController();
+  int _lastSyncedOutlineIdx = -1;
+  bool _leftOutlineVisible = false;
 
   final FlyoutController _layoutFlyout = FlyoutController();
   final FlyoutController _colorThemeFlyout = FlyoutController();
@@ -639,6 +642,7 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
     _layoutFlyout.dispose();
     _colorThemeFlyout.dispose();
     _ttsFlyout.dispose();
+    _outlineScrollController.dispose();
     _selectedPdfTextNotifier.dispose();
     _isDraggingPdfSelectionNotifier.dispose();
     _pdfSelectionAnchorTick.dispose();
@@ -711,6 +715,13 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
         pinRightSidebar: _pinRightSidebar,
         onUnpinLeftSidebar: () => setState(() => _pinLeftSidebar = false),
         onUnpinRightSidebar: () => setState(() => _pinRightSidebar = false),
+        onLeftSidebarVisibilityChanged: (visible) {
+          _leftOutlineVisible = visible;
+          if (visible) {
+            _lastSyncedOutlineIdx = -1;
+            if (mounted) setState(() {});
+          }
+        },
         showFloatingAudio: widget.isActiveTab && !speakingHere,
         ribbonLeading: [
           ReaderToolbarDropdownChip(
@@ -1180,6 +1191,40 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
 
     walk(_outline, 0, 'root');
 
+    var activeOutlineIdx = -1;
+    for (var i = 0; i < visibleNodes.length; i++) {
+      final destPage = visibleNodes[i].node.dest?.pageNumber;
+      final nextDestPage = i + 1 < visibleNodes.length
+          ? visibleNodes[i + 1].node.dest?.pageNumber
+          : null;
+      if (destPage != null &&
+          _currentPage >= destPage &&
+          (nextDestPage == null || _currentPage < nextDestPage)) {
+        activeOutlineIdx = i;
+        break;
+      }
+      if (destPage != null && _currentPage >= destPage) {
+        activeOutlineIdx = i;
+      }
+    }
+
+    if ((_leftOutlineVisible || _pinLeftSidebar) &&
+        activeOutlineIdx >= 0 &&
+        activeOutlineIdx != _lastSyncedOutlineIdx) {
+      final shouldAnimate = _lastSyncedOutlineIdx >= 0;
+      _lastSyncedOutlineIdx = activeOutlineIdx;
+      final targetIdx = activeOutlineIdx;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          scrollReaderTocToIndex(
+            _outlineScrollController,
+            targetIdx,
+            animate: shouldAnimate,
+          );
+        }
+      });
+    }
+
     final remainingPages = math.max(0, _totalPages - _currentPage);
     final estMinutes =
         remainingPages == 0 ? 0 : math.max(1, (remainingPages * 1.2).ceil());
@@ -1201,6 +1246,19 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
                 ),
               ),
               const Spacer(),
+              if (activeOutlineIdx >= 0)
+                ReaderToolbarIconButton(
+                  key: const Key('pdf_toc_locate_current_btn'),
+                  icon: AppIcons.target,
+                  iconSize: 13.5,
+                  palette: palette,
+                  tooltip: isZh ? '定位当前章节' : 'Jump to current chapter',
+                  onPressed: () => scrollReaderTocToIndex(
+                    _outlineScrollController,
+                    activeOutlineIdx,
+                    animate: true,
+                  ),
+                ),
               ReaderToolbarIconButton(
                 icon: _pinLeftSidebar ? AppIcons.pinFilled : AppIcons.pin,
                 iconSize: 13.5,
@@ -1222,6 +1280,10 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
                   ),
                 )
               : ListView.builder(
+                  key: const Key('pdf_toc_list_view'),
+                  controller: _outlineScrollController,
+                  primary: false,
+                  itemExtent: ReaderTocItemTile.itemExtent,
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   itemCount: visibleNodes.length,
                   itemBuilder: (context, idx) {

@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/datasources/desktop_host_service.dart';
-import '../../domain/entities/library_organization.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/media_item.dart';
 import '../../domain/entities/online_source_entities.dart';
@@ -27,7 +26,7 @@ abstract final class AiToolRegistry {
   static const Set<String> highRiskTools = <String>{
     'batch_update_items',
     'exclude_item_from_index',
-    'delete_tag_or_smart_view',
+    'delete_tag',
     'clear_offline_cache',
     'batch_scrape_videos',
   };
@@ -103,8 +102,8 @@ abstract final class AiToolRegistry {
       },
     ),
     _fn(
-      'list_tags_and_smart_views',
-      'List all user-defined tags, smart views (dynamic collections), and shelf collections.',
+      'list_tags_and_collections',
+      'List all user-defined tags and shelf collections.',
       const {},
     ),
     _fn(
@@ -246,39 +245,6 @@ abstract final class AiToolRegistry {
       required: ['mediaItemUuid'],
     ),
     _fn(
-      'create_smart_view',
-      'Create a new Smart View (dynamic collection) matching mediaType, shelfStatuses, tags, author, series/title, year range, minRating, or audioCategory.',
-      {
-        'name': {'type': 'string'},
-        'mediaType': {
-          'type': 'string',
-          'enum': ['book', 'comic', 'video', 'audio'],
-        },
-        'shelfStatuses': {
-          'type': 'array',
-          'items': {
-            'type': 'string',
-            'enum': ['unread', 'reading', 'completed', 'on_hold'],
-          },
-        },
-        'requiredTags': {
-          'type': 'array',
-          'items': {'type': 'string'},
-        },
-        'authorContains': {'type': 'string'},
-        'seriesOrTitleContains': {'type': 'string'},
-        'yearFrom': {'type': 'integer'},
-        'yearTo': {'type': 'integer'},
-        'minUserRating': {'type': 'integer', 'minimum': 0, 'maximum': 5},
-        'audioCategory': {
-          'type': 'string',
-          'enum': ['music', 'audiobook'],
-        },
-        'colorHex': {'type': 'string'},
-      },
-      required: ['name'],
-    ),
-    _fn(
       'create_collection',
       'Create a manual shelf collection grouping specified local media item UUIDs.',
       {
@@ -409,13 +375,12 @@ abstract final class AiToolRegistry {
       required: ['mediaItemUuid'],
     ),
     _fn(
-      'delete_tag_or_smart_view',
-      '[REQUIRES USER CONFIRMATION] Delete a user-defined tag or Smart View by UUID.',
+      'delete_tag',
+      '[REQUIRES USER CONFIRMATION] Delete a user-defined tag by UUID.',
       {
-        'kind': {'type': 'string', 'enum': ['tag', 'smart_view']},
         'uuid': {'type': 'string'},
       },
-      required: ['kind', 'uuid'],
+      required: ['uuid'],
     ),
     _fn(
       'clear_offline_cache',
@@ -484,24 +449,16 @@ abstract final class AiToolRegistry {
           affectedItems: [item?.item.title ?? uuid],
         );
 
-      case 'delete_tag_or_smart_view':
-        final kind = (args['kind'] as String?) ?? 'tag';
+      case 'delete_tag':
         final uuid = (args['uuid'] as String?)?.trim() ?? '';
         final orgRepo = ref.read(libraryOrganizationRepositoryProvider);
-        String targetName = uuid;
-        if (kind == 'tag') {
-          final tags = await orgRepo.getTags();
-          targetName =
-              tags.where((t) => t.uuid == uuid).firstOrNull?.name ?? uuid;
-        } else {
-          final views = await orgRepo.getSmartViews();
-          targetName =
-              views.where((v) => v.uuid == uuid).firstOrNull?.name ?? uuid;
-        }
+        final tags = await orgRepo.getTags();
+        final targetName =
+            tags.where((t) => t.uuid == uuid).firstOrNull?.name ?? uuid;
         return AiPendingConfirmation(
           toolCall: call,
-          title: kind == 'tag' ? '删除自定义标签' : '删除智能视图',
-          description: '确认要删除此项配置吗？',
+          title: '删除自定义标签',
+          description: '确认要删除此自定义标签吗？',
           affectedItems: [targetName],
         );
 
@@ -554,8 +511,8 @@ abstract final class AiToolRegistry {
           return await _execGetItemDetail(ref, args);
         case 'get_library_stats':
           return await _execGetLibraryStats(ref, args);
-        case 'list_tags_and_smart_views':
-          return await _execListTagsAndSmartViews(ref);
+        case 'list_tags_and_collections':
+          return await _execListTagsAndCollections(ref);
         case 'navigate_to_page':
           return _execNavigateToPage(ref, args);
         case 'open_local_item':
@@ -570,8 +527,6 @@ abstract final class AiToolRegistry {
           return await _execUpdateSettings(ref, args);
         case 'update_item_organization':
           return await _execUpdateItemOrganization(ref, args);
-        case 'create_smart_view':
-          return await _execCreateSmartView(ref, args);
         case 'create_collection':
           return await _execCreateCollection(ref, args);
         case 'add_bookmark':
@@ -594,8 +549,8 @@ abstract final class AiToolRegistry {
           return await _execBatchUpdateItems(ref, args);
         case 'exclude_item_from_index':
           return await _execExcludeItem(ref, args);
-        case 'delete_tag_or_smart_view':
-          return await _execDeleteTagOrSmartView(ref, args);
+        case 'delete_tag':
+          return await _execDeleteTag(ref, args);
         case 'clear_offline_cache':
           return await _execClearOfflineCache(ref);
         case 'batch_scrape_videos':
@@ -792,21 +747,16 @@ abstract final class AiToolRegistry {
     );
   }
 
-  static Future<AiToolExecResult> _execListTagsAndSmartViews(Ref ref) async {
+  static Future<AiToolExecResult> _execListTagsAndCollections(Ref ref) async {
     final orgRepo = ref.read(libraryOrganizationRepositoryProvider);
     final tags = await orgRepo.getTags();
-    final views = await orgRepo.getSmartViews();
     final cols = await ref.read(bookCollectionRepositoryProvider).watchCollections().first;
     return (
       ok: true,
-      summary: '已获取 ${tags.length} 个标签、${views.length} 个智能视图、${cols.length} 个合集',
+      summary: '已获取 ${tags.length} 个标签、${cols.length} 个合集',
       data: {
         'tags': [
           for (final t in tags) {'uuid': t.uuid, 'name': t.name, 'colorHex': t.colorHex},
-        ],
-        'smartViews': [
-          for (final v in views)
-            {'uuid': v.uuid, 'name': v.name, 'rule': v.rule.toJson()},
         ],
         'collections': [
           for (final c in cols)
@@ -1133,53 +1083,6 @@ abstract final class AiToolRegistry {
       ok: true,
       summary: '已整理「${entry.item.title}」：${updates.join('，')}',
       data: {'title': entry.item.title, 'updates': updates},
-    );
-  }
-
-  static Future<AiToolExecResult> _execCreateSmartView(
-    Ref ref,
-    Map<String, dynamic> args,
-  ) async {
-    final name = (args['name'] as String?)?.trim() ?? '';
-    if (name.isEmpty) {
-      return (ok: false, summary: '智能视图名称不能为空', data: {'error': 'name required'});
-    }
-    final typeRaw = (args['mediaType'] as String?)?.trim();
-    final mediaType = (typeRaw != null && typeRaw.isNotEmpty)
-        ? MediaType.fromValue(typeRaw)
-        : null;
-    final statuses = _stringList(args['shelfStatuses'])
-        .map(ShelfStatus.fromValue)
-        .toSet();
-    final audioCatRaw = (args['audioCategory'] as String?)?.trim();
-    final rule = SmartViewRule(
-      mediaType: mediaType,
-      shelfStatuses: statuses,
-      requiredTags: _stringList(args['requiredTags']),
-      authorContains: (args['authorContains'] as String?)?.trim() ?? '',
-      seriesOrTitleContains:
-          (args['seriesOrTitleContains'] as String?)?.trim() ?? '',
-      yearFrom: (args['yearFrom'] as num?)?.toInt(),
-      yearTo: (args['yearTo'] as num?)?.toInt(),
-      minUserRating: ((args['minUserRating'] as num?)?.toInt() ?? 0).clamp(0, 5),
-      audioCategory: (audioCatRaw != null && audioCatRaw.isNotEmpty)
-          ? AudioCategory.fromValue(audioCatRaw)
-          : null,
-    );
-    final created = await ref
-        .read(libraryOrganizationRepositoryProvider)
-        .upsertSmartView(
-          name: name,
-          rule: rule,
-          mediaType: mediaType,
-          colorHex: (args['colorHex'] as String?)?.trim().isNotEmpty == true
-              ? (args['colorHex'] as String).trim()
-              : '#3B82F6',
-        );
-    return (
-      ok: true,
-      summary: '已创建智能视图「${created.name}」',
-      data: {'uuid': created.uuid, 'name': created.name},
     );
   }
 
@@ -1520,23 +1423,16 @@ abstract final class AiToolRegistry {
     );
   }
 
-  static Future<AiToolExecResult> _execDeleteTagOrSmartView(
+  static Future<AiToolExecResult> _execDeleteTag(
     Ref ref,
     Map<String, dynamic> args,
   ) async {
-    final kind = (args['kind'] as String?) ?? 'tag';
     final uuid = (args['uuid'] as String?)?.trim() ?? '';
     if (uuid.isEmpty) {
       return (ok: false, summary: '缺少目标 UUID', data: {'error': 'uuid required'});
     }
-    final orgRepo = ref.read(libraryOrganizationRepositoryProvider);
-    if (kind == 'tag') {
-      await orgRepo.deleteTag(uuid);
-      return (ok: true, summary: '已删除标签', data: {'deletedTagUuid': uuid});
-    } else {
-      await orgRepo.deleteSmartView(uuid);
-      return (ok: true, summary: '已删除智能视图', data: {'deletedSmartViewUuid': uuid});
-    }
+    await ref.read(libraryOrganizationRepositoryProvider).deleteTag(uuid);
+    return (ok: true, summary: '已删除标签', data: {'deletedTagUuid': uuid});
   }
 
   static Future<AiToolExecResult> _execClearOfflineCache(Ref ref) async {

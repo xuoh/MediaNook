@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/entities/library_organization.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/media_item.dart';
+import '../../domain/entities/online_reading_progress.dart';
+import '../../domain/entities/online_source_entities.dart';
 import '../providers/app_providers.dart';
 
 enum AnnualReportRangeKind { year, last30Days, allTime }
@@ -28,6 +30,7 @@ class AnnualReportSummary {
   const AnnualReportSummary({
     required this.query,
     required this.totalWorks,
+    this.onlineWorksCount = 0,
     required this.completedWorks,
     required this.inProgressWorks,
     required this.ratedWorksCount,
@@ -45,11 +48,13 @@ class AnnualReportSummary {
     required this.topAuthors,
     required this.topTags,
     required this.recentlyCompleted,
+    this.onlineRecentlyCompleted = const [],
     required this.availableYears,
   });
 
   final AnnualReportQuery query;
   final int totalWorks;
+  final int onlineWorksCount;
   final int completedWorks;
   final int inProgressWorks;
   final int ratedWorksCount;
@@ -67,6 +72,7 @@ class AnnualReportSummary {
   final List<({String name, int count})> topAuthors;
   final List<({String name, int count})> topTags;
   final List<MediaItemWithProgress> recentlyCompleted;
+  final List<OnlineReadingProgress> onlineRecentlyCompleted;
   final List<int> availableYears;
 
   double get totalHours => totalDurationSec / 3600.0;
@@ -78,6 +84,7 @@ class AnnualReportSummary {
         'range': query.kind.name,
         'year': query.year,
         'totalWorks': totalWorks,
+        'onlineWorks': onlineWorksCount,
         'completedWorks': completedWorks,
         'inProgressWorks': inProgressWorks,
         'totalHours': double.parse(totalHours.toStringAsFixed(1)),
@@ -101,12 +108,14 @@ class AnnualReportSummary {
 }
 
 /// Pure Dart computation of the Annual / Global Media & Reading Report,
-/// combining local library items, progress, shelf statuses, tags, and
-/// daily [ReadingActivityEntry] records.
+/// combining local library items, online reading/playback history & favorites,
+/// shelf statuses, tags, and daily [ReadingActivityEntry] records.
 AnnualReportSummary computeAnnualReportSummary({
   required AnnualReportQuery query,
   required List<MediaItemWithProgress> items,
   required List<ReadingActivityEntry> activityLogs,
+  List<OnlineReadingProgress> onlineProgress = const [],
+  List<OnlineFavorite> onlineFavorites = const [],
   DateTime? nowOverride,
 }) {
   final now = (nowOverride ?? DateTime.now()).toLocal();
@@ -142,6 +151,14 @@ AnnualReportSummary computeAnnualReportSummary({
     if (touched != null) years.add(touched.toLocal().year);
     years.add(entry.item.createdAt.toLocal().year);
   }
+  for (final op in onlineProgress) {
+    years.add(op.lastReadAt.toLocal().year);
+    years.add(op.createdAt.toLocal().year);
+  }
+  for (final fav in onlineFavorites) {
+    final dt = fav.savedAt ?? fav.createdAt;
+    if (dt != null) years.add(dt.toLocal().year);
+  }
   final sortedYears = years.toList()..sort((a, b) => b.compareTo(a));
 
   final countByType = {for (final t in MediaType.values) t: 0};
@@ -150,6 +167,18 @@ AnnualReportSummary computeAnnualReportSummary({
   final authorCounts = <String, int>{};
   final tagCounts = <String, int>{};
   final completedList = <MediaItemWithProgress>[];
+  final onlineCompletedList = <OnlineReadingProgress>[];
+
+  void recordAuthor(String? raw) {
+    final rawAuthor = raw?.trim() ?? '';
+    if (rawAuthor.isEmpty) return;
+    for (final part in rawAuthor.split(RegExp(r'\s*[/、,;，；]\s*'))) {
+      final clean = part.trim();
+      if (clean.isNotEmpty) {
+        authorCounts[clean] = (authorCounts[clean] ?? 0) + 1;
+      }
+    }
+  }
 
   var completedWorks = 0;
   var inProgressWorks = 0;
@@ -179,15 +208,7 @@ AnnualReportSummary computeAnnualReportSummary({
       ratedCount++;
     }
 
-    final rawAuthor = item.author?.trim() ?? '';
-    if (rawAuthor.isNotEmpty) {
-      for (final part in rawAuthor.split(RegExp(r'\s*[/、,;，；]\s*'))) {
-        final clean = part.trim();
-        if (clean.isNotEmpty) {
-          authorCounts[clean] = (authorCounts[clean] ?? 0) + 1;
-        }
-      }
-    }
+    recordAuthor(item.author);
     for (final tag in item.tags) {
       final clean = tag.trim();
       if (clean.isNotEmpty) {
@@ -195,6 +216,55 @@ AnnualReportSummary computeAnnualReportSummary({
       }
     }
   }
+
+  // Merge online reading/watching/listening progress & favorites (deduplicated
+  // by `sourceUuid::workKey` so favorited + read works are counted once).
+  final onlineWorksByKey = <String, ({
+    MediaType mediaType,
+    String? author,
+    OnlineReadingProgress? progress,
+  })>{};
+  for (final fav in onlineFavorites) {
+    final k = '${fav.sourceUuid}::${fav.workKey}';
+    onlineWorksByKey[k] = (
+      mediaType: fav.mediaType,
+      author: fav.author,
+      progress: null,
+    );
+  }
+  for (final prog in onlineProgress) {
+    final k = '${prog.sourceUuid}::${prog.workKey}';
+    final prev = onlineWorksByKey[k];
+    final bestAuthor = (prog.author != null && prog.author!.trim().isNotEmpty)
+        ? prog.author
+        : prev?.author;
+    onlineWorksByKey[k] = (
+      mediaType: prog.mediaType,
+      author: bestAuthor,
+      progress: prog,
+    );
+  }
+
+  for (final rec in onlineWorksByKey.values) {
+    countByType[rec.mediaType] = (countByType[rec.mediaType] ?? 0) + 1;
+    recordAuthor(rec.author);
+    final prog = rec.progress;
+    if (prog != null && dateInRange(prog.lastReadAt)) {
+      if (prog.progressRatio >= 0.98) {
+        completedWorks++;
+        completedByType[prog.mediaType] =
+            (completedByType[prog.mediaType] ?? 0) + 1;
+        onlineCompletedList.add(prog);
+      } else if (prog.progressRatio > 0.005 ||
+          prog.chapterIndex > 0 ||
+          prog.pageIndex > 0 ||
+          prog.positionMs > 0) {
+        inProgressWorks++;
+      }
+    }
+  }
+
+  onlineCompletedList.sort((a, b) => b.lastReadAt.compareTo(a.lastReadAt));
 
   completedList.sort((a, b) {
     final ta = a.progress?.lastReadAt ?? a.item.updatedAt;
@@ -220,7 +290,8 @@ AnnualReportSummary computeAnnualReportSummary({
   }
 
   // Synthesize baseline daily heatmap markers from historical reading_progress
-  // timestamps if activity logs for those days don't exist yet.
+  // AND online_reading_progress timestamps if activity logs for those days
+  // don't exist yet.
   for (final entry in items) {
     final readAt = entry.progress?.lastReadAt ?? entry.item.lastOpenedAt;
     if (readAt == null || !dateInRange(readAt)) continue;
@@ -231,6 +302,19 @@ AnnualReportSummary computeAnnualReportSummary({
       totalDurationSec += baselineSec;
       durationSecByType[entry.item.mediaType] =
           (durationSecByType[entry.item.mediaType] ?? 0) + baselineSec;
+    }
+  }
+  for (final prog in onlineProgress) {
+    if (!dateInRange(prog.lastReadAt)) continue;
+    final key = formatActivityDateKey(prog.lastReadAt);
+    if (!dailyHeatmapSec.containsKey(key)) {
+      final baselineSec = prog.positionMs > 0
+          ? (prog.positionMs ~/ 1000).clamp(300, 3600)
+          : 300;
+      dailyHeatmapSec[key] = baselineSec;
+      totalDurationSec += baselineSec;
+      durationSecByType[prog.mediaType] =
+          (durationSecByType[prog.mediaType] ?? 0) + baselineSec;
     }
   }
 
@@ -277,7 +361,8 @@ AnnualReportSummary computeAnnualReportSummary({
 
   return AnnualReportSummary(
     query: query,
-    totalWorks: items.length,
+    totalWorks: items.length + onlineWorksByKey.length,
+    onlineWorksCount: onlineWorksByKey.length,
     completedWorks: completedWorks,
     inProgressWorks: inProgressWorks,
     ratedWorksCount: ratedCount,
@@ -295,6 +380,7 @@ AnnualReportSummary computeAnnualReportSummary({
     topAuthors: topAuthors.take(6).toList(),
     topTags: topTags.take(8).toList(),
     recentlyCompleted: completedList.take(6).toList(),
+    onlineRecentlyCompleted: onlineCompletedList.take(6).toList(),
     availableYears: sortedYears,
   );
 }
@@ -322,10 +408,17 @@ final annualReportProvider =
     final logs = await ref
         .watch(libraryOrganizationRepositoryProvider)
         .getActivityLogs();
+    final onlineProgress = await ref
+        .watch(onlineReadingProgressRepositoryProvider)
+        .getRecent(limit: 5000);
+    final onlineFavorites =
+        await ref.watch(onlineFavoriteRepositoryProvider).getFavorites();
     return computeAnnualReportSummary(
       query: query,
       items: items,
       activityLogs: logs,
+      onlineProgress: onlineProgress,
+      onlineFavorites: onlineFavorites,
     );
   },
 );

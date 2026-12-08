@@ -1235,12 +1235,22 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
         if (mounted) await _reloadResume(detail.detailUrl);
         if (!mounted) return;
         final l10n = AppLocalizations.of(context);
-        showModernToast(
-          context,
-          title: l10n.odAudioPlayToastTitle,
-          message: '${detail.title} · ${detail.chapters[safeIdx].title}',
-          severity: ModernToastSeverity.success,
-        );
+        final playbackErr = ref.read(audioPlaybackProvider).errorMessage;
+        if (playbackErr != null && playbackErr.trim().isNotEmpty) {
+          showModernToast(
+            context,
+            title: l10n.odAudioPlayToastTitle,
+            message: playbackErr,
+            severity: ModernToastSeverity.error,
+          );
+        } else {
+          showModernToast(
+            context,
+            title: l10n.odAudioPlayToastTitle,
+            message: '${detail.title} · ${detail.chapters[safeIdx].title}',
+            severity: ModernToastSeverity.success,
+          );
+        }
     }
   }
 

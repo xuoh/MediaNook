@@ -274,21 +274,27 @@ void main() {
         find.byKey(const Key('audio_category_filter_segment')),
         findsOneWidget,
       );
+      expect(find.byKey(const Key('audio_play_all_btn')), findsOneWidget);
       expect(find.byKey(const Key('library_smart_filter_bar')), findsOneWidget);
+      expect(find.byKey(const Key('library_smart_view_dropdown')), findsNothing);
+      expect(find.byKey(const Key('library_save_smart_view_btn')), findsNothing);
+      expect(find.byKey(const Key('library_clear_filters_btn')), findsNothing);
       expect(find.text('Piano Concerto'), findsOneWidget);
       expect(find.text('示例有声书 全本'), findsOneWidget);
 
-      // Switch to Audiobook filter -> only audiobook stays visible
+      // Switch to Audiobook filter -> only audiobook stays visible, no Clear Filters button
       await tester.tap(find.text('有声书 (1)'));
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('示例有声书 全本'), findsOneWidget);
       expect(find.text('Piano Concerto'), findsNothing);
+      expect(find.byKey(const Key('library_clear_filters_btn')), findsNothing);
 
-      // Switch to Music filter -> only music album stays visible
+      // Switch to Music filter -> only music album stays visible, no Clear Filters button
       await tester.tap(find.text('音乐 (1)'));
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Piano Concerto'), findsOneWidget);
       expect(find.text('示例有声书 全本'), findsNothing);
+      expect(find.byKey(const Key('library_clear_filters_btn')), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));

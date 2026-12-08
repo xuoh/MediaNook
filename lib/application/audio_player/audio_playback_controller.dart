@@ -5,7 +5,10 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:path/path.dart' as p;
 
+import '../../core/constants/media_constants.dart';
+import '../../core/utils/natural_sort.dart';
 import '../../data/parsers/lrc_parser.dart';
 import '../../domain/entities/media_chapter.dart';
 import '../../domain/entities/media_enums.dart';
@@ -458,6 +461,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     unawaited(player.setVolume(state.isMuted ? 0.0 : state.volume));
     unawaited(player.setRate(state.playbackRate));
     if (player.platform case final NativePlayer native) {
+      unawaited(native.setProperty('vid', 'no'));
       unawaited(native.setProperty('cache-on-disk', 'no'));
       unawaited(native.setProperty('network-timeout', '20'));
       unawaited(native.setProperty('tls-verify', 'no'));
@@ -471,6 +475,40 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
       unawaited(_applyAudioFiltersToNative());
     }
     _subs.addAll([
+      player.stream.error.listen((err) {
+        final msg = err.trim();
+        if (msg.isEmpty) return;
+        final low = msg.toLowerCase();
+        // Ignore harmless libmpv informational messages while surfacing true
+        // open/decode/network failures so audiobooks never fail silently.
+        final isFatal = low.contains('failed to open') ||
+            low.contains('failed to recognize file format') ||
+            low.contains('error opening') ||
+            low.contains('no audio') ||
+            low.contains('could not open') ||
+            low.contains('403') ||
+            low.contains('404') ||
+            low.contains('timeout') ||
+            low.contains('invalid data');
+        if (!isFatal) return;
+        String detail = msg;
+        final proxyUrl = _activeProxyUrl;
+        if (proxyUrl != null) {
+          try {
+            final upstreamErr = ref
+                .read(hlsStreamProxyServiceProvider)
+                .getLastErrorForProxyUrl(proxyUrl);
+            if (upstreamErr != null && upstreamErr.trim().isNotEmpty) {
+              detail = upstreamErr.trim();
+            }
+          } catch (_) {}
+        }
+        state = state.copyWith(
+          isPlaying: false,
+          isBuffering: false,
+          errorMessage: '音频播放失败：$detail',
+        );
+      }),
       player.stream.playing.listen((playing) {
         state = state.copyWith(isPlaying: playing);
         if (!playing) {
@@ -619,6 +657,58 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     ];
   }
 
+  Future<List<MediaChapter>> _resolveChaptersForEntry(
+    MediaItemWithProgress entry,
+  ) async {
+    var chapters = await ref
+        .read(mediaLibraryRepositoryProvider)
+        .getChaptersForItem(entry.item.uuid);
+    // Defensive fallback: if an audiobook/album directory has no indexed
+    // chapters in DB yet, scan its folder entries on the fly so playback works
+    // instead of attempting to open a directory path in libmpv.
+    if (chapters.isEmpty &&
+        entry.item.subType == MediaSubType.audioAlbum &&
+        entry.sourceRootPath.trim().isNotEmpty &&
+        !_isWidgetTest) {
+      try {
+        final fs = ref.read(mediaFileSourceProvider);
+        final listed = await fs.listDirectory(
+          entry.sourceRootPath,
+          entry.item.relativePath,
+          recursive: true,
+        );
+        final audioFiles = sortedNaturally(
+          listed.where(
+            (e) =>
+                !e.isDirectory &&
+                MediaConstants.isAudioExtension(p.extension(e.name)),
+          ),
+          (e) => e.relativePath,
+        );
+        if (audioFiles.isNotEmpty) {
+          chapters = [
+            for (var i = 0; i < audioFiles.length; i++)
+              MediaChapter(
+                uuid: '${entry.item.uuid}::fallback::$i',
+                mediaItemUuid: entry.item.uuid,
+                title: p.basenameWithoutExtension(audioFiles[i].name),
+                relativePath: audioFiles[i].relativePath,
+                containerType: ChapterContainerType.audioFile,
+                sortIndex: i,
+                pageCount: 0,
+                fileSize: audioFiles[i].size,
+                fileModifiedAt: audioFiles[i].modifiedAt,
+                episodeNumber: i + 1,
+                createdAt: audioFiles[i].modifiedAt,
+                updatedAt: audioFiles[i].modifiedAt,
+              ),
+          ];
+        }
+      } catch (_) {}
+    }
+    return chapters;
+  }
+
   /// Opens and plays a [MediaItemWithProgress] (single audio or album/audiobook).
   Future<void> playItem(
     MediaItemWithProgress entry, {
@@ -626,9 +716,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     bool forceResume = false,
     bool shuffle = false,
   }) async {
-    final chapters = await ref
-        .read(mediaLibraryRepositoryProvider)
-        .getChaptersForItem(entry.item.uuid);
+    final chapters = await _resolveChaptersForEntry(entry);
     final tracks = buildTracksForItem(entry, chapters);
     if (tracks.isEmpty) return;
 
@@ -671,6 +759,38 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
       initialPosition: resumePos,
       autoResume: false,
     );
+  }
+
+  /// Flattens and queues all tracks across multiple local audio [entries]
+  /// (both standalone tracks and multi-track albums/audiobooks) and immediately
+  /// starts playback from the beginning (or a random track when [shuffle] is
+  /// true). Returns the total number of queued tracks.
+  Future<int> playItems(
+    List<MediaItemWithProgress> entries, {
+    bool shuffle = false,
+  }) async {
+    if (entries.isEmpty) return 0;
+    final seenUuids = <String>{};
+    final allTracks = <AudioQueueTrack>[];
+    for (final entry in entries) {
+      if (!seenUuids.add(entry.item.uuid)) continue;
+      final chapters = await _resolveChaptersForEntry(entry);
+      allTracks.addAll(buildTracksForItem(entry, chapters));
+    }
+    if (allTracks.isEmpty) return 0;
+
+    var startIdx = 0;
+    if (shuffle && allTracks.length > 1) {
+      state = state.copyWith(shuffleEnabled: true);
+      startIdx = _rng.nextInt(allTracks.length);
+    }
+
+    await playTrackList(
+      allTracks,
+      initialIndex: startIdx,
+      autoResume: false,
+    );
+    return allTracks.length;
   }
 
   /// Replaces the playback queue with [tracks] and starts playing [initialIndex].
@@ -762,6 +882,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     final gen = ++_lyricLoadGeneration;
     _currentResolvedQuality = null;
     _currentResolvedByLx = false;
+    _activeProxyUrl = null;
     _currentMediaLocator = track.isOnline ? track.streamUrl : track.relativePath;
     _liveAudioCodec = null;
     _liveSampleRate = null;
@@ -807,16 +928,74 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     unawaited(_lyricLoadFuture);
 
     if (!_isWidgetTest) {
-      _ensurePlayerInitialized();
-      final player = _player;
-      if (player != null) {
-        await player.setVolume(state.isMuted ? 0.0 : state.volume);
-        await player.setRate(state.playbackRate);
-        await player.open(Media(nativePath), play: true);
-        await player.setRate(state.playbackRate);
-        await player.setVolume(state.isMuted ? 0.0 : state.volume);
+      // Verify the resolved local audio target actually exists and is a file
+      // (catches moved/disconnected drives or folder paths clearly).
+      if (track.sourceRootPath.trim().isNotEmpty) {
+        try {
+          final st = await ref
+              .read(mediaFileSourceProvider)
+              .stat(track.sourceRootPath, track.relativePath);
+          if (gen != _lyricLoadGeneration) return;
+          if (!st.exists) {
+            state = state.copyWith(
+              isPlaying: false,
+              isBuffering: false,
+              errorMessage: '本地音频文件不存在或路径已变更，请重新扫描媒体源',
+            );
+            return;
+          }
+          if (st.isDirectory) {
+            state = state.copyWith(
+              isPlaying: false,
+              isBuffering: false,
+              errorMessage: '目标路径为文件夹而非音频文件，请重新扫描该有声书目录',
+            );
+            return;
+          }
+        } catch (_) {}
+      }
+      try {
+        _ensurePlayerInitialized();
+        final player = _player;
+        if (player != null) {
+          if (player.platform case final NativePlayer native) {
+            await native.setProperty('http-proxy', '');
+          }
+          await player.setVolume(state.isMuted ? 0.0 : state.volume);
+          await player.setRate(state.playbackRate);
+          await player.open(Media(nativePath), play: true);
+          await player.setRate(state.playbackRate);
+          await player.setVolume(state.isMuted ? 0.0 : state.volume);
+        }
+      } catch (e) {
+        if (gen != _lyricLoadGeneration) return;
+        state = state.copyWith(
+          isPlaying: false,
+          isBuffering: false,
+          errorMessage: '本地音频打开失败：$e',
+        );
       }
     }
+  }
+
+  static Map<String, String> _sanitizeHttpHeaders(Map<String, String> raw) {
+    final cleaned = <String, String>{};
+    raw.forEach((k, v) {
+      final ck = k.replaceAll(RegExp(r'[\r\n]'), '').trim();
+      final cv = v.replaceAll(RegExp(r'[\r\n]'), '').trim();
+      if (ck.isNotEmpty && cv.isNotEmpty) {
+        cleaned[ck] = cv;
+      }
+    });
+    if (!cleaned.keys.any((k) => k.toLowerCase() == 'user-agent')) {
+      cleaned['User-Agent'] =
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
+          '(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36';
+    }
+    if (!cleaned.keys.any((k) => k.toLowerCase() == 'accept')) {
+      cleaned['Accept'] = '*/*';
+    }
+    return cleaned;
   }
 
   Future<void> _loadOnlineTrack(AudioQueueTrack track, int generation) async {
@@ -825,12 +1004,15 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     final onlineCfg =
         settings?.onlineSourceSettings ?? const OnlineSourceSettings();
     final preferredQuality = onlineCfg.preferredAudioQuality;
+    final followSystemProxy = onlineCfg.followSystemProxy;
 
     var resolvedUrl = track.streamUrl?.trim() ?? '';
     var resolvedHeaders = Map<String, String>.from(track.httpHeaders);
     String? lyricsTextOrUrl;
     String? resolvedQuality;
     var resolvedByLx = false;
+    var isHlsStream = false;
+    var isLocalCachedFile = false;
     OnlineRuleSource? primarySource;
     Object? primaryError;
 
@@ -851,6 +1033,8 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
           resolvedUrl = offlineHit.localPath;
           resolvedHeaders = const {};
           lyricsTextOrUrl = offlineHit.lyrics;
+          isHlsStream = offlineHit.isHlsPlaylist;
+          isLocalCachedFile = true;
         }
       } catch (_) {}
 
@@ -879,6 +1063,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
             lyricsTextOrUrl = stream.lyricsTextOrUrl;
             resolvedQuality = stream.resolvedQuality;
             resolvedByLx = stream.resolvedByLx;
+            isHlsStream = stream.isHlsStream;
           }
         } catch (e) {
           if (generation != _lyricLoadGeneration) return;
@@ -909,6 +1094,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
           resolvedHeaders = {...resolvedHeaders, ...lxStream.headers};
           resolvedQuality = lxStream.resolvedQuality ?? resolvedQuality;
           resolvedByLx = true;
+          isHlsStream = lxStream.isHlsStream;
           if (lyricsTextOrUrl == null || lyricsTextOrUrl.trim().isEmpty) {
             lyricsTextOrUrl = lxStream.lyricsTextOrUrl;
           }
@@ -934,10 +1120,14 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     _currentMediaLocator = resolvedUrl;
     _syncAudioQualityState();
 
+    final cleanHeaders = isLocalCachedFile
+        ? const <String, String>{}
+        : _sanitizeHttpHeaders(resolvedHeaders);
+
     if (lyricsTextOrUrl != null && lyricsTextOrUrl.trim().isNotEmpty) {
       _lyricLoadFuture = _loadOnlineLyrics(
         lyricsTextOrUrl.trim(),
-        resolvedHeaders,
+        cleanHeaders,
         httpProxy,
         generation,
       );
@@ -950,13 +1140,45 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     }
 
     try {
+      var playbackUrl = resolvedUrl;
+      var playbackHeaders = cleanHeaders;
+      String? directProxy;
+
+      if (!isLocalCachedFile &&
+          (playbackUrl.startsWith('http://') ||
+              playbackUrl.startsWith('https://'))) {
+        try {
+          final proxySvc = ref.read(hlsStreamProxyServiceProvider);
+          if (isHlsStream || proxySvc.isHlsUrl(playbackUrl)) {
+            playbackUrl = await proxySvc.registerHlsStream(
+              upstreamUrl: playbackUrl,
+              headers: cleanHeaders,
+              manualProxy: httpProxy,
+              followSystemProxy: followSystemProxy,
+            );
+            if (generation != _lyricLoadGeneration) return;
+            _activeProxyUrl = playbackUrl;
+            playbackHeaders = const {};
+          } else {
+            directProxy = proxySvc.resolveDirectProxyUrl(
+              targetUrl: playbackUrl,
+              manualProxy: httpProxy,
+              followSystemProxy: followSystemProxy,
+            );
+          }
+        } catch (_) {}
+      }
+
       _ensurePlayerInitialized();
       final player = _player;
       if (player != null) {
+        if (player.platform case final NativePlayer native) {
+          await native.setProperty('http-proxy', directProxy ?? '');
+        }
         await player.setVolume(state.isMuted ? 0.0 : state.volume);
         await player.setRate(state.playbackRate);
         await player.open(
-          Media(resolvedUrl, httpHeaders: resolvedHeaders),
+          Media(playbackUrl, httpHeaders: playbackHeaders),
           play: true,
         );
         await player.setRate(state.playbackRate);
@@ -975,6 +1197,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     }
   }
 
+  String? _activeProxyUrl;
   String? _lastResolvedOnlineStreamUrl;
 
   /// Latest resolved online audio stream URL (exposed for tests & diagnostics).
