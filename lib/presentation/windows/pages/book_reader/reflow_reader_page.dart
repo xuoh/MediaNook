@@ -17,6 +17,7 @@ import '../../../../application/book_reader/reflow_typography.dart';
 import '../../../../application/online/online_chapter_cache.dart';
 import '../../../../application/online/online_reader_adapters.dart';
 import '../../../../application/providers/app_providers.dart';
+import '../../../../application/stats/media_activity_tracker.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/text_encoding.dart';
 import '../../../../domain/entities/media_enums.dart';
@@ -272,10 +273,26 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
   bool get _isWidgetTest =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
+  MediaActivityTracker? _activityTracker;
+  int _activitySessionToken = 0;
+
+  void _syncActivitySession() {
+    final tracker = _activityTracker;
+    if (tracker == null) return;
+    final active = _isHostedTab && widget.isActiveTab && !_loading && _error == null;
+    if (active && _activitySessionToken == 0) {
+      _activitySessionToken = tracker.startReadingSession(MediaType.book);
+    } else if (!active && _activitySessionToken != 0) {
+      tracker.endSession(_activitySessionToken);
+      _activitySessionToken = 0;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     if (!_isHostedTab) return;
+    _activityTracker = ref.read(mediaActivityTrackerProvider);
     HardwareKeyboard.instance.addHandler(_handleHardwareKey);
     _progressRepo =
         _isOnlineMode ? null : ref.read(readingProgressRepositoryProvider);
@@ -293,7 +310,10 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
     });
     _txtEncodingOverride = widget.initialTxtEncoding;
     _openBook(txtEncoding: _txtEncodingOverride).then((_) {
-      if (mounted && widget.isActiveTab) _followCurrentSpeech();
+      if (mounted) {
+        _syncActivitySession();
+        if (widget.isActiveTab) _followCurrentSpeech();
+      }
     });
     if (!_isWidgetTest) {
       _readingClockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
@@ -310,8 +330,10 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
     super.didUpdateWidget(oldWidget);
     if (_isHostedTab && oldWidget.isActiveTab && !widget.isActiveTab) {
       _stopAutoScroll();
+      _syncActivitySession();
     }
     if (_isHostedTab && !oldWidget.isActiveTab && widget.isActiveTab) {
+      _syncActivitySession();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _focusNode.requestFocus();
@@ -2443,6 +2465,10 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
 
   @override
   void dispose() {
+    if (_activitySessionToken != 0) {
+      _activityTracker?.endSession(_activitySessionToken);
+      _activitySessionToken = 0;
+    }
     if (_isHostedTab) {
       HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
       _readingClockTimer?.cancel();

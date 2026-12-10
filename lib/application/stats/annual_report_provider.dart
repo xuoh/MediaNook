@@ -280,13 +280,15 @@ AnnualReportSummary computeAnnualReportSummary({
   for (final log in activityLogs) {
     final dt = parseDateKey(log.dateKey);
     if (dt == null || !dateInRange(dt)) continue;
-    final sec = log.durationSec > 0 ? log.durationSec : (log.unitsCompleted * 45);
+    final sec = log.durationSec > 0 ? log.durationSec : 0;
     totalDurationSec += sec;
     totalUnits += log.unitsCompleted;
     totalChars += log.charactersRead;
     durationSecByType[log.mediaType] =
         (durationSecByType[log.mediaType] ?? 0) + sec;
-    dailyHeatmapSec[log.dateKey] = (dailyHeatmapSec[log.dateKey] ?? 0) + sec;
+    if (sec > 0 || log.unitsCompleted > 0 || log.worksCompleted > 0) {
+      dailyHeatmapSec[log.dateKey] = (dailyHeatmapSec[log.dateKey] ?? 0) + sec;
+    }
   }
 
   // Synthesize baseline daily heatmap markers from historical reading_progress

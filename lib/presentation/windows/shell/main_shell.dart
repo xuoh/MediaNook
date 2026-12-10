@@ -50,6 +50,7 @@ import '../widgets/command_palette_dialog.dart';
 import '../widgets/modern_ui.dart';
 import '../widgets/scan_feedback_helper.dart';
 import '../widgets/sky_glass_background.dart';
+import 'window_geometry_guard.dart';
 
 enum _NavTab { home, books, comics, videos, audios, online, recent, stats, sources, settings }
 
@@ -135,21 +136,46 @@ class MainShellState extends ConsumerState<MainShell> {
   }
 
   void _scheduleSaveWindowBounds() {
-    if (_isWidgetTest) return;
+    if (_isWidgetTest || activeVideoPipMode.value) return;
     _boundsSaveDebounce?.cancel();
     _boundsSaveDebounce = Timer(const Duration(milliseconds: 450), () {
-      if (!mounted) return;
+      if (!mounted || activeVideoPipMode.value) return;
       final win = WindowManager.instance.getCurrent();
       if (win == null) return;
       final isMax = win.isMaximized;
-      final size = win.size;
-      if (size.width >= 920 && size.height >= 620) {
-        ref.read(storageModeServiceProvider).saveWindowBounds(
-              width: size.width,
-              height: size.height,
-              isMaximized: isMax,
-            );
+      final isMin = win.isMinimized;
+      final isFs = win.isFullScreen;
+      if (isMin || isFs) return;
+
+      final view = View.maybeOf(context);
+      final screenW = view != null
+          ? (view.display.size.width / view.display.devicePixelRatio)
+          : 1920.0;
+      final screenH = view != null
+          ? (view.display.size.height / view.display.devicePixelRatio)
+          : 1080.0;
+
+      final curSize = Size(win.size.width.toDouble(), win.size.height.toDouble());
+      if (isPersistableNormalWindowSize(
+        size: curSize,
+        isMaximized: isMax,
+        isMinimized: isMin,
+        isFullScreen: isFs,
+        isPip: activeVideoPipMode.value,
+        logicalScreenWidth: screenW,
+        logicalScreenHeight: screenH,
+      )) {
+        lastNormalWindowSize.value = curSize;
       }
+
+      // When maximized, preserve the last verified normal window dimensions
+      // instead of saving maximized screen dimensions as the restore target.
+      final saveSize = lastNormalWindowSize.value ?? const Size(1280, 820);
+      ref.read(storageModeServiceProvider).saveWindowBounds(
+            width: saveSize.width,
+            height: saveSize.height,
+            isMaximized: isMax,
+          );
     });
   }
 

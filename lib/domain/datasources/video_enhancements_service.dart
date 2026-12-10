@@ -20,11 +20,16 @@ abstract interface class DanmakuService {
 
   /// Attempts automatic episode matching (filename + file size + DandanPlay
   /// 16MB MD5 hash when supported) across enabled custom danmaku sources.
+  ///
+  /// When [allowSearchFallback] is `false`, only authoritative direct-match
+  /// endpoints (such as DandanPlay `POST /api/v2/match`) are queried so silent
+  /// background auto-matching never guesses from broad search lists.
   Future<List<DanmakuMatchCandidate>> matchVideoFile({
     required String nativeVideoPath,
     required String fallbackTitle,
     required List<DanmakuSourceConfig> sources,
     String? httpProxy,
+    bool allowSearchFallback = true,
   });
 
   /// Fetches danmaku comments for a matched episode candidate from its source.

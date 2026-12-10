@@ -66,6 +66,7 @@ class SystemMediaCoordinator {
   final Duration dedupWindow;
 
   StreamSubscription<SystemMediaCommand>? _sub;
+  bool _disposed = false;
   final List<ForegroundMediaDelegate> _foregroundStack = [];
   DesktopNavigationDelegate? _navDelegate;
   final Map<SystemMediaCommand, DateTime> _lastDispatchedAt = {};
@@ -83,6 +84,7 @@ class SystemMediaCoordinator {
 
   void unregisterForegroundMedia(ForegroundMediaDelegate delegate) {
     _foregroundStack.remove(delegate);
+    if (_disposed) return;
     if (_foregroundStack.isEmpty) {
       syncAudioState(readAudioState());
     }
@@ -204,6 +206,7 @@ class SystemMediaCoordinator {
   }
 
   void dispose() {
+    _disposed = true;
     unawaited(_sub?.cancel());
     _sub = null;
     _foregroundStack.clear();

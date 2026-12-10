@@ -14,14 +14,17 @@ class _HlsStreamSession {
     required this.headers,
     required this.manualProxy,
     required this.followSystemProxy,
+    required this.filterAds,
   });
 
   final String upstreamUrl;
   final Map<String, String> headers;
   final String? manualProxy;
   final bool followSystemProxy;
+  final bool filterAds;
   HttpClient? client;
   String? lastError;
+  HlsAdFilterStats? adFilterStats;
 
   HttpClient ensureClient() {
     final existing = client;
@@ -276,6 +279,264 @@ class LocalHlsProxyServer implements HlsStreamProxyService {
     return 0;
   }
 
+  static final RegExp _extInfDurationRe = RegExp(
+    r'^#EXTINF:\s*([0-9]+(?:\.[0-9]+)?)',
+    caseSensitive: false,
+  );
+  static final RegExp _adPathKeywordRe = RegExp(
+    r'(?:^|[/._-])(ad|ads|adv|advert|guanggao|promo|sponsor|commercial)(?:[/._-]|$)',
+    caseSensitive: false,
+  );
+
+  /// Strips spliced `#EXT-X-DISCONTINUITY` commercial ad blocks from an HLS
+  /// media playlist while preserving main content continuity.
+  ///
+  /// Uses conservative multi-signal detection (sandwiched short discontinuity
+  /// blocks, foreign CDN/directory prefixes, encryption switches, or explicit
+  /// ad path tokens) so legitimate multi-part chapters and OPs/EDs remain
+  /// untouched. When an ad block sandwiched between two same-source main blocks
+  /// is removed, the redundant `#EXT-X-DISCONTINUITY` pair is also collapsed so
+  /// `libmpv` does not reset PTS/timeline.
+  static ({String manifest, HlsAdFilterStats stats}) stripDiscontinuityAds({
+    required String manifestText,
+    required Uri baseUri,
+  }) {
+    final normalized = manifestText.replaceAll('\r\n', '\n');
+    final upperFull = normalized.toUpperCase();
+    // Skip master playlists and single-timeline streams without discontinuities.
+    if (upperFull.contains('#EXT-X-STREAM-INF') ||
+        !upperFull.contains('#EXT-X-DISCONTINUITY')) {
+      return (manifest: manifestText, stats: const HlsAdFilterStats());
+    }
+
+    final lines = normalized.split('\n');
+    final headerLines = <String>[];
+    final trailingLines = <String>[];
+    final rawBlocks = <List<String>>[];
+    var seenMediaSection = false;
+    var currentBlock = <String>[];
+    var afterEndList = false;
+
+    bool isMediaSectionTrigger(String trimmed) {
+      if (trimmed.isEmpty) return false;
+      if (!trimmed.startsWith('#')) return true;
+      final u = trimmed.toUpperCase();
+      return u.startsWith('#EXTINF') ||
+          u.startsWith('#EXT-X-DISCONTINUITY') ||
+          u.startsWith('#EXT-X-BYTERANGE');
+    }
+
+    for (final rawLine in lines) {
+      final trimmed = rawLine.trim();
+      final upper = trimmed.toUpperCase();
+      if (upper == '#EXT-X-ENDLIST') {
+        afterEndList = true;
+        trailingLines.add(rawLine);
+        continue;
+      }
+      if (afterEndList) {
+        if (trimmed.isNotEmpty) trailingLines.add(rawLine);
+        continue;
+      }
+      if (!seenMediaSection) {
+        if (isMediaSectionTrigger(trimmed)) {
+          seenMediaSection = true;
+        } else {
+          headerLines.add(rawLine);
+          continue;
+        }
+      }
+      if (upper == '#EXT-X-DISCONTINUITY') {
+        if (currentBlock.isNotEmpty) {
+          rawBlocks.add(currentBlock);
+          currentBlock = <String>[];
+        }
+        continue;
+      }
+      // Keep `#EXT-X-KEY` lines attached to the block they precede (if a key
+      // line appeared right before `#EXT-X-DISCONTINUITY`, it still sits at the
+      // tail of `currentBlock`, which is fine; usually `#EXT-X-KEY` follows
+      // `#EXT-X-DISCONTINUITY`).
+      currentBlock.add(rawLine);
+    }
+    if (currentBlock.isNotEmpty) {
+      rawBlocks.add(currentBlock);
+    }
+
+    // Parse per-block metrics.
+    String dirSignatureOf(String rawRef) {
+      final resolved = baseUri.resolve(rawRef.trim());
+      final segs = resolved.pathSegments;
+      final dir = segs.length <= 1 ? '/' : '/${segs.sublist(0, segs.length - 1).join('/')}';
+      return '${resolved.host.toLowerCase()}$dir';
+    }
+
+    final parsed = <({
+      List<String> lines,
+      int segmentCount,
+      double durationSec,
+      Set<String> dirSignatures,
+      bool hasAdKeyword,
+      bool? explicitEncrypted,
+    })>[];
+
+    for (final blk in rawBlocks) {
+      var segCount = 0;
+      var durSum = 0.0;
+      final dirs = <String>{};
+      var hasAdKw = false;
+      bool? explicitEnc;
+      for (final raw in blk) {
+        final t = raw.trim();
+        if (t.isEmpty) continue;
+        if (t.startsWith('#')) {
+          final m = _extInfDurationRe.firstMatch(t);
+          if (m != null) {
+            durSum += double.tryParse(m.group(1) ?? '') ?? 0.0;
+            continue;
+          }
+          final u = t.toUpperCase();
+          if (u.startsWith('#EXT-X-KEY')) {
+            explicitEnc = !u.contains('METHOD=NONE');
+          }
+          continue;
+        }
+        segCount++;
+        dirs.add(dirSignatureOf(t));
+        final resolvedStr = baseUri.resolve(t).toString();
+        if (_adPathKeywordRe.hasMatch(resolvedStr)) {
+          hasAdKw = true;
+        }
+      }
+      if (segCount == 0) continue;
+      parsed.add((
+        lines: blk,
+        segmentCount: segCount,
+        durationSec: durSum,
+        dirSignatures: dirs,
+        hasAdKeyword: hasAdKw,
+        explicitEncrypted: explicitEnc,
+      ));
+    }
+
+    if (parsed.length < 2) {
+      return (manifest: manifestText, stats: const HlsAdFilterStats());
+    }
+
+    // Identify dominant main content blocks.
+    var longestIdx = 0;
+    for (var i = 1; i < parsed.length; i++) {
+      if (parsed[i].durationSec > parsed[longestIdx].durationSec) {
+        longestIdx = i;
+      }
+    }
+
+    final headerEncrypted = headerLines.any((l) {
+      final u = l.trim().toUpperCase();
+      return u.startsWith('#EXT-X-KEY') && !u.contains('METHOD=NONE');
+    });
+
+    final mainDirs = <String>{};
+    var mainTotalDuration = 0.0;
+    var mainEncryptedCount = 0;
+    var mainPlainCount = 0;
+    for (var i = 0; i < parsed.length; i++) {
+      final b = parsed[i];
+      if (i == longestIdx || b.durationSec >= 90.0 || b.segmentCount >= 18) {
+        mainDirs.addAll(b.dirSignatures);
+        mainTotalDuration += b.durationSec;
+        final enc = b.explicitEncrypted ?? headerEncrypted;
+        if (enc) {
+          mainEncryptedCount++;
+        } else {
+          mainPlainCount++;
+        }
+      }
+    }
+    final mainIsEncrypted = mainEncryptedCount > 0 && mainPlainCount == 0;
+
+    final isAd = List<bool>.filled(parsed.length, false);
+    var removedBlocks = 0;
+    var removedSegments = 0;
+    var removedDurationSec = 0.0;
+
+    for (var i = 0; i < parsed.length; i++) {
+      if (i == longestIdx) continue;
+      final b = parsed[i];
+      // Never strip long blocks (protects real movie chapters, OPs/EDs, recaps).
+      if (b.durationSec > 75.0 || b.segmentCount > 20) continue;
+
+      final isSandwiched = i > 0 && i < parsed.length - 1;
+      final isForeignDir =
+          mainDirs.isNotEmpty && b.dirSignatures.every((d) => !mainDirs.contains(d));
+      final differsEnc = mainIsEncrypted && b.explicitEncrypted == false;
+      final isShort = b.durationSec <= 65.0 && b.segmentCount <= 16;
+      final isVeryShort = b.durationSec <= 45.0 && b.segmentCount <= 12;
+
+      final flagged = (b.hasAdKeyword && mainTotalDuration >= 90.0) ||
+          (isSandwiched &&
+              isShort &&
+              mainTotalDuration >= 120.0 &&
+              (isForeignDir || differsEnc || isVeryShort)) ||
+          (!isSandwiched &&
+              isVeryShort &&
+              mainTotalDuration >= 180.0 &&
+              (isForeignDir || differsEnc));
+
+      if (flagged) {
+        isAd[i] = true;
+        removedBlocks++;
+        removedSegments += b.segmentCount;
+        removedDurationSec += b.durationSec;
+      }
+    }
+
+    if (removedBlocks == 0) {
+      return (manifest: manifestText, stats: const HlsAdFilterStats());
+    }
+
+    final keptIndices = <int>[
+      for (var i = 0; i < parsed.length; i++)
+        if (!isAd[i]) i,
+    ];
+    if (keptIndices.isEmpty) {
+      return (manifest: manifestText, stats: const HlsAdFilterStats());
+    }
+
+    final out = <String>[...headerLines];
+    for (var k = 0; k < keptIndices.length; k++) {
+      final idx = keptIndices[k];
+      if (k > 0) {
+        final prevIdx = keptIndices[k - 1];
+        final prev = parsed[prevIdx];
+        final cur = parsed[idx];
+        final hadRemovedAdBetween = idx - prevIdx > 1;
+        final sharesDir =
+            prev.dirSignatures.intersection(cur.dirSignatures).isNotEmpty;
+        final sameEncryption =
+            (prev.explicitEncrypted ?? headerEncrypted) ==
+            (cur.explicitEncrypted ?? headerEncrypted);
+        // When two continuous same-origin main blocks were only split by a
+        // spliced commercial ad, collapse the discontinuity tag so libmpv
+        // keeps a single monotonic timeline without PTS reset!
+        if (!(hadRemovedAdBetween && sharesDir && sameEncryption)) {
+          out.add('#EXT-X-DISCONTINUITY');
+        }
+      }
+      out.addAll(parsed[idx].lines);
+    }
+    out.addAll(trailingLines);
+
+    return (
+      manifest: out.join('\n'),
+      stats: HlsAdFilterStats(
+        removedBlocks: removedBlocks,
+        removedSegments: removedSegments,
+        removedDurationSec: removedDurationSec,
+      ),
+    );
+  }
+
   /// Rewrites an `#EXTM3U` playlist resolved against [baseUri] so every nested
   /// playlist, encryption key, init map, and media segment routes cleanly
   /// through [proxyBaseUrl] (`http://127.0.0.1:<port>/hls/<token>`).
@@ -470,6 +731,14 @@ class LocalHlsProxyServer implements HlsStreamProxyService {
     return _sessions[sid]?.lastError;
   }
 
+  @override
+  HlsAdFilterStats? getAdFilterStatsForProxyUrl(String proxyUrl) {
+    final match = RegExp(r'[?&]sid=([a-zA-Z0-9_-]+)').firstMatch(proxyUrl);
+    final sid = match?.group(1);
+    if (sid == null) return null;
+    return _sessions[sid]?.adFilterStats;
+  }
+
   Future<HttpServer> _ensureStarted() async {
     if (_server != null) return _server!;
     if (_starting != null) return _starting!;
@@ -491,6 +760,7 @@ class LocalHlsProxyServer implements HlsStreamProxyService {
     Map<String, String> headers = const {},
     String? manualProxy,
     bool followSystemProxy = true,
+    bool filterAds = true,
   }) async {
     final srv = await _ensureStarted();
     final sid = 's${_nextSid++}';
@@ -499,6 +769,7 @@ class LocalHlsProxyServer implements HlsStreamProxyService {
       headers: Map<String, String>.from(headers),
       manualProxy: manualProxy,
       followSystemProxy: followSystemProxy,
+      filterAds: filterAds,
     );
     while (_sessions.length > _maxSessions) {
       final oldestKey = _sessions.keys.first;
@@ -669,8 +940,19 @@ class LocalHlsProxyServer implements HlsStreamProxyService {
     }
 
     session.lastError = null;
+    var workingManifest = text;
+    if (session.filterAds) {
+      final stripped = stripDiscontinuityAds(
+        manifestText: text,
+        baseUri: opened.finalUri,
+      );
+      workingManifest = stripped.manifest;
+      if (stripped.stats.hasRemovedAds) {
+        session.adFilterStats = stripped.stats;
+      }
+    }
     final rewritten = rewriteM3u8Manifest(
-      manifestText: text,
+      manifestText: workingManifest,
       baseUri: opened.finalUri,
       proxyBaseUrl: proxyBaseUrl,
       sessionId: sid,

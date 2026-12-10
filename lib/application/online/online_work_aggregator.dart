@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/online_source_entities.dart';
 
@@ -385,13 +387,28 @@ abstract final class OnlineMediaQualityExtractor {
     r'(?:超清|(?:^|[^a-z0-9])(1080p?|fhd)(?:[^a-z0-9]|$))',
     caseSensitive: false,
   );
+  static final RegExp _re720p = RegExp(
+    r'(?:^|[^a-z0-9])720p?(?:[^a-z0-9]|$)',
+    caseSensitive: false,
+  );
   static final RegExp _reHd = RegExp(
-    r'(?:高清|(?:^|[^a-z0-9])(720p?|hd)(?:[^a-z0-9]|$))',
+    r'(?:高清|(?:^|[^a-z0-9])hd(?:[^a-z0-9]|$))',
+    caseSensitive: false,
+  );
+  static final RegExp _re480p = RegExp(
+    r'(?:^|[^a-z0-9])480p?(?:[^a-z0-9]|$)',
     caseSensitive: false,
   );
   static final RegExp _reSd = RegExp(
-    r'(?:标清|流畅|(?:^|[^a-z0-9])(480p?|360p?|sd)(?:[^a-z0-9]|$))',
+    r'(?:标清|流畅|(?:^|[^a-z0-9])(360p?|sd)(?:[^a-z0-9]|$))',
     caseSensitive: false,
+  );
+  static final RegExp _reM3u8Resolution = RegExp(
+    r'RESOLUTION\s*=\s*(\d{3,5})\s*[xX]\s*(\d{3,5})',
+    caseSensitive: false,
+  );
+  static final RegExp _reUrlDimensions = RegExp(
+    r'(?:^|[^0-9])(\d{3,4})[xX](\d{3,4})(?:[^0-9]|$)',
   );
   static final RegExp _reCam = RegExp(
     r'(?:枪版|抢先版?|(?:^|[^a-z0-9])(tc|ts|cam|hdts|hdtc)(?:[^a-z0-9]|$))',
@@ -416,7 +433,7 @@ abstract final class OnlineMediaQualityExtractor {
   );
 
   /// Classifies a decoded pixel resolution (`width × height`) into a standard
-  /// video clarity badge (e.g., `1920×1080` -> `1080P`, `3840×2160` -> `4K`).
+  /// video clarity badge (`4K`, `1080P`, `720P`, `480P`, or `360P`).
   static OnlineQualityBadge? fromDecodedResolution(int? width, int? height) {
     if (width == null || height == null || width <= 0 || height <= 0) {
       return null;
@@ -437,14 +454,78 @@ abstract final class OnlineMediaQualityExtractor {
     }
     if (shortSide >= 680 || longSide >= 1200) {
       return const OnlineQualityBadge(
-        code: 'hd',
+        code: '720P',
         tier: OnlineQualityTier.high,
       );
     }
+    if (shortSide >= 440 || longSide >= 720) {
+      return const OnlineQualityBadge(
+        code: '480P',
+        tier: OnlineQualityTier.standard,
+      );
+    }
     return const OnlineQualityBadge(
-      code: 'sd',
+      code: '360P',
       tier: OnlineQualityTier.standard,
     );
+  }
+
+  /// Parses `#EXT-X-STREAM-INF:...RESOLUTION=WxH` declarations from an HLS
+  /// master playlist and returns the highest available resolution badge.
+  static OnlineQualityBadge? parseM3u8BestResolution(String manifestText) {
+    if (manifestText.trim().isEmpty) return null;
+    var bestW = 0;
+    var bestH = 0;
+    for (final m in _reM3u8Resolution.allMatches(manifestText)) {
+      final w = int.tryParse(m.group(1) ?? '') ?? 0;
+      final h = int.tryParse(m.group(2) ?? '') ?? 0;
+      if (w >= 320 && h >= 240 && (w * h > bestW * bestH)) {
+        bestW = w;
+        bestH = h;
+      }
+    }
+    if (bestW <= 0 || bestH <= 0) return null;
+    return fromDecodedResolution(bestW, bestH);
+  }
+
+  /// Extracts an explicit resolution hint directly from a resolved video stream
+  /// URL path/query (e.g. `/1080p/index.m3u8`, `1920x1080.m3u8`).
+  static OnlineQualityBadge? extractFromStreamUrl(String streamUrl) {
+    final clean = streamUrl.trim();
+    if (clean.isEmpty) return null;
+    final dim = _reUrlDimensions.firstMatch(clean);
+    if (dim != null) {
+      final w = int.tryParse(dim.group(1) ?? '') ?? 0;
+      final h = int.tryParse(dim.group(2) ?? '') ?? 0;
+      if (w >= 320 && h >= 240 && w <= 7680 && h <= 4320) {
+        return fromDecodedResolution(w, h);
+      }
+    }
+    if (_re4k.hasMatch(clean)) {
+      return const OnlineQualityBadge(
+        code: '4K',
+        tier: OnlineQualityTier.premium,
+      );
+    }
+    if (_re1080p.hasMatch(clean)) {
+      return const OnlineQualityBadge(
+        code: '1080P',
+        tier: OnlineQualityTier.high,
+      );
+    }
+    if (_re720p.hasMatch(clean)) {
+      return const OnlineQualityBadge(
+        code: '720P',
+        tier: OnlineQualityTier.high,
+      );
+    }
+    if (_re480p.hasMatch(clean)) {
+      return const OnlineQualityBadge(
+        code: '480P',
+        tier: OnlineQualityTier.standard,
+      );
+    }
+    return null;
   }
 
   /// Extracts a clarity / audio quality badge from an [OnlineResultPair].
@@ -489,10 +570,22 @@ abstract final class OnlineMediaQualityExtractor {
           tier: OnlineQualityTier.low,
         );
       }
+      if (_re720p.hasMatch(combined)) {
+        return const OnlineQualityBadge(
+          code: '720P',
+          tier: OnlineQualityTier.high,
+        );
+      }
       if (_reHd.hasMatch(combined)) {
         return const OnlineQualityBadge(
           code: 'hd',
           tier: OnlineQualityTier.high,
+        );
+      }
+      if (_re480p.hasMatch(combined)) {
+        return const OnlineQualityBadge(
+          code: '480P',
+          tier: OnlineQualityTier.standard,
         );
       }
       if (_reSd.hasMatch(combined)) {
@@ -585,3 +678,33 @@ abstract final class OnlineMediaQualityExtractor {
     return null;
   }
 }
+
+/// Session-level cache storing real probed or decoded video resolutions
+/// (`4K` / `1080P` / `720P` / `480P`) keyed by `sourceUuid::detailUrl`,
+/// shared between `OnlineDetailPage` and `VideoPlayerPage`.
+class OnlineProbedQualityNotifier
+    extends Notifier<Map<String, OnlineQualityBadge>> {
+  static String cacheKey(String sourceUuid, String detailUrl) =>
+      '${sourceUuid.trim()}::${detailUrl.trim()}';
+
+  @override
+  Map<String, OnlineQualityBadge> build() => const {};
+
+  void record({
+    required String sourceUuid,
+    required String detailUrl,
+    required OnlineQualityBadge badge,
+  }) {
+    final k = cacheKey(sourceUuid, detailUrl);
+    final prev = state[k];
+    if (prev != null && prev.code == badge.code && prev.tier == badge.tier) {
+      return;
+    }
+    state = {...state, k: badge};
+  }
+}
+
+final onlineProbedQualityCacheProvider = NotifierProvider<
+    OnlineProbedQualityNotifier, Map<String, OnlineQualityBadge>>(
+  OnlineProbedQualityNotifier.new,
+);

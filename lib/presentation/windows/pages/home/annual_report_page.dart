@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../application/providers/app_providers.dart';
 import '../../../../application/stats/annual_report_provider.dart';
+import '../../../../application/stats/media_activity_tracker.dart';
 import '../../../../core/constants/app_info.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../domain/entities/library_organization.dart';
@@ -38,6 +39,19 @@ class _AnnualReportPageState extends ConsumerState<AnnualReportPage> {
   AnnualReportRangeKind _rangeKind = AnnualReportRangeKind.year;
   int _selectedYear = DateTime.now().year;
   bool _exporting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        ref.read(mediaActivityTrackerProvider).flush().whenComplete(() {
+          if (mounted) ref.invalidate(annualReportProvider);
+        }),
+      );
+    });
+  }
 
   Future<void> _exportShareablePoster(
     AppLocalizations l10n,

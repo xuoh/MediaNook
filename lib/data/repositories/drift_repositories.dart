@@ -961,18 +961,18 @@ class DriftReadingProgressRepository implements ReadingProgressRepository {
     );
 
     if (itemRow != null) {
-      final deltaSec = existing == null
-          ? 30
-          : ((nowMs - existing.lastReadAt) ~/ 1000).clamp(0, 180);
-      if (deltaSec > 0 || becameCompleted) {
+      final advancedPage = pageIndex != (existing?.pageIndex ?? pageIndex);
+      if (advancedPage || becameCompleted) {
         try {
+          // Real active reading/playback duration is recorded precisely by
+          // `MediaActivityTracker` (foreground + 5-min idle guard for reading;
+          // continuous playback tracking for video/audio/TTS). Here we only
+          // record unit & completion milestones to prevent double-counting.
           await DriftLibraryOrganizationRepository(_db).recordActivity(
             dateKey: formatActivityDateKey(DateTime.now()),
             mediaType: MediaType.fromValue(itemRow.mediaType),
-            durationSec: deltaSec,
-            unitsCompleted: pageIndex != (existing?.pageIndex ?? pageIndex)
-                ? 1
-                : 0,
+            durationSec: 0,
+            unitsCompleted: advancedPage ? 1 : 0,
             worksCompleted: becameCompleted ? 1 : 0,
           );
         } catch (_) {}
@@ -2116,30 +2116,21 @@ class DriftOnlineReadingProgressRepository
           .write(companion);
     }
 
-    // Record online reading / watching / listening activity into the unified
-    // daily activity log so Annual Report & heatmaps include online sessions.
+    // Record online reading / watching / listening milestones into the unified
+    // daily activity log (precise active duration is logged by
+    // `MediaActivityTracker` so idle/background reading is never inflated).
     final clampedRatio = progressRatio.clamp(0.0, 1.0);
     final becameCompleted = clampedRatio >= 0.98 &&
         (existing == null || existing.progressRatio < 0.98);
-    int deltaSec;
-    if (existing == null) {
-      deltaSec = positionMs > 0 ? (positionMs ~/ 1000).clamp(30, 180) : 30;
-    } else {
-      final wallDelta = ((nowMs - existing.lastReadAt) ~/ 1000).clamp(0, 180);
-      final posDelta = positionMs > existing.positionMs
-          ? ((positionMs - existing.positionMs) ~/ 1000).clamp(0, 180)
-          : 0;
-      deltaSec = wallDelta > posDelta ? wallDelta : posDelta;
-    }
     final advancedUnit = existing != null &&
         (chapterIndex != existing.chapterIndex ||
             pageIndex != existing.pageIndex);
-    if (deltaSec > 0 || advancedUnit || becameCompleted) {
+    if (advancedUnit || becameCompleted) {
       try {
         await DriftLibraryOrganizationRepository(_db).recordActivity(
           dateKey: formatActivityDateKey(DateTime.now()),
           mediaType: mediaType,
-          durationSec: deltaSec,
+          durationSec: 0,
           unitsCompleted: advancedUnit ? 1 : 0,
           worksCompleted: becameCompleted ? 1 : 0,
         );
@@ -2205,6 +2196,34 @@ class DriftOnlineReadingProgressRepository
         updatedAt: Value(nowMs),
       ),
     );
+  }
+
+  @override
+  Future<int> clearProgressBatch(
+    List<({String sourceUuid, String workKey})> entries,
+  ) async {
+    if (entries.isEmpty) return 0;
+    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    return _db.transaction(() async {
+      var affected = 0;
+      for (final entry in entries) {
+        final count = await (_db.update(_db.onlineReadingProgressTable)
+              ..where(
+                (t) =>
+                    t.sourceUuid.equals(entry.sourceUuid) &
+                    t.workKey.equals(entry.workKey) &
+                    t.isDeleted.equals(false),
+              ))
+            .write(
+          OnlineReadingProgressTableCompanion(
+            isDeleted: const Value(true),
+            updatedAt: Value(nowMs),
+          ),
+        );
+        affected += count;
+      }
+      return affected;
+    });
   }
 
   @override

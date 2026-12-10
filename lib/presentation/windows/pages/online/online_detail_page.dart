@@ -161,6 +161,9 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
         _loading = false;
       });
       unawaited(_refreshCachedChapterSet(fetched));
+      if (fetched.source.mediaType == MediaType.video) {
+        unawaited(_probeAvailableVideoResolutions());
+      }
     } catch (e) {
       if (gen != _loadGen || !mounted) return;
       final l10n = AppLocalizations.of(context);
@@ -688,8 +691,105 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
         setState(() => _searchingMoreSources = false);
       }
       onUpdated?.call();
+      if (_activeItem.mediaType == MediaType.video) {
+        unawaited(_probeAvailableVideoResolutions());
+      }
     }
     return addedCount;
+  }
+
+  final Set<String> _probedSourceKeys = <String>{};
+
+  Future<void> _probeAvailableVideoResolutions() async {
+    if (!mounted) return;
+    if (WidgetsBinding.instance.runtimeType.toString().contains('Test')) return;
+    if (_activeItem.mediaType != MediaType.video) return;
+
+    final cache = ref.read(onlineProbedQualityCacheProvider);
+    final candidates = <OnlineResultPair>[];
+    for (final pair in _availableSources) {
+      if (candidates.length >= 8) break;
+      if (pair.source.engineType == OnlineSourceEngineType.iptvLive) continue;
+      final k = OnlineProbedQualityNotifier.cacheKey(
+        pair.source.uuid,
+        pair.item.detailUrl,
+      );
+      if (cache.containsKey(k) || !_probedSourceKeys.add(k)) continue;
+      candidates.add(pair);
+    }
+    if (candidates.isEmpty) return;
+
+    final service = ref.read(onlineSourceServiceProvider);
+    final hlsProxy = ref.read(hlsStreamProxyServiceProvider);
+    final proxy = ref
+        .read(appSettingsProvider)
+        .asData
+        ?.value
+        .videoScraperSettings
+        .httpProxy;
+
+    Future<void> probeOne(OnlineResultPair pair) async {
+      try {
+        OnlineChapter? firstEp;
+        if (_isActivePair(pair) && (_detail?.chapters.isNotEmpty ?? false)) {
+          firstEp = _detail!.chapters.first;
+        } else {
+          final d = await service
+              .fetchDetailAndToc(
+                source: pair.source,
+                item: pair.item,
+                httpProxy: proxy,
+              )
+              .timeout(const Duration(seconds: 6));
+          if (d.chapters.isNotEmpty) firstEp = d.chapters.first;
+        }
+        if (firstEp == null || !mounted) return;
+        final stream = await service
+            .resolveStream(
+              source: pair.source,
+              chapter: firstEp,
+              httpProxy: proxy,
+            )
+            .timeout(const Duration(seconds: 6));
+        if (!mounted) return;
+        final url = stream.streamUrl.trim();
+        if (url.isEmpty) return;
+
+        OnlineQualityBadge? badge =
+            OnlineMediaQualityExtractor.extractFromStreamUrl(url);
+        if (badge == null && (stream.isHlsStream || hlsProxy.isHlsUrl(url))) {
+          final manifest = await service
+              .fetchText(url: url, headers: stream.headers, httpProxy: proxy)
+              .timeout(const Duration(seconds: 5));
+          if (manifest != null && manifest.isNotEmpty) {
+            badge = OnlineMediaQualityExtractor.parseM3u8BestResolution(
+              manifest,
+            );
+          }
+        }
+        if (badge != null && mounted) {
+          ref.read(onlineProbedQualityCacheProvider.notifier).record(
+                sourceUuid: pair.source.uuid,
+                detailUrl: pair.item.detailUrl,
+                badge: badge,
+              );
+        }
+      } catch (_) {}
+    }
+
+    const maxConcurrency = 2;
+    var cursor = 0;
+    Future<void> worker() async {
+      while (mounted && cursor < candidates.length) {
+        final target = candidates[cursor++];
+        await probeOne(target);
+      }
+    }
+
+    await Future.wait([
+      for (var i = 0; i < maxConcurrency && i < candidates.length; i++)
+        worker(),
+    ]);
   }
 
   String _localizedQualityLabel(
@@ -706,7 +806,18 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
         _ => badge.code,
       };
 
-  OnlineQualityBadge? _qualityBadgeFor(OnlineResultPair pair) {
+  OnlineQualityBadge? _qualityBadgeFor(
+    OnlineResultPair pair, {
+    Map<String, OnlineQualityBadge>? probedCache,
+  }) {
+    final Map<String, OnlineQualityBadge> cache =
+        probedCache ?? ref.read(onlineProbedQualityCacheProvider);
+    final hit = cache[OnlineProbedQualityNotifier.cacheKey(
+      pair.source.uuid,
+      pair.item.detailUrl,
+    )];
+    if (hit != null) return hit;
+
     final settings = ref.read(appSettingsProvider).asData?.value;
     final prefQuality =
         settings?.onlineSourceSettings.preferredAudioQuality ??
@@ -1668,8 +1779,14 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
                                   if (i > 0) const SizedBox(width: 8),
                                   Builder(
                                     builder: (_) {
+                                      final probedCache = ref.watch(
+                                        onlineProbedQualityCacheProvider,
+                                      );
                                       final pair = _availableSources[i];
-                                      final qBadge = _qualityBadgeFor(pair);
+                                      final qBadge = _qualityBadgeFor(
+                                        pair,
+                                        probedCache: probedCache,
+                                      );
                                       return _SourceSwitchChip(
                                         key: Key('online_detail_source_chip_$i'),
                                         label: pair.source.name,

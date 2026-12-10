@@ -1221,6 +1221,32 @@
   "onlineHistoryEmptyTitle": "No Online History Yet",
   "onlineHistoryEmptySubtitle": "Reading online books/comics or playing online videos/audio automatically saves progress here for quick resume",
   "onlineHistoryClearAll": "Clear History",
+  "onlineHistorySelectDeleteBtn": "Select & Delete",
+  "onlineHistoryDeleteSelectedBtn": "Delete Selected ({count})",
+  "@onlineHistoryDeleteSelectedBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onlineHistoryDeleteSelectedConfirmTitle": "Delete Selected Online History",
+  "onlineHistoryDeleteSelectedConfirmBody": "Delete the {count} selected online history entries? (Online favorites and local library are unaffected.)",
+  "@onlineHistoryDeleteSelectedConfirmBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onlineHistoryDeletedSelectedToast": "Deleted {count} online history entries",
+  "@onlineHistoryDeletedSelectedToast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "onlineHistoryClearConfirmTitle": "Clear Online History",
   "onlineHistoryClearConfirmBody": "This clears online reading, watching, and listening history for the current filter (favorites and local library are unaffected).",
   "onlineHistoryRemovedToast": "Removed from online history",
@@ -1873,6 +1899,14 @@
       }
     }
   },
+  "vpOsdAutoDanmakuLoaded": "Auto-matched {count} danmaku",
+  "@vpOsdAutoDanmakuLoaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "vpOsdAutoNextEpisode": "Playing next episode...",
   "vpOsdSpeed": "Speed {speed}",
   "@vpOsdSpeed": {
@@ -2238,6 +2272,27 @@
   "vpDlgDirectUrlPlaceholder": "Or paste a direct danmaku URL (XML / JSON / ASS)...",
   "vpDlgLoadDirectBtn": "Load URL",
   "vpDlgParsingDanmaku": "Parsing danmaku data...",
+  "vpDlgSearchingDanmaku": "Matching & searching online danmaku...",
+  "vpDlgTestDanmakuBtn": "Test",
+  "vpDlgTestDanmakuOk": "Connected ({seconds}s · {count} results)",
+  "@vpDlgTestDanmakuOk": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDlgTestDanmakuFail": "Connection failed: {error}",
+  "@vpDlgTestDanmakuFail": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "vpDlgDanmakuEmptyNoSource": "No online danmaku sources configured. Click Manage Sources above or load a local/direct file.",
   "vpDlgDanmakuEmptyNoMatch": "No matches found. Try simplifying the title and searching again.",
   "vpDlgLoadBtn": "Load",
@@ -3260,5 +3315,36 @@
   },
   "statsSavePosterDialogTitle": "Choose Save Location for Annual Report Image",
   "detachTabToNewWindow": "Open in Independent Window",
-  "detachTabDragHint": "Release to open in a new window"
+  "detachTabDragHint": "Release to open in a new window",
+  "vpFilterAdsTitle": "Auto-Filter Spliced Ads",
+  "vpFilterAdsSubtitle": "Strip discontinuous HLS ad blocks to prevent timeline resets",
+  "vpOsdFilterAdsOn": "HLS ad filter enabled (takes effect on next play)",
+  "vpOsdFilterAdsOff": "HLS ad filter disabled",
+  "vpOsdAdsFiltered": "Filtered {count} spliced ad block(s) (~{seconds}s)",
+  "@vpOsdAdsFiltered": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "seconds": { "type": "int" }
+    }
+  },
+  "vpRestoreJumpPositionBtn": "Jump back to {time}",
+  "@vpRestoreJumpPositionBtn": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "audioQualityMenuTitle": "Switch Online Quality",
+  "audioQualitySwitching": "Switching audio quality…",
+  "audioQualitySwitchedToast": "Switched to {quality} at current position",
+  "@audioQualitySwitchedToast": {
+    "placeholders": {
+      "quality": { "type": "String" }
+    }
+  },
+  "audioQualitySingleRateNotice": "This source only offers a single fixed bitrate; enable an LX Music script or switch sources",
+  "audioQualityOptionAuto": "Auto (Best)",
+  "audioQualityOptionHiRes": "Hi-Res (24-bit)",
+  "audioQualityOptionFlac": "Lossless FLAC",
+  "audioQualityOption320k": "High 320k",
+  "audioQualityOption128k": "Standard 128k"
 }

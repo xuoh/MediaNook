@@ -39,10 +39,24 @@ class ActiveDanmakuItem {
 class DanmakuTimelineEngine {
   DanmakuTimelineEngine({
     List<DanmakuComment> comments = const [],
-  }) : _comments = List<DanmakuComment>.of(comments)
-          ..sort((a, b) => a.timeSec.compareTo(b.timeSec));
+  }) : _comments = _ensureSortedCopy(comments);
 
   static const double _fixedDurationSec = 4.2;
+
+  static List<DanmakuComment> _ensureSortedCopy(List<DanmakuComment> source) {
+    if (source.length <= 1) return List<DanmakuComment>.of(source);
+    var sorted = true;
+    for (var i = 1; i < source.length; i++) {
+      if (source[i].timeSec < source[i - 1].timeSec) {
+        sorted = false;
+        break;
+      }
+    }
+    if (sorted) return source;
+    final copy = List<DanmakuComment>.of(source)
+      ..sort((a, b) => a.timeSec.compareTo(b.timeSec));
+    return copy;
+  }
 
   List<DanmakuComment> _comments;
   int _cursor = 0;
@@ -51,10 +65,10 @@ class DanmakuTimelineEngine {
 
   List<DanmakuComment> get comments => _comments;
   List<ActiveDanmakuItem> get activeItems => List.unmodifiable(_active);
+  List<ActiveDanmakuItem> get _activeInternal => _active;
 
   void setComments(List<DanmakuComment> next, {double currentTimeSec = 0.0}) {
-    _comments = List<DanmakuComment>.of(next)
-      ..sort((a, b) => a.timeSec.compareTo(b.timeSec));
+    _comments = _ensureSortedCopy(next);
     seekTo(currentTimeSec);
   }
 
@@ -243,11 +257,35 @@ class _DanmakuOverlayState extends State<DanmakuOverlay>
   late final Ticker _ticker = createTicker(_onTick);
   final ValueNotifier<int> _paintVersion = ValueNotifier<int>(0);
   final Map<String, double> _widthCache = <String, double>{};
+  final Map<ActiveDanmakuItem, _CachedDanmakuPainters> _painterCache =
+      <ActiveDanmakuItem, _CachedDanmakuPainters>{};
 
   Size _lastSize = Size.zero;
   double _smoothClockSec = 0.0;
   Duration _lastTickElapsed = Duration.zero;
   double _lastStreamPosSec = 0.0;
+
+  void _clearPainterCache() {
+    for (final cached in _painterCache.values) {
+      cached.dispose();
+    }
+    _painterCache.clear();
+  }
+
+  void _prunePainterCache() {
+    if (_painterCache.isEmpty) return;
+    final active = _engine._activeInternal;
+    if (active.isEmpty) {
+      _clearPainterCache();
+      return;
+    }
+    final activeSet = active.toSet();
+    _painterCache.removeWhere((item, cached) {
+      if (activeSet.contains(item)) return false;
+      cached.dispose();
+      return true;
+    });
+  }
 
   @override
   void initState() {
@@ -267,6 +305,7 @@ class _DanmakuOverlayState extends State<DanmakuOverlay>
     }
     if (!identical(oldWidget.comments, widget.comments)) {
       _widthCache.clear();
+      _clearPainterCache();
       _engine.setComments(
         widget.comments,
         currentTimeSec: _smoothClockSec + widget.timeOffsetSec,
@@ -275,12 +314,20 @@ class _DanmakuOverlayState extends State<DanmakuOverlay>
     }
     if (oldWidget.settings.danmakuFontSize != widget.settings.danmakuFontSize) {
       _widthCache.clear();
+      _clearPainterCache();
+    } else if ((oldWidget.settings.danmakuOpacity -
+                widget.settings.danmakuOpacity)
+            .abs() >
+        0.001) {
+      _clearPainterCache();
     }
     if (!widget.settings.danmakuEnabled) {
+      _clearPainterCache();
       _engine.clearActive();
       _paintVersion.value++;
     }
     if (oldWidget.timeOffsetSec != widget.timeOffsetSec) {
+      _clearPainterCache();
       _engine.seekTo(_smoothClockSec + widget.timeOffsetSec);
       _paintVersion.value++;
     }
@@ -335,6 +382,7 @@ class _DanmakuOverlayState extends State<DanmakuOverlay>
         settings: widget.settings,
         measureWidth: _measureCommentWidth,
       );
+      _prunePainterCache();
       _paintVersion.value++;
     }
   }
@@ -357,6 +405,7 @@ class _DanmakuOverlayState extends State<DanmakuOverlay>
       maxLines: 1,
     )..layout();
     final w = tp.width + 8.0;
+    tp.dispose();
     _widthCache[key] = w;
     return w;
   }
@@ -364,6 +413,7 @@ class _DanmakuOverlayState extends State<DanmakuOverlay>
   @override
   void dispose() {
     widget.positionListenable.removeListener(_syncStreamPos);
+    _clearPainterCache();
     _ticker.dispose();
     _paintVersion.dispose();
     super.dispose();
@@ -384,6 +434,7 @@ class _DanmakuOverlayState extends State<DanmakuOverlay>
               painter: _DanmakuPainter(
                 repaint: _paintVersion,
                 engine: _engine,
+                painterCache: _painterCache,
                 clockGetter: () => _smoothClockSec + widget.timeOffsetSec,
                 settings: widget.settings,
               ),
@@ -395,21 +446,86 @@ class _DanmakuOverlayState extends State<DanmakuOverlay>
   }
 }
 
+class _CachedDanmakuPainters {
+  _CachedDanmakuPainters({
+    required this.stroke,
+    required this.fill,
+  });
+
+  final TextPainter stroke;
+  final TextPainter fill;
+
+  void dispose() {
+    stroke.dispose();
+    fill.dispose();
+  }
+}
+
 class _DanmakuPainter extends CustomPainter {
   _DanmakuPainter({
     required super.repaint,
     required this.engine,
+    required this.painterCache,
     required this.clockGetter,
     required this.settings,
   });
 
   final DanmakuTimelineEngine engine;
+  final Map<ActiveDanmakuItem, _CachedDanmakuPainters> painterCache;
   final double Function() clockGetter;
   final VideoPlayerSettings settings;
 
+  _CachedDanmakuPainters _obtainPainters(
+    ActiveDanmakuItem item,
+    double fontSize,
+    double opacity,
+  ) {
+    final existing = painterCache[item];
+    if (existing != null) return existing;
+
+    final baseColor = Color(item.comment.colorArgb).withValues(alpha: opacity);
+    final strokePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.6
+      ..strokeJoin = StrokeJoin.round
+      ..color = Colors.black.withValues(alpha: opacity * 0.85);
+
+    final strokeTp = TextPainter(
+      text: TextSpan(
+        text: item.comment.text,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w600,
+          fontFamily: 'Microsoft YaHei UI',
+          foreground: strokePaint,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+
+    final fillTp = TextPainter(
+      text: TextSpan(
+        text: item.comment.text,
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w600,
+          fontFamily: 'Microsoft YaHei UI',
+          color: baseColor,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+
+    final created = _CachedDanmakuPainters(stroke: strokeTp, fill: fillTp);
+    painterCache[item] = created;
+    return created;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final active = engine.activeItems;
+    final active = engine._activeInternal;
     if (active.isEmpty || size.isEmpty) return;
 
     final nowSec = clockGetter();
@@ -429,42 +545,10 @@ class _DanmakuPainter extends CustomPainter {
       }
       if (y < 0 || y + laneHeight > size.height) continue;
 
-      final baseColor = Color(item.comment.colorArgb).withValues(alpha: opacity);
-      final strokePaint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6
-        ..strokeJoin = StrokeJoin.round
-        ..color = Colors.black.withValues(alpha: opacity * 0.85);
-
-      final strokeTp = TextPainter(
-        text: TextSpan(
-          text: item.comment.text,
-          style: TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w600,
-            fontFamily: 'Microsoft YaHei UI',
-            foreground: strokePaint,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-      strokeTp.paint(canvas, Offset(x, y));
-
-      final fillTp = TextPainter(
-        text: TextSpan(
-          text: item.comment.text,
-          style: TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w600,
-            fontFamily: 'Microsoft YaHei UI',
-            color: baseColor,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-      fillTp.paint(canvas, Offset(x, y));
+      final painters = _obtainPainters(item, fontSize, opacity);
+      final pos = Offset(x, y);
+      painters.stroke.paint(canvas, pos);
+      painters.fill.paint(canvas, pos);
     }
   }
 

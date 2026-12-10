@@ -13,6 +13,7 @@ import '../audio_player/audio_playback_controller.dart';
 import '../online/online_chapter_cache.dart';
 import '../online/online_reader_adapters.dart';
 import '../providers/app_providers.dart';
+import '../stats/media_activity_tracker.dart';
 import 'media_reader_opener.dart';
 import 'reflow_paginator.dart';
 import 'speech_chunks.dart';
@@ -120,10 +121,24 @@ class TtsPlaybackController extends Notifier<TtsPlaybackState> {
   bool _switchingBook = false;
   bool _rateTouched = false;
   bool _volumeTouched = false;
+  int _activityToken = 0;
 
   @override
   TtsPlaybackState build() {
+    final tracker = ref.read(mediaActivityTrackerProvider);
+    listenSelf((prev, next) {
+      if (next.playing && _activityToken == 0) {
+        _activityToken = tracker.startPlaybackSession(MediaType.book);
+      } else if (!next.playing && _activityToken != 0) {
+        tracker.endSession(_activityToken);
+        _activityToken = 0;
+      }
+    });
     ref.onDispose(() {
+      if (_activityToken != 0) {
+        tracker.endSession(_activityToken);
+        _activityToken = 0;
+      }
       _invalidate();
       _timer?.cancel();
       unawaited(_book?.close());

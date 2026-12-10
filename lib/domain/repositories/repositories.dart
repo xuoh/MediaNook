@@ -311,6 +311,12 @@ abstract interface class OnlineReadingProgressRepository {
     required String workKey,
   });
 
+  /// Soft-deletes multiple online history records atomically in a single
+  /// transaction and returns the number of rows affected.
+  Future<int> clearProgressBatch(
+    List<({String sourceUuid, String workKey})> entries,
+  );
+
   Future<void> clearAllProgress({MediaType? mediaType});
 }
 

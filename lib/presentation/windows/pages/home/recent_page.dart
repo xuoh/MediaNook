@@ -17,6 +17,7 @@ import '../../widgets/media_poster_card.dart';
 import '../../widgets/modern_ui.dart';
 import '../online/online_cover_image.dart';
 import '../online/online_detail_page.dart';
+import '../online/online_history_batch_bar.dart';
 import '../online/online_source_manager_dialog.dart';
 
 enum RecentPageScope { localRead, recentlyAdded, online }
@@ -43,13 +44,69 @@ class RecentPage extends ConsumerStatefulWidget {
 class _RecentPageState extends ConsumerState<RecentPage> {
   late RecentPageScope _scope = widget.initialScope;
   MediaType? _addedTypeFilter;
+  bool _onlineSelectionMode = false;
+  final Set<String> _selectedOnlineKeys = <String>{};
 
   @override
   void didUpdateWidget(covariant RecentPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialScope != widget.initialScope) {
       _scope = widget.initialScope;
+      _onlineSelectionMode = false;
+      _selectedOnlineKeys.clear();
     }
+  }
+
+  void _toggleOnlineSelectionMode() {
+    setState(() {
+      _onlineSelectionMode = !_onlineSelectionMode;
+      if (!_onlineSelectionMode) {
+        _selectedOnlineKeys.clear();
+      }
+    });
+  }
+
+  void _toggleOnlineItemSelected(String key) {
+    setState(() {
+      if (_selectedOnlineKeys.contains(key)) {
+        _selectedOnlineKeys.remove(key);
+      } else {
+        _selectedOnlineKeys.add(key);
+      }
+    });
+  }
+
+  Future<void> _confirmDeleteSelectedOnline(
+    BuildContext context,
+    List<OnlineReadingProgress> visibleItems,
+  ) async {
+    final targets = visibleItems
+        .where((e) => _selectedOnlineKeys.contains(onlineHistoryCompositeKey(e)))
+        .toList();
+    if (targets.isEmpty) return;
+    final confirmed =
+        await confirmDeleteSelectedOnlineHistory(context, targets.length);
+    if (!confirmed || !context.mounted) return;
+    final deleted = await ref
+        .read(onlineReadingProgressRepositoryProvider)
+        .clearProgressBatch([
+      for (final item in targets)
+        (sourceUuid: item.sourceUuid, workKey: item.workKey),
+    ]);
+    if (!mounted || !context.mounted) return;
+    setState(() {
+      _selectedOnlineKeys.clear();
+      _onlineSelectionMode = false;
+    });
+    final l10n = AppLocalizations.of(context);
+    showModernToast(
+      context,
+      title: l10n.onlineSectionHistory,
+      message: l10n.onlineHistoryDeletedSelectedToast(
+        deleted > 0 ? deleted : targets.length,
+      ),
+      severity: ModernToastSeverity.success,
+    );
   }
 
   Future<void> _confirmClearAll(BuildContext context) async {
@@ -86,6 +143,12 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     if (confirmed != true) return;
     if (isOnline) {
       await ref.read(onlineReadingProgressRepositoryProvider).clearAllProgress();
+      if (mounted) {
+        setState(() {
+          _onlineSelectionMode = false;
+          _selectedOnlineKeys.clear();
+        });
+      }
       if (!context.mounted) return;
       showModernToast(
         context,
@@ -140,6 +203,11 @@ class _RecentPageState extends ConsumerState<RecentPage> {
         const <MediaItemWithProgress>[];
     final onlineItems =
         onlineHistoryAsync.asData?.value ?? const <OnlineReadingProgress>[];
+    final visibleOnlineKeys = {
+      for (final item in onlineItems) onlineHistoryCompositeKey(item),
+    };
+    final activeSelectedOnlineKeys =
+        _selectedOnlineKeys.intersection(visibleOnlineKeys);
     final canClear = (_scope == RecentPageScope.localRead && localCount > 0) ||
         (_scope == RecentPageScope.online && onlineItems.isNotEmpty);
     final headerTitle = switch (_scope) {
@@ -177,7 +245,13 @@ class _RecentPageState extends ConsumerState<RecentPage> {
                     key: const Key('recent_scope_segmented'),
                     value: _scope,
                     compact: true,
-                    onChanged: (s) => setState(() => _scope = s),
+                    onChanged: (s) => setState(() {
+                      _scope = s;
+                      if (s != RecentPageScope.online) {
+                        _onlineSelectionMode = false;
+                        _selectedOnlineKeys.clear();
+                      }
+                    }),
                     options: [
                       ModernOption(
                         value: RecentPageScope.localRead,
@@ -205,18 +279,57 @@ class _RecentPageState extends ConsumerState<RecentPage> {
                 ],
               ),
               if (canClear)
-                ModernPillButton(
-                  icon: AppIcons.delete,
-                  label: _scope == RecentPageScope.online
-                      ? l10n.onlineHistoryClearAll
-                      : l10n.clearHistory,
-                  compact: true,
-                  variant: ModernButtonVariant.subtle,
-                  onPressed: () => _confirmClearAll(context),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (_scope == RecentPageScope.online)
+                      ModernPillButton(
+                        key: const Key('recent_online_select_delete_btn'),
+                        icon: _onlineSelectionMode
+                            ? AppIcons.close
+                            : AppIcons.checkboxMultiple,
+                        label: _onlineSelectionMode
+                            ? l10n.cancel
+                            : l10n.onlineHistorySelectDeleteBtn,
+                        compact: true,
+                        variant: _onlineSelectionMode
+                            ? ModernButtonVariant.primary
+                            : ModernButtonVariant.subtle,
+                        onPressed: _toggleOnlineSelectionMode,
+                      ),
+                    ModernPillButton(
+                      key: const Key('recent_online_clear_all_btn'),
+                      icon: AppIcons.delete,
+                      label: _scope == RecentPageScope.online
+                          ? l10n.onlineHistoryClearAll
+                          : l10n.clearHistory,
+                      compact: true,
+                      variant: ModernButtonVariant.subtle,
+                      onPressed: () => _confirmClearAll(context),
+                    ),
+                  ],
                 ),
             ],
           ),
         ),
+        if (_scope == RecentPageScope.online &&
+            _onlineSelectionMode &&
+            onlineItems.isNotEmpty)
+          OnlineHistoryBatchBar(
+            selectedCount: activeSelectedOnlineKeys.length,
+            totalCount: onlineItems.length,
+            onSelectAll: () => setState(() {
+              _selectedOnlineKeys
+                ..clear()
+                ..addAll(visibleOnlineKeys);
+            }),
+            onClearSelection: () => setState(() => _selectedOnlineKeys.clear()),
+            onDeleteSelected: () =>
+                _confirmDeleteSelectedOnline(context, onlineItems),
+            onExit: _toggleOnlineSelectionMode,
+          ),
         if (_scope == RecentPageScope.recentlyAdded)
           Padding(
             padding: const EdgeInsets.fromLTRB(32, 0, 32, 12),
@@ -272,6 +385,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
                 l10n,
                 onlineItems,
                 sourceMap,
+                activeSelectedOnlineKeys,
               ),
             RecentPageScope.recentlyAdded => dashboardAsync.when(
                 loading: () => const ModernPosterGridSkeleton(count: 10),
@@ -400,6 +514,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     AppLocalizations l10n,
     List<OnlineReadingProgress> items,
     Map<String, OnlineRuleSource> sourceMap,
+    Set<String> selectedKeys,
   ) {
     if (items.isEmpty) {
       return EmptyStateView(
@@ -410,6 +525,7 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     }
 
     return GridView.builder(
+      key: const Key('recent_online_history_grid'),
       padding: const EdgeInsets.fromLTRB(32, 6, 32, 32),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 224,
@@ -421,10 +537,16 @@ class _RecentPageState extends ConsumerState<RecentPage> {
       itemBuilder: (context, index) {
         final item = items[index];
         final src = sourceMap[item.sourceUuid];
+        final key = onlineHistoryCompositeKey(item);
         return _RecentOnlineCard(
+          key: Key('recent_online_card_$index'),
           progress: item,
           source: src,
-          onTap: () => _openOnlineEntry(item, sourceMap),
+          selectionMode: _onlineSelectionMode,
+          selected: selectedKeys.contains(key),
+          onTap: _onlineSelectionMode
+              ? () => _toggleOnlineItemSelected(key)
+              : () => _openOnlineEntry(item, sourceMap),
           onRemove: () async {
             await ref
                 .read(onlineReadingProgressRepositoryProvider)
@@ -441,16 +563,21 @@ class _RecentPageState extends ConsumerState<RecentPage> {
 
 class _RecentOnlineCard extends StatefulWidget {
   const _RecentOnlineCard({
+    super.key,
     required this.progress,
     required this.source,
     required this.onTap,
     required this.onRemove,
+    this.selectionMode = false,
+    this.selected = false,
   });
 
   final OnlineReadingProgress progress;
   final OnlineRuleSource? source;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final bool selectionMode;
+  final bool selected;
 
   @override
   State<_RecentOnlineCard> createState() => _RecentOnlineCardState();
@@ -487,12 +614,16 @@ class _RecentOnlineCardState extends State<_RecentOnlineCard> {
                   color: pal.surface2,
                   borderRadius: AppRadii.mdAll,
                   border: Border.all(
-                    color: _hovered
-                        ? pal.accent.withValues(alpha: 0.45)
-                        : pal.borderSubtle,
+                    color: widget.selected
+                        ? pal.accent
+                        : (_hovered
+                            ? pal.accent.withValues(alpha: 0.45)
+                            : pal.borderSubtle),
+                    width: widget.selected ? 2.0 : 1.0,
                   ),
-                  boxShadow:
-                      _hovered ? pal.hoverShadow() : pal.restingShadow(),
+                  boxShadow: widget.selected
+                      ? pal.restingShadow(tint: pal.accent)
+                      : (_hovered ? pal.hoverShadow() : pal.restingShadow()),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Stack(
@@ -509,6 +640,12 @@ class _RecentOnlineCardState extends State<_RecentOnlineCard> {
                       mediaType: p.mediaType,
                       iconSize: 34,
                     ),
+                    if (widget.selected)
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: pal.accent.withValues(alpha: 0.14),
+                        ),
+                      ),
                     Positioned(
                       top: 8,
                       left: 8,
@@ -531,7 +668,15 @@ class _RecentOnlineCardState extends State<_RecentOnlineCard> {
                         ),
                       ),
                     ),
-                    if (_hovered)
+                    if (widget.selectionMode)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: OnlineHistorySelectionBadge(
+                          selected: widget.selected,
+                        ),
+                      )
+                    else if (_hovered)
                       Positioned(
                         top: 6,
                         right: 6,

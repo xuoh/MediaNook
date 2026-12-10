@@ -17,6 +17,7 @@ import '../../../../application/library/library_controller.dart';
 import '../../../../application/online/online_chapter_cache.dart';
 import '../../../../application/online/online_reader_adapters.dart';
 import '../../../../application/providers/app_providers.dart';
+import '../../../../application/stats/media_activity_tracker.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/utils/natural_sort.dart';
 import '../../../../data/parsers/comic_content_provider.dart';
@@ -422,10 +423,26 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
   ComicReaderSettings get _effectiveSettings =>
       _perItemSettings ?? _cachedGlobalComicSettings;
 
+  MediaActivityTracker? _activityTracker;
+  int _activitySessionToken = 0;
+
+  void _syncActivitySession() {
+    final tracker = _activityTracker;
+    if (tracker == null) return;
+    final active = _isHostedTab && widget.isActiveTab && !_loading && _error == null;
+    if (active && _activitySessionToken == 0) {
+      _activitySessionToken = tracker.startReadingSession(MediaType.comic);
+    } else if (!active && _activitySessionToken != 0) {
+      tracker.endSession(_activitySessionToken);
+      _activitySessionToken = 0;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     if (!_isHostedTab) return;
+    _activityTracker = ref.read(mediaActivityTrackerProvider);
     HardwareKeyboard.instance.addHandler(_handleHardwareKey);
     _progressRepo =
         _isOnlineMode ? null : ref.read(readingProgressRepositoryProvider);
@@ -437,7 +454,9 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
             const ComicReaderSettings();
     _chapterIndex = widget.initialChapterIndex
         .clamp(0, widget.chapters.isEmpty ? 0 : widget.chapters.length - 1);
-    _initSession();
+    _initSession().then((_) {
+      if (mounted) _syncActivitySession();
+    });
     if (!_isWidgetTest) {
       _readingClockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
         if (!mounted || !widget.isActiveTab || _loading || _error != null) {
@@ -453,8 +472,10 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
     super.didUpdateWidget(oldWidget);
     if (_isHostedTab && oldWidget.isActiveTab && !widget.isActiveTab) {
       _stopAutoScroll();
+      _syncActivitySession();
     }
     if (_isHostedTab && !oldWidget.isActiveTab && widget.isActiveTab) {
+      _syncActivitySession();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focusNode.requestFocus();
       });
@@ -1593,6 +1614,10 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
 
   @override
   void dispose() {
+    if (_activitySessionToken != 0) {
+      _activityTracker?.endSession(_activitySessionToken);
+      _activitySessionToken = 0;
+    }
     if (_isHostedTab) {
       HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
       _readingClockTimer?.cancel();

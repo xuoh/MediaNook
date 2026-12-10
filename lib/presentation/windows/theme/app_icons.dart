@@ -123,6 +123,7 @@ abstract final class AppIcons {
   static const IconData highlight = fi.FluentIcons.highlight_20_regular;
   static const IconData person = fi.FluentIcons.person_20_regular;
   static const IconData prohibited = fi.FluentIcons.prohibited_20_regular;
+  static const IconData shield = fi.FluentIcons.shield_20_regular;
 
   // Built-in video & audio player controls
   static const IconData subtitles = fi.FluentIcons.closed_caption_20_regular;

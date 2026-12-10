@@ -18,6 +18,7 @@ import '../../domain/entities/online_source_entities.dart';
 import '../../domain/entities/reader_settings.dart';
 import '../../domain/entities/reading_progress.dart';
 import '../providers/app_providers.dart';
+import '../stats/media_activity_tracker.dart';
 
 const Object _unsetObj = Object();
 
@@ -205,6 +206,8 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
   bool _handlingComplete = false;
   int _lyricLoadGeneration = 0;
   Future<void> _lyricLoadFuture = Future<void>.value();
+  MediaActivityTracker? _activityTracker;
+  int _activityPlaybackToken = 0;
 
   // Live audio quality metadata (combined from resolver hint + libmpv decoder).
   String? _currentResolvedQuality;
@@ -425,6 +428,18 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
         }
       },
     );
+    _activityTracker = ref.read(mediaActivityTrackerProvider);
+    listenSelf((prev, next) {
+      final tracker = _activityTracker;
+      if (tracker == null) return;
+      final active = next.isPlaying && next.hasActiveTrack && !next.isBuffering;
+      if (active && _activityPlaybackToken == 0) {
+        _activityPlaybackToken = tracker.startPlaybackSession(MediaType.audio);
+      } else if (!active && _activityPlaybackToken != 0) {
+        tracker.endSession(_activityPlaybackToken);
+        _activityPlaybackToken = 0;
+      }
+    });
     ref.onDispose(_disposeResources);
     return AudioPlaybackState(
       volume: init.volume,
@@ -439,6 +454,10 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
   }
 
   void _disposeResources() {
+    if (_activityPlaybackToken != 0) {
+      _activityTracker?.endSession(_activityPlaybackToken);
+      _activityPlaybackToken = 0;
+    }
     _progressTimer?.cancel();
     _sleepTicker?.cancel();
     for (final s in _subs) {
@@ -1202,6 +1221,267 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
 
   /// Latest resolved online audio stream URL (exposed for tests & diagnostics).
   String? get lastResolvedOnlineStreamUrl => _lastResolvedOnlineStreamUrl;
+
+  /// Re-resolves the active online audio track at [targetQuality] and seamlessly
+  /// seeks back to the current playback position without dropping queue state.
+  ///
+  /// When [persistDefault] is true, [targetQuality] is also saved into
+  /// `OnlineSourceSettings.preferredAudioQuality` for subsequent tracks.
+  Future<({
+    bool switched,
+    bool singleFixedRate,
+    String? resolvedBadge,
+    String? error,
+  })> switchOnlineAudioQuality(
+    OnlineAudioQuality targetQuality, {
+    bool persistDefault = true,
+  }) async {
+    final track = state.currentTrack;
+    if (track == null || !track.isOnline) {
+      return (
+        switched: false,
+        singleFixedRate: false,
+        resolvedBadge: state.audioQualityBadge,
+        error: null,
+      );
+    }
+
+    final settings = ref.read(appSettingsProvider).asData?.value;
+    final onlineCfg =
+        settings?.onlineSourceSettings ?? const OnlineSourceSettings();
+    final httpProxy = settings?.videoScraperSettings.httpProxy;
+    final followSystemProxy = onlineCfg.followSystemProxy;
+
+    if (persistDefault && onlineCfg.preferredAudioQuality != targetQuality) {
+      unawaited(
+        ref.read(appSettingsProvider.notifier).updateOnlineSourceSettings(
+              onlineCfg.copyWith(preferredAudioQuality: targetQuality),
+            ),
+      );
+    }
+
+    final sourceUuid = track.onlineSourceUuid?.trim() ?? '';
+    final chapterUrl = track.onlineChapterUrl?.trim() ?? '';
+    if (sourceUuid.isEmpty || chapterUrl.isEmpty) {
+      return (
+        switched: false,
+        singleFixedRate: true,
+        resolvedBadge: state.audioQualityBadge,
+        error: null,
+      );
+    }
+
+    final savedPos = state.position;
+    final wasPlaying = state.isPlaying;
+    final prevUrl = _lastResolvedOnlineStreamUrl;
+    final gen = ++_lyricLoadGeneration;
+
+    String resolvedUrl = '';
+    var resolvedHeaders = Map<String, String>.from(track.httpHeaders);
+    String? resolvedQuality;
+    var resolvedByLx = false;
+    var isHlsStream = false;
+    OnlineRuleSource? primarySource;
+    Object? resolveErr;
+
+    try {
+      primarySource = await ref
+          .read(onlineSourceRepositoryProvider)
+          .getByUuid(sourceUuid);
+      if (gen != _lyricLoadGeneration) {
+        return (
+          switched: false,
+          singleFixedRate: false,
+          resolvedBadge: state.audioQualityBadge,
+          error: null,
+        );
+      }
+      if (primarySource != null) {
+        final stream = await ref
+            .read(onlineSourceServiceProvider)
+            .resolveStream(
+              source: primarySource,
+              chapter: OnlineChapter(
+                index: track.trackNumber ?? 0,
+                title: track.title,
+                url: chapterUrl,
+              ),
+              preferredAudioQuality: targetQuality,
+              httpProxy: httpProxy,
+            );
+        if (gen != _lyricLoadGeneration) {
+          return (
+            switched: false,
+            singleFixedRate: false,
+            resolvedBadge: state.audioQualityBadge,
+            error: null,
+          );
+        }
+        resolvedUrl = stream.streamUrl.trim();
+        resolvedHeaders = {...resolvedHeaders, ...stream.headers};
+        resolvedQuality = stream.resolvedQuality;
+        resolvedByLx = stream.resolvedByLx;
+        isHlsStream = stream.isHlsStream;
+      }
+    } catch (e) {
+      resolveErr = e;
+    }
+
+    final canUseLx = onlineCfg.enableLxMusicResolver &&
+        onlineCfg.enableJsSandbox &&
+        primarySource != null &&
+        (primarySource.engineType == OnlineSourceEngineType.musicFree ||
+            primarySource.engineType == OnlineSourceEngineType.rule);
+    final wantsLxUpgrade = targetQuality == OnlineAudioQuality.flac ||
+        targetQuality == OnlineAudioQuality.flac24bit ||
+        targetQuality == OnlineAudioQuality.auto ||
+        (primarySource?.engineType == OnlineSourceEngineType.rule &&
+            targetQuality == OnlineAudioQuality.k320);
+
+    if (canUseLx && (resolvedUrl.isEmpty || wantsLxUpgrade)) {
+      final lxStream = await _tryResolveWithLxMusic(
+        primarySource: primarySource,
+        track: track,
+        preferredQuality: targetQuality,
+        httpProxy: httpProxy,
+        generation: gen,
+      );
+      if (gen != _lyricLoadGeneration) {
+        return (
+          switched: false,
+          singleFixedRate: false,
+          resolvedBadge: state.audioQualityBadge,
+          error: null,
+        );
+      }
+      if (lxStream != null && lxStream.streamUrl.trim().isNotEmpty) {
+        resolvedUrl = lxStream.streamUrl.trim();
+        resolvedHeaders = {...resolvedHeaders, ...lxStream.headers};
+        resolvedQuality = lxStream.resolvedQuality ?? resolvedQuality;
+        resolvedByLx = true;
+        isHlsStream = lxStream.isHlsStream;
+        resolveErr = null;
+      }
+    }
+
+    if (resolvedUrl.isEmpty) {
+      return (
+        switched: false,
+        singleFixedRate: false,
+        resolvedBadge: state.audioQualityBadge,
+        error: resolveErr != null ? '$resolveErr' : null,
+      );
+    }
+
+    // If a plain fixed-link rule source returned the exact same URL without LX
+    // multi-bitrate resolution, inform the user honestly.
+    final isSingleRateRule = primarySource != null &&
+        primarySource.engineType != OnlineSourceEngineType.musicFree &&
+        primarySource.engineType != OnlineSourceEngineType.lxMusic &&
+        !resolvedByLx &&
+        prevUrl != null &&
+        prevUrl == resolvedUrl &&
+        resolvedQuality == null;
+    if (isSingleRateRule) {
+      return (
+        switched: false,
+        singleFixedRate: true,
+        resolvedBadge: state.audioQualityBadge,
+        error: null,
+      );
+    }
+
+    _lastResolvedOnlineStreamUrl = resolvedUrl;
+    _currentResolvedQuality = resolvedQuality ?? targetQuality.value;
+    _currentResolvedByLx = resolvedByLx;
+    _currentMediaLocator = resolvedUrl;
+    _liveAudioCodec = null;
+    _liveSampleRate = null;
+    _liveSampleFormat = null;
+    _liveAudioBitrate = null;
+    _syncAudioQualityState();
+
+    if (_isWidgetTest) {
+      state = state.copyWith(
+        position: savedPos,
+        isPlaying: wasPlaying,
+        isBuffering: false,
+        errorMessage: null,
+      );
+      return (
+        switched: true,
+        singleFixedRate: false,
+        resolvedBadge: state.audioQualityBadge,
+        error: null,
+      );
+    }
+
+    try {
+      final cleanHeaders = _sanitizeHttpHeaders(resolvedHeaders);
+      var playbackUrl = resolvedUrl;
+      var playbackHeaders = cleanHeaders;
+      String? directProxy;
+      if (playbackUrl.startsWith('http://') ||
+          playbackUrl.startsWith('https://')) {
+        try {
+          final proxySvc = ref.read(hlsStreamProxyServiceProvider);
+          if (isHlsStream || proxySvc.isHlsUrl(playbackUrl)) {
+            playbackUrl = await proxySvc.registerHlsStream(
+              upstreamUrl: playbackUrl,
+              headers: cleanHeaders,
+              manualProxy: httpProxy,
+              followSystemProxy: followSystemProxy,
+            );
+            if (gen != _lyricLoadGeneration) {
+              return (
+                switched: false,
+                singleFixedRate: false,
+                resolvedBadge: state.audioQualityBadge,
+                error: null,
+              );
+            }
+            _activeProxyUrl = playbackUrl;
+            playbackHeaders = const {};
+          } else {
+            directProxy = proxySvc.resolveDirectProxyUrl(
+              targetUrl: playbackUrl,
+              manualProxy: httpProxy,
+              followSystemProxy: followSystemProxy,
+            );
+          }
+        } catch (_) {}
+      }
+
+      _pendingInitialSeek =
+          savedPos > const Duration(seconds: 1) ? savedPos : null;
+      _ensurePlayerInitialized();
+      final player = _player;
+      if (player != null) {
+        if (player.platform case final NativePlayer native) {
+          await native.setProperty('http-proxy', directProxy ?? '');
+        }
+        await player.open(
+          Media(playbackUrl, httpHeaders: playbackHeaders),
+          play: wasPlaying,
+        );
+        await player.setRate(state.playbackRate);
+        await player.setVolume(state.isMuted ? 0.0 : state.volume);
+      }
+      return (
+        switched: true,
+        singleFixedRate: false,
+        resolvedBadge: state.audioQualityBadge,
+        error: null,
+      );
+    } catch (e) {
+      return (
+        switched: false,
+        singleFixedRate: false,
+        resolvedBadge: state.audioQualityBadge,
+        error: '$e',
+      );
+    }
+  }
 
   Future<OnlineResolvedStream?> _tryResolveWithLxMusic({
     required OnlineRuleSource primarySource,

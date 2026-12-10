@@ -85,6 +85,11 @@ class DanmakuSourceConfig {
 
   String get normalizedBaseUrl => baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
 
+  /// Normalized server root for DandanPlay v2 endpoints; tolerates users
+  /// pasting a URL that already ends with `/api/v2`.
+  String get dandanPlayBaseUrl =>
+      normalizedBaseUrl.replaceFirst(RegExp(r'/api/v2$', caseSensitive: false), '');
+
   DanmakuSourceConfig copyWith({
     String? name,
     String? baseUrl,
@@ -152,6 +157,7 @@ class DanmakuMatchCandidate {
     required this.sourceName,
     this.commentUrl,
     this.shiftSec = 0.0,
+    this.isDirectMatch = false,
   });
 
   final String episodeId;
@@ -161,6 +167,53 @@ class DanmakuMatchCandidate {
   final String sourceName;
   final String? commentUrl;
   final double shiftSec;
+
+  /// `true` when returned by an authoritative direct-match endpoint (such as
+  /// DandanPlay `POST /api/v2/match`), as opposed to a broad keyword search.
+  final bool isDirectMatch;
+}
+
+final RegExp _danmakuSxxExxHint = RegExp(
+  r'(?:^|[\s._\-])S\d{1,2}E(\d{1,4})(?:$|[\s._\-])',
+  caseSensitive: false,
+);
+final RegExp _danmakuExplicitEpHint = RegExp(
+  r'(?:第\s*(\d{1,4})\s*[集话話期回]|(?:^|[\s._\-])EP?\s*(\d{1,4})(?:$|[\s._\-]))',
+  caseSensitive: false,
+);
+
+/// Extracts an explicit episode number hint from a video or episode title.
+int? extractDanmakuEpisodeNumber(String title) {
+  final se = _danmakuSxxExxHint.firstMatch(title);
+  if (se != null) return int.tryParse(se.group(1) ?? '');
+  final ep = _danmakuExplicitEpHint.firstMatch(title);
+  if (ep != null) return int.tryParse(ep.group(1) ?? ep.group(2) ?? '');
+  return null;
+}
+
+/// Stable-ranks [candidates] so direct matches and episodes matching the
+/// currently playing episode number appear first in picker lists.
+List<DanmakuMatchCandidate> rankDanmakuCandidatesForTitle(
+  List<DanmakuMatchCandidate> candidates,
+  String videoTitle,
+) {
+  if (candidates.length <= 1) return candidates;
+  final targetEp = extractDanmakuEpisodeNumber(videoTitle);
+  final direct = <DanmakuMatchCandidate>[];
+  final epHits = <DanmakuMatchCandidate>[];
+  final others = <DanmakuMatchCandidate>[];
+
+  for (final cand in candidates) {
+    if (cand.isDirectMatch) {
+      direct.add(cand);
+    } else if (targetEp != null &&
+        extractDanmakuEpisodeNumber(cand.episodeTitle) == targetEp) {
+      epHits.add(cand);
+    } else {
+      others.add(cand);
+    }
+  }
+  return [...direct, ...epHits, ...others];
 }
 
 /// Metadata describing an auto-discovered or user-selected local subtitle file.
@@ -354,6 +407,9 @@ class VideoPlayerSettings {
     this.hwdecMode = 'auto',
     this.screenshotDirectory = '',
     this.skipIntroOutroByWork = const {},
+    this.filterHlsAds = true,
+    this.pipWidth = 420.0,
+    this.pipHeight = 236.0,
   });
 
   final bool useBuiltInPlayer;
@@ -386,6 +442,9 @@ class VideoPlayerSettings {
   final String hwdecMode;
   final String screenshotDirectory;
   final Map<String, VideoSkipConfig> skipIntroOutroByWork;
+  final bool filterHlsAds;
+  final double pipWidth;
+  final double pipHeight;
 
   bool get hasOpenSubtitlesKey => openSubtitlesApiKey.trim().isNotEmpty;
   bool get hasCustomSubtitleApi => customSubtitleApiUrl.trim().isNotEmpty;
@@ -437,6 +496,9 @@ class VideoPlayerSettings {
     String? hwdecMode,
     String? screenshotDirectory,
     Map<String, VideoSkipConfig>? skipIntroOutroByWork,
+    bool? filterHlsAds,
+    double? pipWidth,
+    double? pipHeight,
   }) {
     return VideoPlayerSettings(
       useBuiltInPlayer: useBuiltInPlayer ?? this.useBuiltInPlayer,
@@ -474,6 +536,9 @@ class VideoPlayerSettings {
       screenshotDirectory: screenshotDirectory ?? this.screenshotDirectory,
       skipIntroOutroByWork:
           skipIntroOutroByWork ?? this.skipIntroOutroByWork,
+      filterHlsAds: filterHlsAds ?? this.filterHlsAds,
+      pipWidth: (pipWidth ?? this.pipWidth).clamp(320.0, 960.0),
+      pipHeight: (pipHeight ?? this.pipHeight).clamp(180.0, 540.0),
     );
   }
 
@@ -507,6 +572,9 @@ class VideoPlayerSettings {
             for (final e in skipIntroOutroByWork.entries)
               if (!e.value.isEmpty) e.key: e.value.toJson(),
           },
+        'filterHlsAds': filterHlsAds,
+        'pipWidth': pipWidth,
+        'pipHeight': pipHeight,
       };
 
   factory VideoPlayerSettings.fromJson(Map<String, dynamic> json) {
@@ -593,6 +661,11 @@ class VideoPlayerSettings {
       hwdecMode: normalizeHwdecMode(json['hwdecMode'] as String? ?? 'auto'),
       screenshotDirectory: json['screenshotDirectory'] as String? ?? '',
       skipIntroOutroByWork: skipMap,
+      filterHlsAds: json['filterHlsAds'] as bool? ?? true,
+      pipWidth: ((json['pipWidth'] as num?)?.toDouble() ?? 420.0)
+          .clamp(320.0, 960.0),
+      pipHeight: ((json['pipHeight'] as num?)?.toDouble() ?? 236.0)
+          .clamp(180.0, 540.0),
     );
   }
 }

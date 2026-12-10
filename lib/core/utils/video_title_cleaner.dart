@@ -52,20 +52,22 @@ final _noiseTokenPattern = RegExp(
   r'2160p|1080p|1080i|720p|480p|4k|uhd|hdr10\+?|hdr|dv|dolby\s*vision|'
   r'1920x1080|1280x720|3840x2160|'
   r'bluray|blu-ray|bdrip|bdremux|remux|web-dl|webdl|webrip|hdtv|dvdrip|bd|dvd|'
+  r'hd中字|hd国语|hd粤语|hd双语|hd英语|tc中字|tc抢先版|tc清晰版|ts抢先版|ts中字|hd|tc|'
   r'x264|x265|h\.?264|h\.?265|hevc|avc|av1|vp9|10bit|8bit|hi10p|ma10p|yuv420p10|'
   r'aac|flac|flacx2|opus|dts-hd|dts|ac3|eac3|ddp\d\.\d|dd5\.1|truehd|atmos|'
   r'chs|cht|jpn|eng|gb|big5|jpsc|jptc|assx2|multi|sub|subs|dub|raw|raws|v\d|'
   r'mp4|mkv|avi|mov|wmv|flv|webm|'
   r'complete|fin|final|ova|oad|sp|specials?|ncop|nced|pv|cm|'
   r'简体|繁体|简中|繁中|简繁|简日|繁日|双语|国英双语|国粤英|国语|粤语|中字|双字|中英双字|'
-  r'内嵌|内封|外挂|完结|未删减|未删减版|导演剪辑版|加长版|蓝光|高码版|修复版|重制版'
+  r'内嵌|内封|外挂|完结|未删减|未删减版|导演剪辑版|加长版|蓝光|高码版|修复版|重制版|'
+  r'正片|超清|高清|标清|抢先版|清晰版|完整版'
   r')(?:$|[\s._\-])',
   caseSensitive: false,
 );
 
 final _cjkCompoundNoiseSuffix = RegExp(
-  r'(?:蓝光|超清|高清|国英|国粤英|国粤|粤英|3语|三语|双语|双字|中字|中英双字|中文字幕|'
-  r'加长版|未删减版|未删减|导演剪辑版|公映版|重制版|修复版|简体|繁体)+$',
+  r'(?:蓝光|超清|高清|标清|国英|国粤英|国粤|粤英|3语|三语|双语|双字|中字|中英双字|中文字幕|'
+  r'加长版|未删减版|未删减|导演剪辑版|公映版|重制版|修复版|抢先版|清晰版|完整版|正片|简体|繁体)+$',
 );
 
 final _separatorPattern = RegExp(r'[._]+');

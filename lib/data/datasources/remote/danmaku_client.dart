@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -20,11 +21,29 @@ class HttpDanmakuClient implements DanmakuService {
 
   final bool followSystemProxy;
 
-  static const Duration _timeout = Duration(seconds: 15);
+  static const Duration _connectTimeout = Duration(seconds: 20);
+  static const Duration _requestTimeout = Duration(seconds: 35);
+  static const Duration _commentTimeout = Duration(seconds: 60);
+  static const int _isolateParseThresholdBytes = 64 * 1024;
   static const int _dandanHashBytes = 16 * 1024 * 1024; // 16 MB per DandanPlay spec
 
+  static final RegExp _sxxExxPattern = RegExp(
+    r'(?:^|[\s._\-])S(\d{1,2})E(\d{1,4})(?:$|[\s._\-])',
+    caseSensitive: false,
+  );
+  static final RegExp _explicitEpisodePattern = RegExp(
+    r'(?:第\s*(\d{1,4})\s*[集话話期回]|(?:^|[\s._\-])EP?\s*(\d{1,4})(?:$|[\s._\-]))',
+    caseSensitive: false,
+  );
+  static final RegExp _videoExtPattern = RegExp(
+    r'\.(mkv|mp4|avi|mov|wmv|flv|webm|m4v|ts|m2ts)$',
+    caseSensitive: false,
+  );
+  static final RegExp _nonWordDigitPattern = RegExp(r'[\s._\-\[\]()【】（）\d]+');
+  static final RegExp _trailingSeparatorsPattern = RegExp(r'[\s._\-:：]+$');
+
   HttpClient _createHttpClient(String? httpProxy) {
-    final client = HttpClient()..connectionTimeout = _timeout;
+    final client = HttpClient()..connectionTimeout = _connectTimeout;
     WindowsProxyResolver.configureHttpClient(
       client,
       manualProxy: httpProxy,
@@ -33,17 +52,128 @@ class HttpDanmakuClient implements DanmakuService {
     return client;
   }
 
+  /// Normalizes a local filename or online `"WorkTitle 第05集"` title into a
+  /// DandanPlay-friendly `fileName` string (converting CJK/EP episode markers
+  /// into `S01E05.mp4` and stripping online stream quality suffixes).
+  static String buildDandanMatchFileName({
+    required String fallbackTitle,
+    String? localFileName,
+  }) {
+    final rawLocal = localFileName?.trim() ?? '';
+    final rawFallback = fallbackTitle.trim();
+    final extMatch = _videoExtPattern.firstMatch(rawLocal);
+    final ext = extMatch?.group(0) ?? '.mp4';
+
+    if (rawLocal.isNotEmpty) {
+      final localSe = _sxxExxPattern.firstMatch(rawLocal);
+      if (localSe != null) {
+        final prefix = rawLocal
+            .substring(0, localSe.start)
+            .replaceAll(_nonWordDigitPattern, '');
+        if (prefix.length >= 2) {
+          return rawLocal;
+        }
+      }
+    }
+
+    final localStem =
+        rawLocal.isEmpty ? '' : rawLocal.replaceFirst(_videoExtPattern, '');
+    final localHasMeaningfulTitle =
+        localStem.replaceAll(_explicitEpisodePattern, '')
+            .replaceAll(_nonWordDigitPattern, '')
+            .length >= 2;
+    final sourceText =
+        rawFallback.isNotEmpty ? rawFallback : (localHasMeaningfulTitle ? localStem : rawLocal);
+    if (sourceText.isEmpty) return rawLocal;
+
+    final seMatch = _sxxExxPattern.firstMatch(sourceText);
+    if (seMatch != null) {
+      final season = int.tryParse(seMatch.group(1) ?? '') ?? 1;
+      final ep = int.tryParse(seMatch.group(2) ?? '') ?? 1;
+      final prefixRaw = sourceText
+          .substring(0, seMatch.start)
+          .replaceFirst(_trailingSeparatorsPattern, '')
+          .trim();
+      final base = prefixRaw.isNotEmpty
+          ? prefixRaw
+          : cleanVideoTitleForScrape(sourceText).query;
+      if (base.isNotEmpty) {
+        return '$base S${season.toString().padLeft(2, '0')}'
+            'E${ep.toString().padLeft(2, '0')}$ext';
+      }
+    }
+
+    final epMatch = _explicitEpisodePattern.firstMatch(sourceText);
+    if (epMatch != null) {
+      final epStr = epMatch.group(1) ?? epMatch.group(2) ?? '';
+      final ep = int.tryParse(epStr);
+      if (ep != null && ep > 0) {
+        final prefixRaw = sourceText
+            .substring(0, epMatch.start)
+            .replaceAll(RegExp(r'(\[[^\]]*\]|【[^】]*】|\([^\)]*\)|（[^）]*）)'), ' ')
+            .replaceFirst(_trailingSeparatorsPattern, '')
+            .replaceAll(RegExp(r'\s{2,}'), ' ')
+            .trim();
+        final cleanedPrefix = prefixRaw.isNotEmpty
+            ? prefixRaw
+            : cleanVideoTitleForScrape(sourceText).query;
+        if (cleanedPrefix.isNotEmpty) {
+          return '$cleanedPrefix S01E${ep.toString().padLeft(2, '0')}$ext';
+        }
+      }
+    }
+
+    if (rawLocal.isNotEmpty && localHasMeaningfulTitle) {
+      return rawLocal;
+    }
+
+    final cleaned = cleanVideoTitleForScrape(sourceText).query.trim();
+    return cleaned.isNotEmpty ? cleaned : sourceText;
+  }
+
+  /// Extracts an explicit episode number (e.g. from `"第05集"`, `"S01E05"`,
+  /// `"EP05"`) for prioritizing matching episode candidates in picker lists.
+  static int? extractEpisodeNumberHint(String title) {
+    final se = _sxxExxPattern.firstMatch(title);
+    if (se != null) {
+      return int.tryParse(se.group(2) ?? '');
+    }
+    final ep = _explicitEpisodePattern.firstMatch(title);
+    if (ep != null) {
+      return int.tryParse(ep.group(1) ?? ep.group(2) ?? '');
+    }
+    return null;
+  }
+
+  static List<DanmakuComment> _decodeAndParseDanmakuBytes(
+    Uint8List bytes,
+    String? sourceName,
+  ) {
+    if (bytes.isEmpty) return const [];
+    final decoded = TextEncodingDetector.decodeBytes(bytes);
+    return DanmakuParser.parseAny(decoded.text, sourceName: sourceName);
+  }
+
+  static Future<List<DanmakuComment>> _parseBytesAsync(
+    Uint8List bytes, {
+    String? sourceName,
+  }) async {
+    if (bytes.isEmpty) return const [];
+    if (bytes.length >= _isolateParseThresholdBytes) {
+      return Isolate.run(
+        () => _decodeAndParseDanmakuBytes(bytes, sourceName),
+      );
+    }
+    return _decodeAndParseDanmakuBytes(bytes, sourceName);
+  }
+
   @override
   Future<List<DanmakuComment>> loadLocalDanmakuFile(String nativeFilePath) async {
     final file = File(nativeFilePath);
     if (!await file.exists()) return const [];
     final bytes = await file.readAsBytes();
     if (bytes.isEmpty) return const [];
-    final decoded = TextEncodingDetector.decodeBytes(bytes);
-    return DanmakuParser.parseAny(
-      decoded.text,
-      sourceName: p.basename(nativeFilePath),
-    );
+    return _parseBytesAsync(bytes, sourceName: p.basename(nativeFilePath));
   }
 
   @override
@@ -77,19 +207,29 @@ class HttpDanmakuClient implements DanmakuService {
     required String fallbackTitle,
     required List<DanmakuSourceConfig> sources,
     String? httpProxy,
+    bool allowSearchFallback = true,
   }) async {
     final enabled = sources
         .where((s) => s.enabled && s.baseUrl.trim().isNotEmpty)
         .toList();
     if (enabled.isEmpty) return const [];
 
-    final file = File(nativeVideoPath);
-    final exists = await file.exists();
-    final fileName = exists ? p.basename(file.path) : fallbackTitle;
+    final trimmedPath = nativeVideoPath.trim();
+    final file = trimmedPath.isEmpty ? null : File(trimmedPath);
+    final exists = file != null && await file.exists();
+    final localName = exists ? p.basename(file.path) : null;
+    final fileName = buildDandanMatchFileName(
+      fallbackTitle: fallbackTitle,
+      localFileName: localName,
+    );
     final fileSize = exists ? await file.length() : 0;
     final fileHash = exists && fileSize > 0 ? await _computeFirst16MbMd5(file) : '';
 
     final results = <DanmakuMatchCandidate>[];
+    Object? firstError;
+    StackTrace? firstStack;
+    var anySucceeded = false;
+
     for (final src in enabled) {
       try {
         if (src.apiType == DanmakuApiType.dandanplay) {
@@ -100,10 +240,12 @@ class HttpDanmakuClient implements DanmakuService {
             fileSize: fileSize,
             httpProxy: httpProxy,
           );
+          anySucceeded = true;
           if (matched.isNotEmpty) {
             results.addAll(matched);
             continue;
           }
+          if (!allowSearchFallback) continue;
           final cleaned = cleanVideoTitleForScrape(fallbackTitle).query;
           if (cleaned.isNotEmpty) {
             results.addAll(
@@ -114,6 +256,8 @@ class HttpDanmakuClient implements DanmakuService {
               ),
             );
           }
+        } else if (!allowSearchFallback) {
+          continue;
         } else if (src.apiType == DanmakuApiType.genericApi) {
           final cleaned = cleanVideoTitleForScrape(fallbackTitle).query;
           results.addAll(
@@ -123,6 +267,7 @@ class HttpDanmakuClient implements DanmakuService {
               httpProxy: httpProxy,
             ),
           );
+          anySucceeded = true;
         } else if (src.apiType == DanmakuApiType.directUrl) {
           final url = src.baseUrl
               .replaceAll('{title}', Uri.encodeComponent(fallbackTitle))
@@ -138,10 +283,15 @@ class HttpDanmakuClient implements DanmakuService {
               commentUrl: url,
             ),
           );
+          anySucceeded = true;
         }
-      } catch (_) {
-        // Continue trying other configured sources if one fails.
+      } catch (e, st) {
+        firstError ??= e;
+        firstStack ??= st;
       }
+    }
+    if (results.isEmpty && !anySucceeded && firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStack!);
     }
     return results;
   }
@@ -160,6 +310,10 @@ class HttpDanmakuClient implements DanmakuService {
     if (enabled.isEmpty) return const [];
 
     final out = <DanmakuMatchCandidate>[];
+    Object? firstError;
+    StackTrace? firstStack;
+    var anySucceeded = false;
+
     for (final src in enabled) {
       try {
         switch (src.apiType) {
@@ -195,7 +349,14 @@ class HttpDanmakuClient implements DanmakuService {
               ),
             );
         }
-      } catch (_) {}
+        anySucceeded = true;
+      } catch (e, st) {
+        firstError ??= e;
+        firstStack ??= st;
+      }
+    }
+    if (out.isEmpty && !anySucceeded && firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStack!);
     }
     return out;
   }
@@ -215,7 +376,7 @@ class HttpDanmakuClient implements DanmakuService {
               .trim()
               .replaceAll('{id}', Uri.encodeComponent(candidate.episodeId))
           : '/api/v2/comment/${Uri.encodeComponent(candidate.episodeId)}?withRelated=true';
-      url = path.startsWith('http') ? path : '${source.normalizedBaseUrl}$path';
+      url = path.startsWith('http') ? path : '${source.dandanPlayBaseUrl}$path';
     } else {
       final tpl = source.commentPath.trim().isNotEmpty
           ? source.commentPath.trim()
@@ -243,8 +404,13 @@ class HttpDanmakuClient implements DanmakuService {
     if (uri == null || !uri.hasScheme) {
       throw StateError('Invalid danmaku URL: $url');
     }
-    final body = await _getString(uri, headers: headers, httpProxy: httpProxy);
-    return DanmakuParser.parseAny(body, sourceName: uri.host);
+    final bytes = await _getBytes(
+      uri,
+      headers: headers,
+      httpProxy: httpProxy,
+      timeout: _commentTimeout,
+    );
+    return _parseBytesAsync(bytes, sourceName: uri.host);
   }
 
   Future<List<DanmakuMatchCandidate>> _matchDandanPlay({
@@ -254,7 +420,7 @@ class HttpDanmakuClient implements DanmakuService {
     required int fileSize,
     String? httpProxy,
   }) async {
-    final uri = Uri.parse('${source.normalizedBaseUrl}/api/v2/match');
+    final uri = Uri.parse('${source.dandanPlayBaseUrl}/api/v2/match');
     final respText = await _postJson(
       uri,
       headers: source.customHeaders,
@@ -283,6 +449,7 @@ class HttpDanmakuClient implements DanmakuService {
           sourceId: source.id,
           sourceName: source.name,
           shiftSec: (m['shift'] is num) ? (m['shift'] as num).toDouble() : 0.0,
+          isDirectMatch: true,
         ),
       );
     }
@@ -295,7 +462,7 @@ class HttpDanmakuClient implements DanmakuService {
     String? httpProxy,
   }) async {
     final uri = Uri.parse(
-      '${source.normalizedBaseUrl}/api/v2/search/episodes',
+      '${source.dandanPlayBaseUrl}/api/v2/search/episodes',
     ).replace(queryParameters: {'anime': query});
     final respText = await _getString(
       uri,
@@ -382,26 +549,42 @@ class HttpDanmakuClient implements DanmakuService {
     return out;
   }
 
+  Future<Uint8List> _getBytes(
+    Uri uri, {
+    Map<String, String> headers = const {},
+    String? httpProxy,
+    Duration timeout = _requestTimeout,
+  }) async {
+    final client = _createHttpClient(httpProxy);
+    try {
+      final req = await client.getUrl(uri).timeout(_connectTimeout);
+      req.headers.set('Accept', 'application/json, application/xml, text/xml, */*');
+      req.headers.set('User-Agent', 'MediaNook/2.6');
+      headers.forEach(req.headers.set);
+      final resp = await req.close().timeout(timeout);
+      final bytes = await _readResponseBytes(resp, timeout: timeout);
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw StateError('HTTP ${resp.statusCode}');
+      }
+      return bytes;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<String> _getString(
     Uri uri, {
     Map<String, String> headers = const {},
     String? httpProxy,
+    Duration timeout = _requestTimeout,
   }) async {
-    final client = _createHttpClient(httpProxy);
-    try {
-      final req = await client.getUrl(uri).timeout(_timeout);
-      req.headers.set('Accept', 'application/json, application/xml, text/xml, */*');
-      req.headers.set('User-Agent', 'MediaNook/2.6');
-      headers.forEach(req.headers.set);
-      final resp = await req.close().timeout(_timeout);
-      final bytes = await _readResponseBytes(resp);
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        throw StateError('HTTP ${resp.statusCode}');
-      }
-      return TextEncodingDetector.decodeBytes(bytes).text;
-    } finally {
-      client.close(force: true);
-    }
+    final bytes = await _getBytes(
+      uri,
+      headers: headers,
+      httpProxy: httpProxy,
+      timeout: timeout,
+    );
+    return TextEncodingDetector.decodeBytes(bytes).text;
   }
 
   Future<String> _postJson(
@@ -409,10 +592,11 @@ class HttpDanmakuClient implements DanmakuService {
     Map<String, String> headers = const {},
     required Map<String, dynamic> body,
     String? httpProxy,
+    Duration timeout = _requestTimeout,
   }) async {
     final client = _createHttpClient(httpProxy);
     try {
-      final req = await client.postUrl(uri).timeout(_timeout);
+      final req = await client.postUrl(uri).timeout(_connectTimeout);
       req.headers.contentType = ContentType.json;
       req.headers.set('Accept', 'application/json');
       req.headers.set('User-Agent', 'MediaNook/2.6');
@@ -420,8 +604,8 @@ class HttpDanmakuClient implements DanmakuService {
       final encoded = utf8.encode(jsonEncode(body));
       req.headers.contentLength = encoded.length;
       req.add(encoded);
-      final resp = await req.close().timeout(_timeout);
-      final bytes = await _readResponseBytes(resp);
+      final resp = await req.close().timeout(timeout);
+      final bytes = await _readResponseBytes(resp, timeout: timeout);
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         throw StateError('HTTP ${resp.statusCode}');
       }
@@ -431,12 +615,19 @@ class HttpDanmakuClient implements DanmakuService {
     }
   }
 
-  Future<Uint8List> _readResponseBytes(HttpClientResponse resp) async {
-    final builder = BytesBuilder(copy: false);
-    await for (final chunk in resp.timeout(_timeout)) {
-      builder.add(chunk);
+  Future<Uint8List> _readResponseBytes(
+    HttpClientResponse resp, {
+    required Duration timeout,
+  }) async {
+    Future<Uint8List> collect() async {
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in resp.timeout(timeout)) {
+        builder.add(chunk);
+      }
+      return builder.takeBytes();
     }
-    return builder.takeBytes();
+
+    return collect().timeout(timeout);
   }
 
   /// Computes lowercase hex MD5 of the first 16 MB of [file] (DandanPlay match spec).

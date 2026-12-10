@@ -721,78 +721,20 @@ class _AudioNowPlayingPageState extends ConsumerState<AudioNowPlayingPage> {
                                               fontSize: 13.5,
                                             ),
                                           ),
-                                          if (state.audioQualityBadge != null &&
-                                              state.audioQualityBadge!
-                                                  .isNotEmpty) ...[
+                                          if (track.isOnline ||
+                                              (state.audioQualityBadge !=
+                                                      null &&
+                                                  state.audioQualityBadge!
+                                                      .isNotEmpty)) ...[
                                             const SizedBox(height: 10),
-                                            Tooltip(
-                                              message: l10n.audioQualityTooltip(
-                                                state.audioQualityDetails ??
-                                                    state.audioQualityBadge!,
+                                            AudioQualityBadgeButton(
+                                              badgeKey: const Key(
+                                                'now_playing_quality_badge',
                                               ),
-                                              child: Container(
-                                                key: const Key(
-                                                  'now_playing_quality_badge',
-                                                ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 10,
-                                                  vertical: 3.5,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: state.isLosslessQuality
-                                                      ? context.palette
-                                                          .accentOnDark
-                                                          .withValues(
-                                                          alpha: 0.22,
-                                                        )
-                                                      : Colors.white.withValues(
-                                                          alpha: 0.12,
-                                                        ),
-                                                  borderRadius:
-                                                      AppRadii.fullAll,
-                                                  border: Border.all(
-                                                    color: state
-                                                            .isLosslessQuality
-                                                        ? context.palette
-                                                            .accentGlowOnDark
-                                                            .withValues(
-                                                            alpha: 0.52,
-                                                          )
-                                                        : Colors.white
-                                                            .withValues(
-                                                            alpha: 0.22,
-                                                          ),
-                                                  ),
-                                                ),
-                                                child: Text(
-                                                  state.audioQualityDetails !=
-                                                              null &&
-                                                          state
-                                                              .audioQualityDetails!
-                                                              .isNotEmpty
-                                                      ? state
-                                                          .audioQualityDetails!
-                                                      : state
-                                                          .audioQualityBadge!,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    color: state
-                                                            .isLosslessQuality
-                                                        ? context.palette
-                                                            .accentGlowOnDark
-                                                        : Colors.white
-                                                            .withValues(
-                                                            alpha: 0.88,
-                                                          ),
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w700,
-                                                    letterSpacing: 0.25,
-                                                  ),
-                                                ),
-                                              ),
+                                              state: state,
+                                              isOnlineTrack: track.isOnline,
+                                              compact: false,
+                                              darkSurface: true,
                                             ),
                                           ],
                                         ],

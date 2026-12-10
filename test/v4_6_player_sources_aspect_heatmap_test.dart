@@ -176,11 +176,11 @@ void main() {
       );
       expect(
         OnlineMediaQualityExtractor.fromDecodedResolution(1280, 720)?.code,
-        'hd',
+        '720P',
       );
       expect(
         OnlineMediaQualityExtractor.fromDecodedResolution(640, 480)?.code,
-        'sd',
+        '480P',
       );
     });
 

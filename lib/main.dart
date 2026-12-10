@@ -16,6 +16,7 @@ import 'data/datasources/local/windows_desktop_host_service.dart';
 import 'data/storage/app_file_logger.dart';
 import 'data/storage/storage_path_resolver.dart';
 import 'domain/datasources/desktop_host_service.dart';
+import 'presentation/windows/shell/window_geometry_guard.dart';
 import 'presentation/windows/windows_app.dart';
 
 Future<void> main(List<String> args) async {
@@ -74,18 +75,34 @@ Future<void> main(List<String> args) async {
       : (detachedSpec?.role == DetachedWindowRole.reader
           ? const Size(920, 860)
           : const Size(1280, 820));
+  final minSize = detachedSpec != null
+      ? const Size(540, 420)
+      : const Size(920, 620);
+  final primaryView = PlatformDispatcher.instance.views.firstOrNull;
+  final logicalScreenW = primaryView != null
+      ? (primaryView.display.size.width / primaryView.display.devicePixelRatio)
+      : 1920.0;
+  final logicalScreenH = primaryView != null
+      ? (primaryView.display.size.height / primaryView.display.devicePixelRatio)
+      : 1080.0;
   final initSize = savedBounds != null
-      ? Size(savedBounds.width, savedBounds.height)
+      ? sanitizeRestoredWindowSize(
+          savedWidth: savedBounds.width,
+          savedHeight: savedBounds.height,
+          defaultSize: defaultSize,
+          logicalScreenWidth: logicalScreenW,
+          logicalScreenHeight: logicalScreenH,
+          minWidth: minSize.width,
+          minHeight: minSize.height,
+        )
       : defaultSize;
+  lastNormalWindowSize.value = initSize;
 
   // Initialize Windows 11 Acrylic/Mica & frameless window management
   await acrylic.Window.initialize();
 
   final win = WindowManager.instance.getCurrent();
   if (win != null) {
-    final minSize = detachedSpec != null
-        ? const Size(540, 420)
-        : const Size(920, 620);
     win
       ..title = detachedSpec != null ? 'MediaNook Window' : 'MediaNook'
       ..titleBarStyle = TitleBarStyle.hidden
@@ -95,15 +112,8 @@ Future<void> main(List<String> args) async {
     if (detachedSpec != null &&
         detachedSpec.side != DetachedWindowSide.normal) {
       // Side-by-side split reading: tile cleanly onto left or right half.
-      final view = PlatformDispatcher.instance.views.firstOrNull;
-      final logicalWidth = view != null
-          ? (view.display.size.width / view.display.devicePixelRatio)
-          : 1920.0;
-      final logicalHeight = view != null
-          ? (view.display.size.height / view.display.devicePixelRatio)
-          : 1080.0;
-      final halfW = (logicalWidth / 2.0).clamp(560.0, 1920.0);
-      final workH = (logicalHeight - 48.0).clamp(520.0, 2100.0);
+      final halfW = (logicalScreenW / 2.0).clamp(560.0, 1920.0);
+      final workH = (logicalScreenH - 48.0).clamp(520.0, 2100.0);
       final leftX = detachedSpec.side == DetachedWindowSide.leftHalf
           ? 0.0
           : halfW;

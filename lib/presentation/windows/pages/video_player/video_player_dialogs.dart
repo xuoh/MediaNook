@@ -48,6 +48,63 @@ class _DanmakuSourcesManagerDialog extends ConsumerStatefulWidget {
 
 class _DanmakuSourcesManagerDialogState
     extends ConsumerState<_DanmakuSourcesManagerDialog> {
+  String? _testingSourceId;
+  final Map<String, ({bool ok, String message})> _testResults = {};
+
+  Future<void> _testSource(DanmakuSourceConfig src) async {
+    if (_testingSourceId != null) return;
+    final proxy =
+        ref.read(appSettingsProvider).asData?.value.videoScraperSettings.httpProxy;
+    setState(() {
+      _testingSourceId = src.id;
+      _testResults.remove(src.id);
+    });
+    final sw = Stopwatch()..start();
+    try {
+      int count;
+      if (src.apiType == DanmakuApiType.directUrl) {
+        final probeUrl = src.baseUrl
+            .trim()
+            .replaceAll('{title}', 'test')
+            .replaceAll('{query}', 'test')
+            .replaceAll('{episode}', '1');
+        final comments = await ref.read(danmakuServiceProvider).fetchDirectUrl(
+              url: probeUrl,
+              headers: src.customHeaders,
+              httpProxy: proxy,
+            );
+        count = comments.length;
+      } else {
+        final candidates = await ref.read(danmakuServiceProvider).searchEpisodes(
+              query: '动画',
+              sources: [src.copyWith(enabled: true)],
+              httpProxy: proxy,
+            );
+        count = candidates.length;
+      }
+      sw.stop();
+      if (!mounted) return;
+      final sec = (sw.elapsedMilliseconds / 1000.0).toStringAsFixed(1);
+      setState(() {
+        _testingSourceId = null;
+        _testResults[src.id] = (
+          ok: true,
+          message: AppLocalizations.of(context).vpDlgTestDanmakuOk(sec, count),
+        );
+      });
+    } catch (e) {
+      sw.stop();
+      if (!mounted) return;
+      setState(() {
+        _testingSourceId = null;
+        _testResults[src.id] = (
+          ok: false,
+          message: AppLocalizations.of(context).vpDlgTestDanmakuFail('$e'),
+        );
+      });
+    }
+  }
+
   Future<void> _openSourceEditor({DanmakuSourceConfig? existing}) async {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final urlCtrl = TextEditingController(text: existing?.baseUrl ?? '');
@@ -453,9 +510,34 @@ class _DanmakuSourcesManagerDialogState
                                   color: pal.textSecondary,
                                 ),
                               ),
+                              if (_testResults[src.id] case final result?) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  result.message,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                    color:
+                                        result.ok ? pal.success : pal.danger,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
+                        const SizedBox(width: 6),
+                        ModernPillButton(
+                          label: l10n.vpDlgTestDanmakuBtn,
+                          compact: true,
+                          loading: _testingSourceId == src.id,
+                          variant: ModernButtonVariant.subtle,
+                          onPressed: _testingSourceId != null
+                              ? null
+                              : () => _testSource(src),
+                        ),
+                        const SizedBox(width: 6),
                         ToggleSwitch(
                           checked: src.enabled,
                           onChanged: (v) async {
@@ -602,7 +684,7 @@ class _DanmakuLoaderDialogState extends ConsumerState<_DanmakuLoaderDialog> {
           );
       if (!mounted) return;
       setState(() {
-        _candidates = list;
+        _candidates = rankDanmakuCandidatesForTitle(list, widget.videoTitle);
         _loading = false;
       });
     } catch (e) {
@@ -637,7 +719,7 @@ class _DanmakuLoaderDialogState extends ConsumerState<_DanmakuLoaderDialog> {
           );
       if (!mounted) return;
       setState(() {
-        _candidates = list;
+        _candidates = rankDanmakuCandidatesForTitle(list, widget.videoTitle);
         _loading = false;
       });
     } catch (e) {
@@ -858,7 +940,21 @@ class _DanmakuLoaderDialogState extends ConsumerState<_DanmakuLoaderDialog> {
                       ],
                     ),
                   )
-                : _candidates.isEmpty
+                : _loading
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ProgressRing(activeColor: pal.accent),
+                            const SizedBox(height: 10),
+                            Text(
+                              l10n.vpDlgSearchingDanmaku,
+                              style: TextStyle(color: pal.textSecondary),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _candidates.isEmpty
                     ? Center(
                         child: Text(
                           enabledCount == 0

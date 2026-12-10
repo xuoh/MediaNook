@@ -14,11 +14,13 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../../../application/ai/ai_assistant_controller.dart';
 import '../../../../application/audio_player/audio_playback_controller.dart';
 import '../../../../application/audio_player/system_media_coordinator.dart';
-import '../../../../application/online/online_work_aggregator.dart';
 import '../../../../application/book_reader/tts_playback_controller.dart';
+import '../../../../application/online/online_work_aggregator.dart';
 import '../../../../application/providers/app_providers.dart';
+import '../../../../application/stats/media_activity_tracker.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../domain/datasources/system_media_control_service.dart';
 import '../../../../domain/entities/media_enums.dart';
@@ -28,8 +30,10 @@ import '../../../../domain/entities/reader_settings.dart';
 import '../../../../domain/entities/reading_progress.dart';
 import '../../../../domain/repositories/repositories.dart';
 import '../../shell/custom_title_bar.dart';
+import '../../shell/window_geometry_guard.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/global_ai_assistant_host.dart';
 import '../../widgets/modern_ui.dart';
 import 'danmaku_overlay.dart';
 import 'video_player_dialogs.dart';
@@ -424,6 +428,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   List<DanmakuComment> _danmakuComments = const [];
   String? _danmakuSourceLabel;
   double _danmakuOffsetSec = 0.0;
+  int _danmakuLoadGen = 0;
 
   // Custom speed & block keyword controllers
   final TextEditingController _customSpeedCtrl = TextEditingController();
@@ -443,6 +448,12 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   Duration _lastKnownPos = Duration.zero;
   Duration _lastKnownDur = Duration.zero;
   String? _activeProxiedHlsUrl;
+  bool _reportedAdFilterStats = false;
+  Duration _lastStableMainPosition = Duration.zero;
+  Duration? _positionBeforeUnexpectedReset;
+  DateTime? _lastManualSeekAt;
+  MediaActivityTracker? _activityTracker;
+  int _activityPlaybackToken = 0;
   String? _playbackErrorMessage;
   Future<void> _persistChain = Future<void>.value();
   ListenerId? _windowListenerId;
@@ -524,6 +535,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       },
     );
     _mediaCoordinator!.registerForegroundMedia(_foregroundMediaDelegate!);
+    activeReaderAiTriggerCount.value++;
+    _activityTracker = ref.read(mediaActivityTrackerProvider);
     unawaited(ref.read(ttsPlaybackProvider.notifier).pause());
     _syncSystemMediaState();
 
@@ -698,27 +711,34 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       }),
       player.stream.width.listen((w) {
         final h = player.state.height;
-        if (w != null && w > 0 && h != null && h > 0 && _naturalAspectRatio == null && mounted) {
-          setState(() {
-            _decodedVideoWidth = w;
-            _decodedVideoHeight = h;
-            _naturalAspectRatio = w / h;
-          });
+        if (w != null && w > 0 && h != null && h > 0) {
+          _recordDecodedResolutionIfOnline(w, h);
+          if (_naturalAspectRatio == null && mounted) {
+            setState(() {
+              _decodedVideoWidth = w;
+              _decodedVideoHeight = h;
+              _naturalAspectRatio = w / h;
+            });
+          }
         }
       }),
       player.stream.height.listen((h) {
         final w = player.state.width;
-        if (w != null && w > 0 && h != null && h > 0 && _naturalAspectRatio == null && mounted) {
-          setState(() {
-            _decodedVideoWidth = w;
-            _decodedVideoHeight = h;
-            _naturalAspectRatio = w / h;
-          });
+        if (w != null && w > 0 && h != null && h > 0) {
+          _recordDecodedResolutionIfOnline(w, h);
+          if (_naturalAspectRatio == null && mounted) {
+            setState(() {
+              _decodedVideoWidth = w;
+              _decodedVideoHeight = h;
+              _naturalAspectRatio = w / h;
+            });
+          }
         }
       }),
       player.stream.playing.listen((playing) {
         if (!mounted) return;
         setState(() => _isPlaying = playing);
+        _syncActivityPlayback();
         _syncSystemMediaState();
         if (playing) {
           _scheduleHudAutoHide();
@@ -731,10 +751,13 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       player.stream.buffering.listen((buffering) {
         if (mounted && _isBuffering != buffering) {
           setState(() => _isBuffering = buffering);
+          _syncActivityPlayback();
         }
       }),
       player.stream.position.listen((pos) {
         _lastKnownPos = pos;
+        _maybeReportFilteredAds();
+        _trackTimelineJumpProtection(pos);
         if (!_isScrubbing && !_progressSourcesDisposed) {
           _positionNotifier.value = pos;
         }
@@ -863,6 +886,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     _lastKnownDur = Duration.zero;
     _activeProxiedHlsUrl = null;
     _geometryGen++;
+    _danmakuLoadGen++;
+    final danmakuLoadGen = _danmakuLoadGen;
     _naturalAspectRatio = null;
     _decodedVideoWidth = null;
     _decodedVideoHeight = null;
@@ -878,6 +903,10 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     }
     _pendingResumePos = resumePos;
     _appliedInitialSeek = resumePos == null;
+    _reportedAdFilterStats = false;
+    _lastStableMainPosition = resumePos ?? Duration.zero;
+    _positionBeforeUnexpectedReset = null;
+    _lastManualSeekAt = DateTime.now();
 
     if (mounted) {
       setState(() {
@@ -890,11 +919,12 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
         _danmakuOffsetSec = 0.0;
       });
     }
+    _syncActivityPlayback();
     _syncSystemMediaState();
 
     final ep = _currentEpisode;
     if (ep.isOnline) {
-      await _openOnlineEpisode(ep);
+      await _openOnlineEpisode(ep, danmakuLoadGen: danmakuLoadGen);
       return;
     }
 
@@ -938,11 +968,15 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       setState(() => _isBuffering = false);
     }
 
-    // Auto-discover local sidecar subtitles & sidecar danmaku asynchronously.
-    unawaited(_loadAutoSidecars(nativePath));
+    // Auto-discover local sidecar subtitles & sidecar danmaku asynchronously,
+    // falling back to silent auto-match against enabled custom danmaku sources.
+    unawaited(_loadAutoSidecars(nativePath, ep: ep, loadGen: danmakuLoadGen));
   }
 
-  Future<void> _openOnlineEpisode(VideoPlaylistItem ep) async {
+  Future<void> _openOnlineEpisode(
+    VideoPlaylistItem ep, {
+    required int danmakuLoadGen,
+  }) async {
     final appSettings = ref.read(appSettingsProvider).asData?.value;
     final proxy = appSettings?.videoScraperSettings.httpProxy;
     final followSystemProxy =
@@ -1027,16 +1061,27 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
             isRemoteHttp && (resolvedIsHls || hlsProxy.isHlsUrl(resolvedUrl));
 
         if (useHlsProxy) {
+          final filterAds = ref
+                  .read(appSettingsProvider)
+                  .asData
+                  ?.value
+                  .videoPlayerSettings
+                  .filterHlsAds ??
+              true;
           playbackUrl = await hlsProxy.registerHlsStream(
             upstreamUrl: resolvedUrl,
             headers: resolvedHeaders,
             manualProxy: proxy,
             followSystemProxy: followSystemProxy,
+            filterAds: filterAds,
           );
           _activeProxiedHlsUrl = playbackUrl;
           playbackHeaders = const {};
           if (_player!.platform case final NativePlayer native) {
             await native.setProperty('http-proxy', '');
+            try {
+              await native.setProperty('rebase-start-time', 'yes');
+            } catch (_) {}
           }
         } else if (_player!.platform case final NativePlayer native) {
           final directProxy = hlsProxy.resolveDirectProxyUrl(
@@ -1075,29 +1120,132 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     }
 
     if (danmakuUrl != null && danmakuUrl.trim().isNotEmpty) {
-      unawaited(_loadOnlineDanmakuUrl(danmakuUrl.trim(), resolvedHeaders, proxy));
+      unawaited(
+        _loadOnlineDanmakuUrl(
+          danmakuUrl.trim(),
+          resolvedHeaders,
+          proxy,
+          ep: ep,
+          loadGen: danmakuLoadGen,
+        ),
+      );
+    } else {
+      unawaited(
+        _autoMatchCustomDanmaku(
+          loadGen: danmakuLoadGen,
+          nativePath: '',
+          matchTitle: _danmakuMatchTitleFor(ep),
+          proxy: proxy,
+        ),
+      );
     }
   }
 
   Future<void> _loadOnlineDanmakuUrl(
     String url,
     Map<String, String> headers,
-    String? proxy,
-  ) async {
+    String? proxy, {
+    required VideoPlaylistItem ep,
+    required int loadGen,
+  }) async {
+    var loaded = false;
     try {
       final comments = await ref.read(danmakuServiceProvider).fetchDirectUrl(
             url: url,
             headers: headers,
             httpProxy: proxy,
           );
-      if (!mounted || comments.isEmpty) return;
+      if (!mounted || loadGen != _danmakuLoadGen || _danmakuComments.isNotEmpty) {
+        return;
+      }
+      if (comments.isNotEmpty) {
+        loaded = true;
+        final l10n = AppLocalizations.of(context);
+        setState(() {
+          _danmakuComments = comments;
+          _danmakuSourceLabel = l10n.vpOnlineDanmakuSourceLabel;
+        });
+        _showOsd(l10n.vpOsdOnlineDanmakuLoaded(comments.length));
+      }
+    } catch (_) {}
+    if (!loaded && mounted && loadGen == _danmakuLoadGen) {
+      await _autoMatchCustomDanmaku(
+        loadGen: loadGen,
+        nativePath: '',
+        matchTitle: _danmakuMatchTitleFor(ep),
+        proxy: proxy,
+      );
+    }
+  }
+
+  String _danmakuMatchTitleFor(VideoPlaylistItem ep) {
+    final workTitle = widget.entry.item.title.trim();
+    if (_playlist.length <= 1) return workTitle;
+    final epTitle = ep.title.trim();
+    if (epTitle.isEmpty || epTitle == workTitle) return workTitle;
+    if (RegExp(r'^\d{1,4}$').hasMatch(epTitle)) {
+      return '$workTitle 第${epTitle.padLeft(2, '0')}集';
+    }
+    if (workTitle.isNotEmpty && epTitle.startsWith(workTitle)) {
+      return epTitle;
+    }
+    return workTitle.isEmpty ? epTitle : '$workTitle $epTitle';
+  }
+
+  Future<void> _autoMatchCustomDanmaku({
+    required int loadGen,
+    required String nativePath,
+    required String matchTitle,
+    String? proxy,
+  }) async {
+    if (!mounted || loadGen != _danmakuLoadGen || _danmakuComments.isNotEmpty) {
+      return;
+    }
+    final appSettings = ref.read(appSettingsProvider).asData?.value;
+    final settings = appSettings?.videoPlayerSettings ?? _playerSettings;
+    final sources = settings.enabledDanmakuSources;
+    if (!settings.danmakuEnabled || sources.isEmpty) return;
+
+    try {
+      final service = ref.read(danmakuServiceProvider);
+      final matches = await service.matchVideoFile(
+        nativeVideoPath: nativePath,
+        fallbackTitle: matchTitle,
+        sources: sources,
+        httpProxy: proxy ?? appSettings?.videoScraperSettings.httpProxy,
+        allowSearchFallback: false,
+      );
+      if (!mounted || loadGen != _danmakuLoadGen || _danmakuComments.isNotEmpty) {
+        return;
+      }
+      final hit = matches.where((c) => c.isDirectMatch).firstOrNull;
+      if (hit == null) return;
+      final src = sources.where((s) => s.id == hit.sourceId).firstOrNull;
+      if (src == null) return;
+
+      final comments = await service.fetchComments(
+        candidate: hit,
+        source: src,
+        httpProxy: proxy ?? appSettings?.videoScraperSettings.httpProxy,
+      );
+      if (!mounted ||
+          loadGen != _danmakuLoadGen ||
+          _danmakuComments.isNotEmpty ||
+          comments.isEmpty) {
+        return;
+      }
       final l10n = AppLocalizations.of(context);
       setState(() {
         _danmakuComments = comments;
-        _danmakuSourceLabel = l10n.vpOnlineDanmakuSourceLabel;
+        _danmakuSourceLabel = '${hit.animeTitle} · ${hit.episodeTitle}';
+        if (hit.shiftSec != 0.0) {
+          _danmakuOffsetSec = hit.shiftSec.clamp(-10.0, 10.0);
+        }
       });
-      _showOsd(l10n.vpOsdOnlineDanmakuLoaded(comments.length));
-    } catch (_) {}
+      _showOsd(l10n.vpOsdAutoDanmakuLoaded(comments.length));
+    } catch (_) {
+      // Background auto-match is strictly best-effort and never blocks playback.
+    }
   }
 
 
@@ -1166,14 +1314,106 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
         _failedRouteIndices.add(_currentIndex);
       }
     });
+    _syncActivityPlayback();
   }
 
-  Future<void> _loadAutoSidecars(String nativePath) async {
+  void _syncActivityPlayback() {
+    final tracker = _activityTracker;
+    if (tracker == null) return;
+    final active = _isPlaying && !_isBuffering && _playbackErrorMessage == null;
+    if (active && _activityPlaybackToken == 0) {
+      _activityPlaybackToken = tracker.startPlaybackSession(MediaType.video);
+    } else if (!active && _activityPlaybackToken != 0) {
+      tracker.endSession(_activityPlaybackToken);
+      _activityPlaybackToken = 0;
+    }
+  }
+
+  void _recordDecodedResolutionIfOnline(int width, int height) {
+    if (!mounted || _playlist.isEmpty) return;
+    final ep = _currentEpisode;
+    if (!ep.isOnline) return;
+    final badge = OnlineMediaQualityExtractor.fromDecodedResolution(
+      width,
+      height,
+    );
+    if (badge == null) return;
+    final sourceUuid =
+        _activeOnlinePair?.source.uuid ?? ep.onlineSource?.uuid ?? '';
+    final detailUrl =
+        _activeOnlinePair?.item.detailUrl ?? widget.entry.item.relativePath;
+    if (sourceUuid.isEmpty || detailUrl.isEmpty) return;
+    ref.read(onlineProbedQualityCacheProvider.notifier).record(
+          sourceUuid: sourceUuid,
+          detailUrl: detailUrl,
+          badge: badge,
+        );
+  }
+
+  void _maybeReportFilteredAds() {
+    if (_reportedAdFilterStats || _activeProxiedHlsUrl == null || !mounted) {
+      return;
+    }
+    final stats = ref
+        .read(hlsStreamProxyServiceProvider)
+        .getAdFilterStatsForProxyUrl(_activeProxiedHlsUrl!);
+    if (stats == null || !stats.hasRemovedAds) return;
+    _reportedAdFilterStats = true;
+    final sec = math.max(1, stats.removedDurationSec.round());
+    _showOsd(
+      AppLocalizations.of(context).vpOsdAdsFiltered(stats.removedBlocks, sec),
+    );
+  }
+
+  void _markManualSeek(Duration target) {
+    _lastManualSeekAt = DateTime.now();
+    _lastStableMainPosition = target;
+    if (_positionBeforeUnexpectedReset != null && mounted) {
+      setState(() => _positionBeforeUnexpectedReset = null);
+    } else {
+      _positionBeforeUnexpectedReset = null;
+    }
+  }
+
+  void _trackTimelineJumpProtection(Duration pos) {
+    if (_isScrubbing || !_isPlaying || _isBuffering) return;
+    final recentManual = _lastManualSeekAt != null &&
+        DateTime.now().difference(_lastManualSeekAt!).inMilliseconds < 2500;
+    if (recentManual) return;
+
+    if (_lastStableMainPosition >= const Duration(seconds: 20) &&
+        pos < const Duration(seconds: 8) &&
+        (_lastStableMainPosition - pos) >= const Duration(seconds: 15)) {
+      if (mounted && _positionBeforeUnexpectedReset != _lastStableMainPosition) {
+        setState(() => _positionBeforeUnexpectedReset = _lastStableMainPosition);
+      }
+      return;
+    }
+
+    if (pos >= _lastStableMainPosition) {
+      final delta = pos - _lastStableMainPosition;
+      if (_lastStableMainPosition == Duration.zero ||
+          delta <= const Duration(seconds: 15)) {
+        _lastStableMainPosition = pos;
+      }
+      if (_positionBeforeUnexpectedReset != null &&
+          pos >= _positionBeforeUnexpectedReset! &&
+          mounted) {
+        setState(() => _positionBeforeUnexpectedReset = null);
+      }
+    }
+  }
+
+  Future<void> _loadAutoSidecars(
+    String nativePath, {
+    required VideoPlaylistItem ep,
+    required int loadGen,
+  }) async {
     try {
       final localSubs = await ref
           .read(subtitleServiceProvider)
           .discoverLocalSubtitles(nativePath);
-      if (!mounted) return;
+      if (!mounted || loadGen != _danmakuLoadGen) return;
       setState(() => _localSubtitles = localSubs);
 
       // Auto-load exact-match sidecar subtitle if present.
@@ -1182,12 +1422,14 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       }
     } catch (_) {}
 
+    var loadedLocalDanmaku = false;
     try {
       final sidecarDanmaku = await ref
           .read(danmakuServiceProvider)
           .findAutoSidecarDanmaku(nativePath);
-      if (!mounted) return;
+      if (!mounted || loadGen != _danmakuLoadGen) return;
       if (sidecarDanmaku != null && sidecarDanmaku.comments.isNotEmpty) {
+        loadedLocalDanmaku = true;
         setState(() {
           _danmakuComments = sidecarDanmaku.comments;
           _danmakuSourceLabel = sidecarDanmaku.fileName;
@@ -1198,6 +1440,14 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
         );
       }
     } catch (_) {}
+
+    if (!loadedLocalDanmaku && mounted && loadGen == _danmakuLoadGen) {
+      await _autoMatchCustomDanmaku(
+        loadGen: loadGen,
+        nativePath: nativePath,
+        matchTitle: _danmakuMatchTitleFor(ep),
+      );
+    }
   }
 
   void _evaluateAutoSkip(Duration pos, Duration dur) {
@@ -1457,6 +1707,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
         ? rawMs.clamp(0, dur.inMilliseconds)
         : math.max(0, rawMs);
     final target = Duration(milliseconds: clampedMs);
+    _markManualSeek(target);
     _positionNotifier.value = target;
     await _player?.seek(target);
     _showOsd(
@@ -1538,27 +1789,49 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
 
   void _restoreWindowStateFromMini() {
     if (!_isMiniWindow) return;
-    final restoreSize = _preMiniWindowSize;
+    final restoreSize = _preMiniWindowSize ?? lastNormalWindowSize.value;
     final wasMaximized = _preMiniWindowWasMaximized;
     _preMiniWindowSize = null;
     _preMiniWindowWasMaximized = false;
     if (!_isWidgetTest) {
       final win = WindowManager.instance.getCurrent();
       if (win != null) {
+        // Persist user-adjusted compact PiP dimensions before restoring.
+        final pipSz = win.size;
+        if (pipSz.width >= 320 &&
+            pipSz.width <= 960 &&
+            pipSz.height >= 180 &&
+            pipSz.height <= 540 &&
+            mounted) {
+          final vpSettings = ref
+                  .read(appSettingsProvider)
+                  .asData
+                  ?.value
+                  .videoPlayerSettings ??
+              const VideoPlayerSettings();
+          unawaited(
+            ref.read(appSettingsProvider.notifier).updateVideoPlayerSettings(
+                  vpSettings.copyWith(
+                    pipWidth: pipSz.width.toDouble(),
+                    pipHeight: pipSz.height.toDouble(),
+                  ),
+                ),
+          );
+        }
         win.isAlwaysOnTop = false;
         win.minimumSize = const Size(920, 620).toNative();
-        if (restoreSize != null &&
-            restoreSize.width >= 920 &&
-            restoreSize.height >= 620) {
-          win.setSize(restoreSize.toNative(), false);
-        } else {
-          win.setSize(const Size(1280, 820).toNative(), false);
-        }
+        final safeRestore = (restoreSize != null &&
+                restoreSize.width >= 920 &&
+                restoreSize.height >= 620)
+            ? restoreSize
+            : const Size(1280, 820);
+        win.setSize(safeRestore.toNative(), false);
         if (wasMaximized) {
           win.maximize();
         }
       }
     }
+    activeVideoPipMode.value = false;
   }
 
   Future<void> _exitMiniWindow({bool showOsd = false}) async {
@@ -1586,23 +1859,34 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       }
       _isFullscreen = false;
     }
+    final vpSettings =
+        ref.read(appSettingsProvider).asData?.value.videoPlayerSettings ??
+            const VideoPlayerSettings();
+    final targetPipSize = Size(vpSettings.pipWidth, vpSettings.pipHeight);
     if (!_isWidgetTest) {
       final win = WindowManager.instance.getCurrent();
       if (win != null) {
+        activeVideoPipMode.value = true;
         _preMiniWindowWasMaximized = win.isMaximized;
-        if (_preMiniWindowWasMaximized) {
+        if (!_preMiniWindowWasMaximized) {
+          final sz = Size(win.size.width.toDouble(), win.size.height.toDouble());
+          if (sz.width >= 920 && sz.height >= 620) {
+            _preMiniWindowSize = sz;
+            lastNormalWindowSize.value = sz;
+          }
+        } else {
+          // Use the verified pre-maximize normal size instead of reading the
+          // maximized screen size synchronously after unmaximize().
+          _preMiniWindowSize =
+              lastNormalWindowSize.value ?? const Size(1280, 820);
           win.unmaximize();
         }
-        final sz = win.size;
-        if (sz.width >= 920 && sz.height >= 620) {
-          _preMiniWindowSize = Size(sz.width.toDouble(), sz.height.toDouble());
-        } else {
-          _preMiniWindowSize = const Size(1280, 820);
-        }
-        win.minimumSize = const Size(360, 202).toNative();
-        win.setSize(const Size(560, 315).toNative(), false);
+        win.minimumSize = const Size(320, 180).toNative();
+        win.setSize(targetPipSize.toNative(), false);
         win.isAlwaysOnTop = true;
       }
+    } else {
+      activeVideoPipMode.value = true;
     }
     if (mounted) {
       setState(() {
@@ -1706,11 +1990,10 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       context: context,
       ref: ref,
       nativeVideoPath: _nativePathFor(_currentEpisode),
-      videoTitle: _playlist.length > 1
-          ? '${widget.entry.item.title} ${_currentEpisode.title}'
-          : widget.entry.item.title,
+      videoTitle: _danmakuMatchTitleFor(_currentEpisode),
     );
     if (res == null || !mounted) return;
+    _danmakuLoadGen++;
     setState(() {
       _danmakuComments = res.comments;
       _danmakuSourceLabel = res.label;
@@ -2316,10 +2599,17 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
 
   @override
   void dispose() {
+    if (_activityPlaybackToken != 0) {
+      _activityTracker?.endSession(_activityPlaybackToken);
+      _activityPlaybackToken = 0;
+    }
+    activeReaderAiTriggerCount.value =
+        math.max(0, activeReaderAiTriggerCount.value - 1);
     if (_isMiniWindow) {
       _restoreWindowStateFromMini();
       _isMiniWindow = false;
     }
+    activeVideoPipMode.value = false;
     HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
     if (_foregroundMediaDelegate != null) {
       _mediaCoordinator?.unregisterForegroundMedia(_foregroundMediaDelegate!);
@@ -2604,6 +2894,16 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                                         ),
                                       ),
                                       const SizedBox(width: 12),
+                                      _CinemaHudButton(
+                                        key: const Key('vp_ai_assistant_btn'),
+                                        icon: AppIcons.botFilled,
+                                        label: AppLocalizations.of(context)
+                                            .aiAssistantTitle,
+                                        onPressed: () => ref
+                                            .read(aiAssistantProvider.notifier)
+                                            .toggleDrawer(),
+                                      ),
+                                      const SizedBox(width: 8),
                                       _CinemaHudButton(
                                         key: const Key('video_player_pip_btn'),
                                         icon: AppIcons.pin,
@@ -3027,6 +3327,83 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_positionBeforeUnexpectedReset != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(12, 5, 6, 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xCC0D1117),
+                            borderRadius: AppRadii.fullAll,
+                            border: Border.all(
+                              color: context.palette.accentOnDark
+                                  .withValues(alpha: 0.55),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GestureDetector(
+                                key: const Key('vp_restore_jump_position_btn'),
+                                onTap: () async {
+                                  final target = _positionBeforeUnexpectedReset;
+                                  if (target == null) return;
+                                  _markManualSeek(target);
+                                  _positionNotifier.value = target;
+                                  await _player?.seek(target);
+                                  _scheduleHudAutoHide();
+                                },
+                                child: MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        AppIcons.history,
+                                        size: 14,
+                                        color: context.palette.accentOnDark,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        l10n.vpRestoreJumpPositionBtn(
+                                          _formatDuration(
+                                            _positionBeforeUnexpectedReset!,
+                                          ),
+                                        ),
+                                        style: const TextStyle(
+                                          color: Color(0xFFFFFFFF),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              GestureDetector(
+                                onTap: () => setState(
+                                  () => _positionBeforeUnexpectedReset = null,
+                                ),
+                                child: const MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: Padding(
+                                    padding: EdgeInsets.all(2),
+                                    child: Icon(
+                                      AppIcons.close,
+                                      size: 12,
+                                      color: Color(0xB3FFFFFF),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   if (heatmapData != null && !heatmapData.isEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 2),
@@ -3045,6 +3422,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                           final target = Duration(
                             milliseconds: (durMs * v).round(),
                           );
+                          _markManualSeek(target);
                           _positionNotifier.value = target;
                           await _player?.seek(target);
                           _scheduleHudAutoHide();
@@ -3067,6 +3445,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                         milliseconds: (durMs * v).round(),
                       );
                       setState(() => _isScrubbing = false);
+                      _markManualSeek(target);
                       _positionNotifier.value = target;
                       await _player?.seek(target);
                       _scheduleHudAutoHide();
@@ -3554,6 +3933,26 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                     ),
                   );
                   _showOsd(v ? l10n.vpOsdRememberOn : l10n.vpOsdRememberOff);
+                },
+              ),
+              Container(
+                height: 1,
+                margin: const EdgeInsets.symmetric(vertical: 10),
+                color: const Color(0x16FFFFFF),
+              ),
+              _CinemaToggleRow(
+                toggleKey: const Key('video_player_filter_ads_toggle'),
+                icon: AppIcons.shield,
+                title: l10n.vpFilterAdsTitle,
+                subtitle: l10n.vpFilterAdsSubtitle,
+                checked: settings.filterHlsAds,
+                onChanged: (v) {
+                  unawaited(
+                    notifier.updateVideoPlayerSettings(
+                      settings.copyWith(filterHlsAds: v),
+                    ),
+                  );
+                  _showOsd(v ? l10n.vpOsdFilterAdsOn : l10n.vpOsdFilterAdsOff);
                 },
               ),
             ],
@@ -4056,10 +4455,13 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                     _CinemaHudButton(
                       icon: AppIcons.delete,
                       label: l10n.clear,
-                      onPressed: () => setState(() {
-                        _danmakuComments = const [];
-                        _danmakuSourceLabel = null;
-                      }),
+                      onPressed: () {
+                        _danmakuLoadGen++;
+                        setState(() {
+                          _danmakuComments = const [];
+                          _danmakuSourceLabel = null;
+                        });
+                      },
                     ),
                 ],
               ),

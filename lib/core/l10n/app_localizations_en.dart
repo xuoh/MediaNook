@@ -2250,6 +2250,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onlineHistoryClearAll => 'Clear History';
 
   @override
+  String get onlineHistorySelectDeleteBtn => 'Select & Delete';
+
+  @override
+  String onlineHistoryDeleteSelectedBtn(int count) {
+    return 'Delete Selected ($count)';
+  }
+
+  @override
+  String get onlineHistoryDeleteSelectedConfirmTitle =>
+      'Delete Selected Online History';
+
+  @override
+  String onlineHistoryDeleteSelectedConfirmBody(int count) {
+    return 'Delete the $count selected online history entries? (Online favorites and local library are unaffected.)';
+  }
+
+  @override
+  String onlineHistoryDeletedSelectedToast(int count) {
+    return 'Deleted $count online history entries';
+  }
+
+  @override
   String get onlineHistoryClearConfirmTitle => 'Clear Online History';
 
   @override
@@ -3064,6 +3086,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String vpOsdAutoDanmakuLoaded(int count) {
+    return 'Auto-matched $count danmaku';
+  }
+
+  @override
   String get vpOsdAutoNextEpisode => 'Playing next episode...';
 
   @override
@@ -3585,6 +3612,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get vpDlgParsingDanmaku => 'Parsing danmaku data...';
+
+  @override
+  String get vpDlgSearchingDanmaku => 'Matching & searching online danmaku...';
+
+  @override
+  String get vpDlgTestDanmakuBtn => 'Test';
+
+  @override
+  String vpDlgTestDanmakuOk(String seconds, int count) {
+    return 'Connected (${seconds}s · $count results)';
+  }
+
+  @override
+  String vpDlgTestDanmakuFail(String error) {
+    return 'Connection failed: $error';
+  }
 
   @override
   String get vpDlgDanmakuEmptyNoSource =>
@@ -5125,4 +5168,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get detachTabDragHint => 'Release to open in a new window';
+
+  @override
+  String get vpFilterAdsTitle => 'Auto-Filter Spliced Ads';
+
+  @override
+  String get vpFilterAdsSubtitle =>
+      'Strip discontinuous HLS ad blocks to prevent timeline resets';
+
+  @override
+  String get vpOsdFilterAdsOn =>
+      'HLS ad filter enabled (takes effect on next play)';
+
+  @override
+  String get vpOsdFilterAdsOff => 'HLS ad filter disabled';
+
+  @override
+  String vpOsdAdsFiltered(int count, int seconds) {
+    return 'Filtered $count spliced ad block(s) (~${seconds}s)';
+  }
+
+  @override
+  String vpRestoreJumpPositionBtn(String time) {
+    return 'Jump back to $time';
+  }
+
+  @override
+  String get audioQualityMenuTitle => 'Switch Online Quality';
+
+  @override
+  String get audioQualitySwitching => 'Switching audio quality…';
+
+  @override
+  String audioQualitySwitchedToast(String quality) {
+    return 'Switched to $quality at current position';
+  }
+
+  @override
+  String get audioQualitySingleRateNotice =>
+      'This source only offers a single fixed bitrate; enable an LX Music script or switch sources';
+
+  @override
+  String get audioQualityOptionAuto => 'Auto (Best)';
+
+  @override
+  String get audioQualityOptionHiRes => 'Hi-Res (24-bit)';
+
+  @override
+  String get audioQualityOptionFlac => 'Lossless FLAC';
+
+  @override
+  String get audioQualityOption320k => 'High 320k';
+
+  @override
+  String get audioQualityOption128k => 'Standard 128k';
 }

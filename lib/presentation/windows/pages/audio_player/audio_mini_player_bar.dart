@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fluent_ui/fluent_ui.dart';
@@ -12,8 +13,10 @@ import '../../../../application/providers/app_providers.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../domain/entities/audio_player_entities.dart';
 import '../../../../domain/entities/media_enums.dart';
+import '../../../../domain/entities/online_source_entities.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/modern_ui.dart';
 import '../online/online_cover_image.dart';
 import 'audio_now_playing_page.dart';
 
@@ -481,62 +484,20 @@ class _AudioMiniPlayerBarState extends ConsumerState<AudioMiniPlayerBar> {
                                                 ),
                                               ),
                                             ),
-                                            if (state.audioQualityBadge != null &&
-                                                state.audioQualityBadge!
-                                                    .isNotEmpty) ...[
+                                            if (track.isOnline ||
+                                                (state.audioQualityBadge !=
+                                                        null &&
+                                                    state.audioQualityBadge!
+                                                        .isNotEmpty)) ...[
                                               const SizedBox(width: 6),
-                                              Tooltip(
-                                                message: l10n
-                                                    .audioQualityTooltip(
-                                                  state.audioQualityDetails ??
-                                                      state.audioQualityBadge!,
+                                              AudioQualityBadgeButton(
+                                                badgeKey: const Key(
+                                                  'mini_player_quality_badge',
                                                 ),
-                                                child: Container(
-                                                  key: const Key(
-                                                    'mini_player_quality_badge',
-                                                  ),
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                    horizontal: 5.5,
-                                                    vertical: 1.5,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: state
-                                                            .isLosslessQuality
-                                                        ? pal.accent.withValues(
-                                                            alpha: pal.isDark
-                                                                ? 0.20
-                                                                : 0.11,
-                                                          )
-                                                        : pal.surface2,
-                                                    borderRadius: AppRadii.xsAll,
-                                                    border: Border.all(
-                                                      color: state
-                                                              .isLosslessQuality
-                                                          ? pal.accent
-                                                              .withValues(
-                                                              alpha: 0.40,
-                                                            )
-                                                          : pal.borderSubtle,
-                                                    ),
-                                                  ),
-                                                  child: Text(
-                                                    state.audioQualityBadge!,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 9.5,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      letterSpacing: 0.2,
-                                                      color: state
-                                                              .isLosslessQuality
-                                                          ? pal.accentText
-                                                          : pal.textSecondary,
-                                                    ),
-                                                  ),
-                                                ),
+                                                state: state,
+                                                isOnlineTrack: track.isOnline,
+                                                compact: true,
+                                                darkSurface: false,
                                               ),
                                             ],
                                           ],
@@ -942,6 +903,310 @@ class _MiniIconBtnState extends State<_MiniIconBtn> {
               color: fg,
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Interactive audio quality badge shared between [AudioMiniPlayerBar] and
+/// [AudioNowPlayingPage].
+///
+/// For local files it renders a read-only decoded format badge. For online
+/// tracks it opens a Flyout allowing one-click live bitrate switching
+/// (`Auto` / `Hi-Res` / `FLAC` / `320k` / `128k`) while preserving the current
+/// playback timestamp.
+class AudioQualityBadgeButton extends ConsumerStatefulWidget {
+  const AudioQualityBadgeButton({
+    super.key,
+    required this.badgeKey,
+    required this.state,
+    required this.isOnlineTrack,
+    this.compact = true,
+    this.darkSurface = false,
+  });
+
+  final Key badgeKey;
+  final AudioPlaybackState state;
+  final bool isOnlineTrack;
+  final bool compact;
+  final bool darkSurface;
+
+  @override
+  ConsumerState<AudioQualityBadgeButton> createState() =>
+      _AudioQualityBadgeButtonState();
+}
+
+class _AudioQualityBadgeButtonState
+    extends ConsumerState<AudioQualityBadgeButton> {
+  final FlyoutController _flyoutCtrl = FlyoutController();
+  bool _switching = false;
+
+  @override
+  void dispose() {
+    _flyoutCtrl.dispose();
+    super.dispose();
+  }
+
+  String _qualityOptionLabel(OnlineAudioQuality q, AppLocalizations l10n) =>
+      switch (q) {
+        OnlineAudioQuality.auto => l10n.audioQualityOptionAuto,
+        OnlineAudioQuality.flac24bit => l10n.audioQualityOptionHiRes,
+        OnlineAudioQuality.flac => l10n.audioQualityOptionFlac,
+        OnlineAudioQuality.k320 => l10n.audioQualityOption320k,
+        OnlineAudioQuality.k128 => l10n.audioQualityOption128k,
+      };
+
+  Future<void> _selectQuality(OnlineAudioQuality target) async {
+    if (_switching) return;
+    final l10n = AppLocalizations.of(context);
+    setState(() => _switching = true);
+    try {
+      final res = await ref
+          .read(audioPlaybackProvider.notifier)
+          .switchOnlineAudioQuality(target);
+      if (!mounted) return;
+      if (res.switched) {
+        final label =
+            res.resolvedBadge ?? _qualityOptionLabel(target, l10n);
+        showModernToast(
+          context,
+          title: l10n.audioQualityMenuTitle,
+          message: l10n.audioQualitySwitchedToast(label),
+          severity: ModernToastSeverity.success,
+          duration: const Duration(seconds: 3),
+        );
+      } else if (res.singleFixedRate) {
+        showModernToast(
+          context,
+          title: l10n.audioQualityMenuTitle,
+          message: l10n.audioQualitySingleRateNotice,
+          severity: ModernToastSeverity.info,
+          duration: const Duration(seconds: 4),
+        );
+      } else if (res.error != null && res.error!.trim().isNotEmpty) {
+        showModernToast(
+          context,
+          title: l10n.audioQualityMenuTitle,
+          message: res.error!,
+          severity: ModernToastSeverity.warning,
+          duration: const Duration(seconds: 4),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  void _openQualityMenu() {
+    final l10n = AppLocalizations.of(context);
+    final currentPref = ref
+            .read(appSettingsProvider)
+            .asData
+            ?.value
+            .onlineSourceSettings
+            .preferredAudioQuality ??
+        OnlineAudioQuality.auto;
+
+    _flyoutCtrl.showFlyout<void>(
+      autoModeConfiguration: FlyoutAutoConfiguration(
+        preferredMode: widget.compact
+            ? FlyoutPlacementMode.topCenter
+            : FlyoutPlacementMode.bottomCenter,
+      ),
+      barrierColor: Colors.transparent,
+      builder: (ctx) {
+        final pal = ctx.palette;
+        const options = [
+          OnlineAudioQuality.auto,
+          OnlineAudioQuality.flac24bit,
+          OnlineAudioQuality.flac,
+          OnlineAudioQuality.k320,
+          OnlineAudioQuality.k128,
+        ];
+        return Container(
+          key: const Key('audio_quality_switcher_menu'),
+          width: 210,
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: pal.elevatedSurface,
+            borderRadius: AppRadii.mdAll,
+            border: Border.all(color: pal.borderHover),
+            boxShadow: pal.overlayShadow(),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
+                child: Text(
+                  l10n.audioQualityMenuTitle,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: pal.textSecondary,
+                  ),
+                ),
+              ),
+              for (final q in options) ...[
+                GestureDetector(
+                  key: Key('audio_quality_opt_${q.value}'),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    unawaited(_selectQuality(q));
+                  },
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: currentPref == q
+                            ? pal.accentSoft
+                            : Colors.transparent,
+                        borderRadius: AppRadii.smAll,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _qualityOptionLabel(q, l10n),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: currentPref == q
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: currentPref == q
+                                    ? pal.accentText
+                                    : pal.textPrimary,
+                              ),
+                            ),
+                          ),
+                          if (currentPref == q)
+                            Icon(
+                              AppIcons.check,
+                              size: 13.5,
+                              color: pal.accentText,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final pal = context.palette;
+    final state = widget.state;
+
+    final badgeText = widget.compact
+        ? (state.audioQualityBadge?.trim().isNotEmpty == true
+            ? state.audioQualityBadge!
+            : l10n.audioQualityOptionAuto)
+        : (state.audioQualityDetails?.trim().isNotEmpty == true
+            ? state.audioQualityDetails!
+            : (state.audioQualityBadge?.trim().isNotEmpty == true
+                ? state.audioQualityBadge!
+                : l10n.audioQualityOptionAuto));
+
+    final tooltipText = widget.isOnlineTrack
+        ? '${l10n.audioQualityTooltip(state.audioQualityDetails ?? badgeText)} · ${l10n.audioQualityMenuTitle}'
+        : l10n.audioQualityTooltip(state.audioQualityDetails ?? badgeText);
+
+    final bgColor = widget.darkSurface
+        ? (state.isLosslessQuality
+            ? pal.accentOnDark.withValues(alpha: 0.22)
+            : Colors.white.withValues(alpha: 0.12))
+        : (state.isLosslessQuality
+            ? pal.accent.withValues(alpha: pal.isDark ? 0.20 : 0.11)
+            : pal.surface2);
+
+    final borderColor = widget.darkSurface
+        ? (state.isLosslessQuality
+            ? pal.accentGlowOnDark.withValues(alpha: 0.52)
+            : Colors.white.withValues(alpha: 0.22))
+        : (state.isLosslessQuality
+            ? pal.accent.withValues(alpha: 0.40)
+            : pal.borderSubtle);
+
+    final textColor = widget.darkSurface
+        ? (state.isLosslessQuality
+            ? pal.accentGlowOnDark
+            : Colors.white.withValues(alpha: 0.88))
+        : (state.isLosslessQuality ? pal.accentText : pal.textSecondary);
+
+    final pill = Tooltip(
+      message: _switching ? l10n.audioQualitySwitching : tooltipText,
+      child: Container(
+        key: widget.badgeKey,
+        padding: widget.compact
+            ? const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5)
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: widget.compact ? AppRadii.xsAll : AppRadii.fullAll,
+          border: Border.all(color: borderColor),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_switching) ...[
+              SizedBox(
+                width: widget.compact ? 8 : 10,
+                height: widget.compact ? 8 : 10,
+                child: ProgressRing(
+                  strokeWidth: 1.6,
+                  activeColor: textColor,
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
+            Flexible(
+              child: Text(
+                badgeText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: widget.compact ? 9.5 : 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: widget.compact ? 0.2 : 0.25,
+                  color: textColor,
+                ),
+              ),
+            ),
+            if (widget.isOnlineTrack && !_switching) ...[
+              const SizedBox(width: 2),
+              Icon(
+                AppIcons.chevronDown,
+                size: widget.compact ? 9 : 11,
+                color: textColor,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    if (!widget.isOnlineTrack) return pill;
+
+    return FlyoutTarget(
+      controller: _flyoutCtrl,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: _switching ? null : _openQualityMenu,
+          child: pill,
         ),
       ),
     );

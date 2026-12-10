@@ -14,6 +14,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../../../application/book_reader/bookmarks_provider.dart';
 import '../../../../application/book_reader/tts_playback_controller.dart';
 import '../../../../application/providers/app_providers.dart';
+import '../../../../application/stats/media_activity_tracker.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../domain/datasources/media_file_source.dart';
 import '../../../../domain/entities/media_enums.dart';
@@ -98,18 +99,35 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
   PdfTextSelection? _activePdfSelection;
 
   ReadingProgressRepository? _progressRepo;
+  MediaActivityTracker? _activityTracker;
+  int _activitySessionToken = 0;
 
   bool get _isHostedTab => widget.tabBarConfig != null;
   bool get _isWidgetTest =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
+  void _syncActivitySession() {
+    final tracker = _activityTracker;
+    if (tracker == null) return;
+    final active = _isHostedTab && widget.isActiveTab && !_loading && _error == null;
+    if (active && _activitySessionToken == 0) {
+      _activitySessionToken = tracker.startReadingSession(MediaType.book);
+    } else if (!active && _activitySessionToken != 0) {
+      tracker.endSession(_activitySessionToken);
+      _activitySessionToken = 0;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     if (!_isHostedTab) return;
+    _activityTracker = ref.read(mediaActivityTrackerProvider);
     HardwareKeyboard.instance.addHandler(_handleHardwareKey);
     _progressRepo = ref.read(readingProgressRepositoryProvider);
-    _initDocument();
+    _initDocument().then((_) {
+      if (mounted) _syncActivitySession();
+    });
     if (!_isWidgetTest) {
       _readingClockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
         if (!mounted || !widget.isActiveTab || _loading || _error != null) {
@@ -123,6 +141,9 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
   @override
   void didUpdateWidget(covariant PdfReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_isHostedTab && oldWidget.isActiveTab != widget.isActiveTab) {
+      _syncActivitySession();
+    }
     if (_isHostedTab && !oldWidget.isActiveTab && widget.isActiveTab) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focusNode.requestFocus();
@@ -632,6 +653,10 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
 
   @override
   void dispose() {
+    if (_activitySessionToken != 0) {
+      _activityTracker?.endSession(_activitySessionToken);
+      _activitySessionToken = 0;
+    }
     if (_isHostedTab) {
       HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
       _readingClockTimer?.cancel();

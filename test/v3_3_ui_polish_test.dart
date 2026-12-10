@@ -334,7 +334,10 @@ void main() {
         );
 
         // Select 16:9 aspect ratio inside settings card.
-        await tester.tap(find.text('16:9'));
+        final aspect169 = find.text('16:9');
+        await tester.ensureVisible(aspect169);
+        await tester.pumpAndSettle();
+        await tester.tap(aspect169);
         await tester.pumpAndSettle();
         expect(
           container

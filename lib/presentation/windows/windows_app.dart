@@ -1,4 +1,5 @@
 import 'package:fluent_ui/fluent_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_acrylic/flutter_acrylic.dart' as acrylic;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:system_theme/system_theme.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../application/providers/app_providers.dart';
+import '../../application/stats/media_activity_tracker.dart';
 import '../../core/l10n/app_localizations.dart';
 import '../../domain/datasources/desktop_host_service.dart';
 import '../../domain/entities/media_enums.dart';
@@ -38,17 +40,67 @@ class _WindowsMediaNookAppState extends ConsumerState<WindowsMediaNookApp>
   final GlobalKey<MainShellState> _shellKey = GlobalKey<MainShellState>();
   final AiRouteDepthObserver _aiRouteObserver = AiRouteDepthObserver();
   Brightness? _lastAppliedWindowBrightness;
+  ListenerId? _activityWindowListenerId;
+
+  bool get _isWidgetTest =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  bool _onActivityKeyEvent(KeyEvent event) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      ref.read(mediaActivityTrackerProvider).markUserInteraction();
+    }
+    return false;
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onActivityKeyEvent);
+    if (!_isWidgetTest) {
+      final win = WindowManager.instance.getCurrent();
+      if (win != null) {
+        ref.read(mediaActivityTrackerProvider).setWindowFocused(win.isFocused);
+        _activityWindowListenerId = win.addListener((event) {
+          if (!mounted) return;
+          if (event is WindowFocusedEvent) {
+            ref.read(mediaActivityTrackerProvider).setWindowFocused(true);
+          } else if (event is WindowBlurredEvent ||
+              event is WindowMinimizedEvent) {
+            ref.read(mediaActivityTrackerProvider).setWindowFocused(false);
+          }
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onActivityKeyEvent);
+    if (_activityWindowListenerId != null) {
+      WindowManager.instance
+          .getCurrent()
+          ?.removeListener(_activityWindowListenerId!);
+    }
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    final tracker = ref.read(mediaActivityTrackerProvider);
+    if (state == AppLifecycleState.resumed) {
+      final focused = _isWidgetTest
+          ? true
+          : (WindowManager.instance.getCurrent()?.isFocused ?? true);
+      tracker.setWindowFocused(focused);
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      tracker.setWindowFocused(false);
+    }
   }
 
   @override
@@ -149,16 +201,28 @@ class _WindowsMediaNookAppState extends ConsumerState<WindowsMediaNookApp>
       navigatorObservers: [_aiRouteObserver],
       title: 'MediaNook',
       debugShowCheckedModeBanner: false,
-      builder: (context, child) => DesktopShortcutsScope(
-        navigatorKey: _navigatorKey,
-        onRootBack: () => _shellKey.currentState?.navigateBackInHistory() ?? false,
-        onRootForward: () =>
-            _shellKey.currentState?.navigateForwardInHistory() ?? false,
-        child: GlobalAiAssistantHost(
+      builder: (context, child) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) =>
+            ref.read(mediaActivityTrackerProvider).markUserInteraction(),
+        onPointerHover: (_) =>
+            ref.read(mediaActivityTrackerProvider).markUserInteraction(),
+        onPointerMove: (_) =>
+            ref.read(mediaActivityTrackerProvider).markUserInteraction(),
+        onPointerSignal: (_) =>
+            ref.read(mediaActivityTrackerProvider).markUserInteraction(),
+        child: DesktopShortcutsScope(
           navigatorKey: _navigatorKey,
-          routeObserver: _aiRouteObserver,
-          isDetachedWindow: widget.detachedSpec != null,
-          child: child ?? const SizedBox.shrink(),
+          onRootBack: () =>
+              _shellKey.currentState?.navigateBackInHistory() ?? false,
+          onRootForward: () =>
+              _shellKey.currentState?.navigateForwardInHistory() ?? false,
+          child: GlobalAiAssistantHost(
+            navigatorKey: _navigatorKey,
+            routeObserver: _aiRouteObserver,
+            isDetachedWindow: widget.detachedSpec != null,
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
       ),
       themeMode: themeMode,

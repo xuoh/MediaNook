@@ -14,6 +14,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/modern_ui.dart';
 import 'online_cover_image.dart';
 import 'online_detail_page.dart';
+import 'online_history_batch_bar.dart';
 import 'online_source_manager_dialog.dart';
 
 /// Unified Online Discover, Multi-Source Streaming Search, All-Media Favorites,
@@ -34,6 +35,59 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
   static final Set<String> _attemptedCoverBackfills = <String>{};
 
   late final TextEditingController _queryCtrl;
+  bool _historySelectionMode = false;
+  final Set<String> _selectedHistoryKeys = <String>{};
+
+  void _toggleHistorySelectionMode() {
+    setState(() {
+      _historySelectionMode = !_historySelectionMode;
+      if (!_historySelectionMode) {
+        _selectedHistoryKeys.clear();
+      }
+    });
+  }
+
+  void _toggleHistoryItemSelected(String key) {
+    setState(() {
+      if (_selectedHistoryKeys.contains(key)) {
+        _selectedHistoryKeys.remove(key);
+      } else {
+        _selectedHistoryKeys.add(key);
+      }
+    });
+  }
+
+  Future<void> _confirmDeleteSelectedHistory(
+    List<OnlineReadingProgress> visibleHistory,
+  ) async {
+    final targets = visibleHistory
+        .where((e) => _selectedHistoryKeys.contains(onlineHistoryCompositeKey(e)))
+        .toList();
+    if (targets.isEmpty) return;
+    final confirmed =
+        await confirmDeleteSelectedOnlineHistory(context, targets.length);
+    if (!confirmed || !mounted) return;
+    final deleted = await ref
+        .read(onlineReadingProgressRepositoryProvider)
+        .clearProgressBatch([
+      for (final item in targets)
+        (sourceUuid: item.sourceUuid, workKey: item.workKey),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _selectedHistoryKeys.clear();
+      _historySelectionMode = false;
+    });
+    final l10n = AppLocalizations.of(context);
+    showModernToast(
+      context,
+      title: l10n.onlineSectionHistory,
+      message: l10n.onlineHistoryDeletedSelectedToast(
+        deleted > 0 ? deleted : targets.length,
+      ),
+      severity: ModernToastSeverity.success,
+    );
+  }
 
   void _scheduleMissingCoverBackfill({
     required List<OnlineReadingProgress> historyItems,
@@ -315,6 +369,10 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
         .read(onlineReadingProgressRepositoryProvider)
         .clearAllProgress(mediaType: filterType);
     if (!mounted) return;
+    setState(() {
+      _historySelectionMode = false;
+      _selectedHistoryKeys.clear();
+    });
     showModernToast(
       context,
       title: l10n.onlineHistoryClearAll,
@@ -382,6 +440,11 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
             .asData
             ?.value ??
         const <OnlineReadingProgress>[];
+    final visibleHistoryKeys = {
+      for (final item in historyItems) onlineHistoryCompositeKey(item),
+    };
+    final activeSelectedHistoryKeys =
+        _selectedHistoryKeys.intersection(visibleHistoryKeys);
     _scheduleMissingCoverBackfill(
       historyItems: historyItems,
       favorites: favorites,
@@ -485,7 +548,16 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
                 key: const Key('online_discover_section_tabs'),
                 value: state.section,
                 compact: true,
-                onChanged: ctrl.setSection,
+                onChanged: (section) {
+                  if (section != OnlineDiscoverSection.history &&
+                      _historySelectionMode) {
+                    setState(() {
+                      _historySelectionMode = false;
+                      _selectedHistoryKeys.clear();
+                    });
+                  }
+                  ctrl.setSection(section);
+                },
                 options: [
                   ModernOption(
                     value: OnlineDiscoverSection.discover,
@@ -511,18 +583,56 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
               const Spacer(),
               if (state.section == OnlineDiscoverSection.history &&
                   historyItems.isNotEmpty)
-                ModernPillButton(
-                  key: const Key('online_history_clear_btn'),
-                  icon: AppIcons.delete,
-                  label: l10n.onlineHistoryClearAll,
-                  compact: true,
-                  variant: ModernButtonVariant.subtle,
-                  onPressed: () =>
-                      _confirmClearOnlineHistory(state.selectedType),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ModernPillButton(
+                      key: const Key('online_history_select_delete_btn'),
+                      icon: _historySelectionMode
+                          ? AppIcons.close
+                          : AppIcons.checkboxMultiple,
+                      label: _historySelectionMode
+                          ? l10n.cancel
+                          : l10n.onlineHistorySelectDeleteBtn,
+                      compact: true,
+                      variant: _historySelectionMode
+                          ? ModernButtonVariant.primary
+                          : ModernButtonVariant.subtle,
+                      onPressed: _toggleHistorySelectionMode,
+                    ),
+                    ModernPillButton(
+                      key: const Key('online_history_clear_btn'),
+                      icon: AppIcons.delete,
+                      label: l10n.onlineHistoryClearAll,
+                      compact: true,
+                      variant: ModernButtonVariant.subtle,
+                      onPressed: () =>
+                          _confirmClearOnlineHistory(state.selectedType),
+                    ),
+                  ],
                 ),
             ],
           ),
         ),
+        if (state.section == OnlineDiscoverSection.history &&
+            _historySelectionMode &&
+            historyItems.isNotEmpty)
+          OnlineHistoryBatchBar(
+            selectedCount: activeSelectedHistoryKeys.length,
+            totalCount: historyItems.length,
+            onSelectAll: () => setState(() {
+              _selectedHistoryKeys
+                ..clear()
+                ..addAll(visibleHistoryKeys);
+            }),
+            onClearSelection: () =>
+                setState(() => _selectedHistoryKeys.clear()),
+            onDeleteSelected: () =>
+                _confirmDeleteSelectedHistory(historyItems),
+            onExit: _toggleHistorySelectionMode,
+          ),
 
         // ---- Unified Capsule Search & Source Picker Bar (Discover Section) ----
         if (state.section == OnlineDiscoverSection.discover)
@@ -921,6 +1031,7 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
                 l10n: l10n,
                 history: historyItems,
                 sourceMap: sourceMap,
+                selectedKeys: activeSelectedHistoryKeys,
               ),
             OnlineDiscoverSection.discover => _buildDiscoverBody(
                 pal: pal,
@@ -1191,6 +1302,7 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
     required AppLocalizations l10n,
     required List<OnlineReadingProgress> history,
     required Map<String, OnlineRuleSource> sourceMap,
+    required Set<String> selectedKeys,
   }) {
     if (history.isEmpty) {
       return Center(
@@ -1250,14 +1362,20 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
       itemCount: history.length,
       itemBuilder: (context, index) {
         final item = history[index];
+        final key = onlineHistoryCompositeKey(item);
         return _OnlineHistoryCard(
+          key: Key('online_history_card_$index'),
           progress: item,
           source: sourceMap[item.sourceUuid],
-          onTap: () => _openBySourceUuid(
-            sourceUuid: item.sourceUuid,
-            sourceMap: sourceMap,
-            buildItem: (src) => item.toSearchResult(sourceName: src.name),
-          ),
+          selectionMode: _historySelectionMode,
+          selected: selectedKeys.contains(key),
+          onTap: _historySelectionMode
+              ? () => _toggleHistoryItemSelected(key)
+              : () => _openBySourceUuid(
+                    sourceUuid: item.sourceUuid,
+                    sourceMap: sourceMap,
+                    buildItem: (src) => item.toSearchResult(sourceName: src.name),
+                  ),
           onRemove: () => _removeHistoryItem(item),
         );
       },
@@ -1788,16 +1906,21 @@ class _OnlineFavoriteCardState extends State<_OnlineFavoriteCard> {
 
 class _OnlineHistoryCard extends StatefulWidget {
   const _OnlineHistoryCard({
+    super.key,
     required this.progress,
     required this.source,
     required this.onTap,
     required this.onRemove,
+    this.selectionMode = false,
+    this.selected = false,
   });
 
   final OnlineReadingProgress progress;
   final OnlineRuleSource? source;
   final VoidCallback onTap;
   final VoidCallback onRemove;
+  final bool selectionMode;
+  final bool selected;
 
   @override
   State<_OnlineHistoryCard> createState() => _OnlineHistoryCardState();
@@ -1835,12 +1958,16 @@ class _OnlineHistoryCardState extends State<_OnlineHistoryCard> {
                   color: pal.surface2,
                   borderRadius: AppRadii.mdAll,
                   border: Border.all(
-                    color: _hovered
-                        ? pal.accent.withValues(alpha: 0.45)
-                        : pal.borderSubtle,
+                    color: widget.selected
+                        ? pal.accent
+                        : (_hovered
+                            ? pal.accent.withValues(alpha: 0.45)
+                            : pal.borderSubtle),
+                    width: widget.selected ? 2.0 : 1.0,
                   ),
-                  boxShadow:
-                      _hovered ? pal.hoverShadow() : pal.restingShadow(),
+                  boxShadow: widget.selected
+                      ? pal.restingShadow(tint: pal.accent)
+                      : (_hovered ? pal.hoverShadow() : pal.restingShadow()),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Stack(
@@ -1857,6 +1984,12 @@ class _OnlineHistoryCardState extends State<_OnlineHistoryCard> {
                       mediaType: p.mediaType,
                       iconSize: 34,
                     ),
+                    if (widget.selected)
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: pal.accent.withValues(alpha: 0.14),
+                        ),
+                      ),
                     Positioned(
                       top: 8,
                       left: 8,
@@ -1879,7 +2012,15 @@ class _OnlineHistoryCardState extends State<_OnlineHistoryCard> {
                         ),
                       ),
                     ),
-                    if (_hovered)
+                    if (widget.selectionMode)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: OnlineHistorySelectionBadge(
+                          selected: widget.selected,
+                        ),
+                      )
+                    else if (_hovered)
                       Positioned(
                         top: 6,
                         right: 6,

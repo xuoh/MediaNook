@@ -1339,6 +1339,32 @@
   "onlineHistoryEmptyTitle": "暂无在线浏览记录",
   "onlineHistoryEmptySubtitle": "阅读在线图书/漫画或播放在线视频/音频后，进度会自动保存于此，随时无缝续看",
   "onlineHistoryClearAll": "清空记录",
+  "onlineHistorySelectDeleteBtn": "选择删除",
+  "onlineHistoryDeleteSelectedBtn": "删除所选 ({count})",
+  "@onlineHistoryDeleteSelectedBtn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onlineHistoryDeleteSelectedConfirmTitle": "删除所选在线记录",
+  "onlineHistoryDeleteSelectedConfirmBody": "确定删除已选中的 {count} 条在线浏览记录吗？（不影响在线收藏与本地媒体库）",
+  "@onlineHistoryDeleteSelectedConfirmBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onlineHistoryDeletedSelectedToast": "已删除 {count} 条在线记录",
+  "@onlineHistoryDeletedSelectedToast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "onlineHistoryClearConfirmTitle": "清空在线浏览记录",
   "onlineHistoryClearConfirmBody": "将清除当前筛选范围内的在线阅读、观看与收听进度记录（不影响在线收藏与本地媒体库）。",
   "onlineHistoryRemovedToast": "已移出在线记录",
@@ -1991,6 +2017,14 @@
       }
     }
   },
+  "vpOsdAutoDanmakuLoaded": "已自动匹配 {count} 条弹幕",
+  "@vpOsdAutoDanmakuLoaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "vpOsdAutoNextEpisode": "即将自动播放下一集…",
   "vpOsdSpeed": "倍速 {speed}",
   "@vpOsdSpeed": {
@@ -2356,6 +2390,27 @@
   "vpDlgDirectUrlPlaceholder": "或粘贴弹幕直链 URL（XML / JSON / ASS）...",
   "vpDlgLoadDirectBtn": "加载直链",
   "vpDlgParsingDanmaku": "正在解析弹幕数据...",
+  "vpDlgSearchingDanmaku": "正在匹配与搜索在线弹幕...",
+  "vpDlgTestDanmakuBtn": "测试",
+  "vpDlgTestDanmakuOk": "连接正常（{seconds}s · 返回 {count} 条候选）",
+  "@vpDlgTestDanmakuOk": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "vpDlgTestDanmakuFail": "连接失败：{error}",
+  "@vpDlgTestDanmakuFail": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "vpDlgDanmakuEmptyNoSource": "尚未添加在线弹幕源，可点击上方「管理弹幕源」添加，或直接加载本地/直链弹幕。",
   "vpDlgDanmakuEmptyNoMatch": "暂无匹配结果，可尝试简化片名后点击「搜索弹幕」。",
   "vpDlgLoadBtn": "加载",
@@ -3378,5 +3433,36 @@
   },
   "statsSavePosterDialogTitle": "选择年度报告长图保存位置",
   "detachTabToNewWindow": "在独立新窗口打开",
-  "detachTabDragHint": "松开以在独立新窗口打开"
+  "detachTabDragHint": "松开以在独立新窗口打开",
+  "vpFilterAdsTitle": "自动过滤插播广告",
+  "vpFilterAdsSubtitle": "剔除 HLS 切片中的非连续插播广告分段，减少进度条跳变",
+  "vpOsdFilterAdsOn": "已开启插播广告过滤（重播或切集生效）",
+  "vpOsdFilterAdsOff": "已关闭插播广告过滤",
+  "vpOsdAdsFiltered": "已自动过滤 {count} 段插播广告 · 约 {seconds} 秒",
+  "@vpOsdAdsFiltered": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "seconds": { "type": "int" }
+    }
+  },
+  "vpRestoreJumpPositionBtn": "回到跳变前进度 {time}",
+  "@vpRestoreJumpPositionBtn": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "audioQualityMenuTitle": "切换在线音质",
+  "audioQualitySwitching": "正在切换音质…",
+  "audioQualitySwitchedToast": "已切换至 {quality} 并从原进度续播",
+  "@audioQualitySwitchedToast": {
+    "placeholders": {
+      "quality": { "type": "String" }
+    }
+  },
+  "audioQualitySingleRateNotice": "当前来源仅提供单一固定音质，可启用落雪音源脚本或切换其他来源",
+  "audioQualityOptionAuto": "自动最高",
+  "audioQualityOptionHiRes": "Hi-Res 母带",
+  "audioQualityOptionFlac": "无损 FLAC",
+  "audioQualityOption320k": "高品质 320k",
+  "audioQualityOption128k": "标准 128k"
 }

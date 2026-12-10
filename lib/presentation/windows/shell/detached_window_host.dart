@@ -21,6 +21,7 @@ import '../theme/app_theme.dart';
 import '../widgets/modern_ui.dart';
 import '../widgets/sky_glass_background.dart';
 import 'custom_title_bar.dart';
+import 'window_geometry_guard.dart';
 
 /// Root host for an independent detached reader or player desktop sub-window.
 /// Shares the live SQLite WAL database while persisting its own per-role window
@@ -65,15 +66,47 @@ class _DetachedWindowHostState extends ConsumerState<DetachedWindowHost> {
           event is WindowRestoredEvent) {
         _boundsSaveDebounce?.cancel();
         _boundsSaveDebounce = Timer(const Duration(milliseconds: 400), () {
-          if (!mounted) return;
+          if (!mounted || activeVideoPipMode.value) return;
           final cur = WindowManager.instance.getCurrent();
           if (cur == null) return;
-          final sz = cur.size;
+          final isMax = cur.isMaximized;
+          final isMin = cur.isMinimized;
+          final isFs = cur.isFullScreen;
+          if (isMin || isFs) return;
+
+          final view = View.maybeOf(context);
+          final screenW = view != null
+              ? (view.display.size.width / view.display.devicePixelRatio)
+              : 1920.0;
+          final screenH = view != null
+              ? (view.display.size.height / view.display.devicePixelRatio)
+              : 1080.0;
+          final curSize = Size(
+            cur.size.width.toDouble(),
+            cur.size.height.toDouble(),
+          );
+          if (isPersistableNormalWindowSize(
+            size: curSize,
+            isMaximized: isMax,
+            isMinimized: isMin,
+            isFullScreen: isFs,
+            isPip: activeVideoPipMode.value,
+            logicalScreenWidth: screenW,
+            logicalScreenHeight: screenH,
+            minWidth: 540.0,
+            minHeight: 420.0,
+          )) {
+            lastNormalWindowSize.value = curSize;
+          }
+          final fallback = widget.spec.role == DetachedWindowRole.player
+              ? const Size(1120, 680)
+              : const Size(920, 860);
+          final saveSize = lastNormalWindowSize.value ?? fallback;
           unawaited(
             ref.read(storageModeServiceProvider).saveWindowBounds(
-                  width: sz.width.toDouble(),
-                  height: sz.height.toDouble(),
-                  isMaximized: cur.isMaximized,
+                  width: saveSize.width,
+                  height: saveSize.height,
+                  isMaximized: isMax,
                   windowKey: widget.spec.role.value,
                 ),
           );

@@ -4097,6 +4097,36 @@ abstract class AppLocalizations {
   /// **'清空记录'**
   String get onlineHistoryClearAll;
 
+  /// No description provided for @onlineHistorySelectDeleteBtn.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择删除'**
+  String get onlineHistorySelectDeleteBtn;
+
+  /// No description provided for @onlineHistoryDeleteSelectedBtn.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除所选 ({count})'**
+  String onlineHistoryDeleteSelectedBtn(int count);
+
+  /// No description provided for @onlineHistoryDeleteSelectedConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除所选在线记录'**
+  String get onlineHistoryDeleteSelectedConfirmTitle;
+
+  /// No description provided for @onlineHistoryDeleteSelectedConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定删除已选中的 {count} 条在线浏览记录吗？（不影响在线收藏与本地媒体库）'**
+  String onlineHistoryDeleteSelectedConfirmBody(int count);
+
+  /// No description provided for @onlineHistoryDeletedSelectedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除 {count} 条在线记录'**
+  String onlineHistoryDeletedSelectedToast(int count);
+
   /// No description provided for @onlineHistoryClearConfirmTitle.
   ///
   /// In zh, this message translates to:
@@ -5411,6 +5441,12 @@ abstract class AppLocalizations {
   /// **'已自动加载本地弹幕（{count} 条）'**
   String vpOsdLocalDanmakuLoaded(int count);
 
+  /// No description provided for @vpOsdAutoDanmakuLoaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自动匹配 {count} 条弹幕'**
+  String vpOsdAutoDanmakuLoaded(int count);
+
   /// No description provided for @vpOsdAutoNextEpisode.
   ///
   /// In zh, this message translates to:
@@ -6310,6 +6346,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正在解析弹幕数据...'**
   String get vpDlgParsingDanmaku;
+
+  /// No description provided for @vpDlgSearchingDanmaku.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在匹配与搜索在线弹幕...'**
+  String get vpDlgSearchingDanmaku;
+
+  /// No description provided for @vpDlgTestDanmakuBtn.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试'**
+  String get vpDlgTestDanmakuBtn;
+
+  /// No description provided for @vpDlgTestDanmakuOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接正常（{seconds}s · 返回 {count} 条候选）'**
+  String vpDlgTestDanmakuOk(String seconds, int count);
+
+  /// No description provided for @vpDlgTestDanmakuFail.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接失败：{error}'**
+  String vpDlgTestDanmakuFail(String error);
 
   /// No description provided for @vpDlgDanmakuEmptyNoSource.
   ///
@@ -8908,6 +8968,96 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'松开以在独立新窗口打开'**
   String get detachTabDragHint;
+
+  /// No description provided for @vpFilterAdsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动过滤插播广告'**
+  String get vpFilterAdsTitle;
+
+  /// No description provided for @vpFilterAdsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'剔除 HLS 切片中的非连续插播广告分段，减少进度条跳变'**
+  String get vpFilterAdsSubtitle;
+
+  /// No description provided for @vpOsdFilterAdsOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启插播广告过滤（重播或切集生效）'**
+  String get vpOsdFilterAdsOn;
+
+  /// No description provided for @vpOsdFilterAdsOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'已关闭插播广告过滤'**
+  String get vpOsdFilterAdsOff;
+
+  /// No description provided for @vpOsdAdsFiltered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自动过滤 {count} 段插播广告 · 约 {seconds} 秒'**
+  String vpOsdAdsFiltered(int count, int seconds);
+
+  /// No description provided for @vpRestoreJumpPositionBtn.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到跳变前进度 {time}'**
+  String vpRestoreJumpPositionBtn(String time);
+
+  /// No description provided for @audioQualityMenuTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换在线音质'**
+  String get audioQualityMenuTitle;
+
+  /// No description provided for @audioQualitySwitching.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在切换音质…'**
+  String get audioQualitySwitching;
+
+  /// No description provided for @audioQualitySwitchedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已切换至 {quality} 并从原进度续播'**
+  String audioQualitySwitchedToast(String quality);
+
+  /// No description provided for @audioQualitySingleRateNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前来源仅提供单一固定音质，可启用落雪音源脚本或切换其他来源'**
+  String get audioQualitySingleRateNotice;
+
+  /// No description provided for @audioQualityOptionAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动最高'**
+  String get audioQualityOptionAuto;
+
+  /// No description provided for @audioQualityOptionHiRes.
+  ///
+  /// In zh, this message translates to:
+  /// **'Hi-Res 母带'**
+  String get audioQualityOptionHiRes;
+
+  /// No description provided for @audioQualityOptionFlac.
+  ///
+  /// In zh, this message translates to:
+  /// **'无损 FLAC'**
+  String get audioQualityOptionFlac;
+
+  /// No description provided for @audioQualityOption320k.
+  ///
+  /// In zh, this message translates to:
+  /// **'高品质 320k'**
+  String get audioQualityOption320k;
+
+  /// No description provided for @audioQualityOption128k.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准 128k'**
+  String get audioQualityOption128k;
 }
 
 class _AppLocalizationsDelegate

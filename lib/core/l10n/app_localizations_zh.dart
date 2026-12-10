@@ -2205,6 +2205,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onlineHistoryClearAll => '清空记录';
 
   @override
+  String get onlineHistorySelectDeleteBtn => '选择删除';
+
+  @override
+  String onlineHistoryDeleteSelectedBtn(int count) {
+    return '删除所选 ($count)';
+  }
+
+  @override
+  String get onlineHistoryDeleteSelectedConfirmTitle => '删除所选在线记录';
+
+  @override
+  String onlineHistoryDeleteSelectedConfirmBody(int count) {
+    return '确定删除已选中的 $count 条在线浏览记录吗？（不影响在线收藏与本地媒体库）';
+  }
+
+  @override
+  String onlineHistoryDeletedSelectedToast(int count) {
+    return '已删除 $count 条在线记录';
+  }
+
+  @override
   String get onlineHistoryClearConfirmTitle => '清空在线浏览记录';
 
   @override
@@ -2992,6 +3013,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String vpOsdAutoDanmakuLoaded(int count) {
+    return '已自动匹配 $count 条弹幕';
+  }
+
+  @override
   String get vpOsdAutoNextEpisode => '即将自动播放下一集…';
 
   @override
@@ -3502,6 +3528,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get vpDlgParsingDanmaku => '正在解析弹幕数据...';
+
+  @override
+  String get vpDlgSearchingDanmaku => '正在匹配与搜索在线弹幕...';
+
+  @override
+  String get vpDlgTestDanmakuBtn => '测试';
+
+  @override
+  String vpDlgTestDanmakuOk(String seconds, int count) {
+    return '连接正常（${seconds}s · 返回 $count 条候选）';
+  }
+
+  @override
+  String vpDlgTestDanmakuFail(String error) {
+    return '连接失败：$error';
+  }
 
   @override
   String get vpDlgDanmakuEmptyNoSource =>
@@ -4996,4 +5038,55 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get detachTabDragHint => '松开以在独立新窗口打开';
+
+  @override
+  String get vpFilterAdsTitle => '自动过滤插播广告';
+
+  @override
+  String get vpFilterAdsSubtitle => '剔除 HLS 切片中的非连续插播广告分段，减少进度条跳变';
+
+  @override
+  String get vpOsdFilterAdsOn => '已开启插播广告过滤（重播或切集生效）';
+
+  @override
+  String get vpOsdFilterAdsOff => '已关闭插播广告过滤';
+
+  @override
+  String vpOsdAdsFiltered(int count, int seconds) {
+    return '已自动过滤 $count 段插播广告 · 约 $seconds 秒';
+  }
+
+  @override
+  String vpRestoreJumpPositionBtn(String time) {
+    return '回到跳变前进度 $time';
+  }
+
+  @override
+  String get audioQualityMenuTitle => '切换在线音质';
+
+  @override
+  String get audioQualitySwitching => '正在切换音质…';
+
+  @override
+  String audioQualitySwitchedToast(String quality) {
+    return '已切换至 $quality 并从原进度续播';
+  }
+
+  @override
+  String get audioQualitySingleRateNotice => '当前来源仅提供单一固定音质，可启用落雪音源脚本或切换其他来源';
+
+  @override
+  String get audioQualityOptionAuto => '自动最高';
+
+  @override
+  String get audioQualityOptionHiRes => 'Hi-Res 母带';
+
+  @override
+  String get audioQualityOptionFlac => '无损 FLAC';
+
+  @override
+  String get audioQualityOption320k => '高品质 320k';
+
+  @override
+  String get audioQualityOption128k => '标准 128k';
 }
