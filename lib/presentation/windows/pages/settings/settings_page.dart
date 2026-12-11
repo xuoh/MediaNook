@@ -23,7 +23,6 @@ import '../../widgets/sky_glass_background.dart';
 
 enum _SettingsCategory {
   general,
-  library,
   video,
   audio,
   online,
@@ -185,11 +184,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         label: l10n.settingsTabGeneral,
       ),
       (
-        cat: _SettingsCategory.library,
-        icon: AppIcons.library,
-        label: l10n.settingsTabLibrary,
-      ),
-      (
         cat: _SettingsCategory.video,
         icon: AppIcons.play,
         label: l10n.settingsTabVideo,
@@ -223,7 +217,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     final categoryBody = switch (_category) {
       _SettingsCategory.general => _buildGeneralSection(l10n, pal, settings),
-      _SettingsCategory.library => _buildLibrarySection(l10n, settings),
       _SettingsCategory.video => _buildVideoSection(l10n, pal, settings),
       _SettingsCategory.audio => _buildAudioSection(l10n, settings),
       _SettingsCategory.online => _buildOnlineSection(l10n, pal, settings),
@@ -428,24 +421,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 label: l10n.settingsCloseAlwaysTray,
               ),
             ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLibrarySection(AppLocalizations l10n, AppSettings settings) {
-    return _SettingsSection(
-      title: l10n.settingsTabLibrary,
-      children: [
-        _SettingsRow(
-          icon: AppIcons.refresh,
-          title: l10n.settingsAutoWatchTitle,
-          subtitle: l10n.settingsAutoWatchSubtitle,
-          trailing: ToggleSwitch(
-            checked: settings.autoWatchSources,
-            onChanged: (v) =>
-                ref.read(appSettingsProvider.notifier).setAutoWatchSources(v),
           ),
         ),
       ],

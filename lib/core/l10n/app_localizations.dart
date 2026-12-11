@@ -989,6 +989,12 @@ abstract class AppLocalizations {
   /// **'颜色模式'**
   String get settingsThemeMode;
 
+  /// No description provided for @sidebarThemeCycle.
+  ///
+  /// In zh, this message translates to:
+  /// **'颜色模式：{mode}。点击切换。'**
+  String sidebarThemeCycle(String mode);
+
   /// No description provided for @themeSystem.
   ///
   /// In zh, this message translates to:
@@ -2513,18 +2519,6 @@ abstract class AppLocalizations {
   /// **'应用'**
   String get apply;
 
-  /// No description provided for @settingsAutoWatchTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'自动监听媒体源目录变动'**
-  String get settingsAutoWatchTitle;
-
-  /// No description provided for @settingsAutoWatchSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'在后台监听已添加文件夹的文件增删与重命名，防抖 3 秒后自动触发增量扫描'**
-  String get settingsAutoWatchSubtitle;
-
   /// No description provided for @pdfPageNumber.
   ///
   /// In zh, this message translates to:
@@ -3226,12 +3220,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'通用与外观'**
   String get settingsTabGeneral;
-
-  /// No description provided for @settingsTabLibrary.
-  ///
-  /// In zh, this message translates to:
-  /// **'媒体库'**
-  String get settingsTabLibrary;
 
   /// No description provided for @settingsTabScraper.
   ///

@@ -21,7 +21,6 @@ import 'package:media_nook/presentation/windows/pages/audio_player/audio_now_pla
 import 'package:media_nook/presentation/windows/pages/home/home_page.dart';
 import 'package:media_nook/presentation/windows/pages/settings/settings_page.dart';
 import 'package:media_nook/presentation/windows/pages/video_player/video_player_page.dart';
-import 'package:media_nook/presentation/windows/theme/app_icons.dart';
 import 'package:media_nook/presentation/windows/widgets/modern_ui.dart';
 
 void main() {
@@ -175,14 +174,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        // Library tab uses dedicated AppIcons.library (never collides with sidebar AppIcons.video).
-        expect(find.byIcon(AppIcons.library), findsOneWidget);
-        expect(find.byIcon(AppIcons.video), findsNothing);
-
-        await tester.tap(find.text('媒体库'));
-        await tester.pumpAndSettle();
-        expect(find.text('自动监听媒体源目录变动'), findsOneWidget);
-        expect(find.text('默认使用内置视频播放器'), findsNothing);
+        expect(find.text('媒体库'), findsNothing);
+        expect(find.text('自动监听媒体源目录变动'), findsNothing);
 
         // Video settings are grouped under their own tab.
         await tester.tap(find.text('视频播放'));

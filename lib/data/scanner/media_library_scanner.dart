@@ -3149,35 +3149,50 @@ class MediaLibraryScanner implements LibraryScanService {
             final targetPageCount =
                 chNode.pageCount > 0 ? chNode.pageCount : exCh.pageCount;
             final reparented = exCh.mediaItemUuid != itemUuid;
-            final hasCustomSeasonName = !reparented &&
-                exCh.seasonName != null && exCh.seasonName!.trim().isNotEmpty;
+            final film = node.videoSeriesRole == VideoSeriesRole.movie;
+            final keepSeason = !reparented && !film;
+            final hasCustomSeasonName =
+                keepSeason &&
+                exCh.seasonName != null &&
+                exCh.seasonName!.trim().isNotEmpty;
             final hasScrapedEpisodeMeta =
                 chNode.containerType == ChapterContainerType.videoFile &&
-                    (exCh.summary != null ||
-                        hasCustomSeasonName ||
-                        (exCh.coverCacheKey?.startsWith('ep_still_') ?? false) ||
-                        (exCh.coverCacheKey?.startsWith('ep_custom_') ?? false) ||
-                        (exCh.title != chNode.title &&
-                            (exCh.seasonNumber != null ||
-                                exCh.episodeNumber != null)));
-            final effectiveChTitle =
-                hasScrapedEpisodeMeta ? exCh.title : chNode.title;
-            final effectiveSeasonName =
-                hasCustomSeasonName ? exCh.seasonName : chNode.seasonName;
-            final effectiveSeason = reparented ? chNode.seasonNumber : hasCustomSeasonName
+                (exCh.summary != null ||
+                    hasCustomSeasonName ||
+                    (exCh.coverCacheKey?.startsWith('ep_still_') ?? false) ||
+                    (exCh.coverCacheKey?.startsWith('ep_custom_') ?? false) ||
+                    (exCh.title != chNode.title &&
+                        (exCh.seasonNumber != null ||
+                            exCh.episodeNumber != null)));
+            final effectiveChTitle = !film && hasScrapedEpisodeMeta
+                ? exCh.title
+                : chNode.title;
+            final effectiveSeasonName = hasCustomSeasonName
+                ? exCh.seasonName
+                : chNode.seasonName;
+            final effectiveSeason = !keepSeason
+                ? chNode.seasonNumber
+                : hasCustomSeasonName
                 ? exCh.seasonNumber
                 : (effectiveSeasonName != null
-                    ? null
-                    : (hasScrapedEpisodeMeta
-                        ? (exCh.seasonNumber ?? chNode.seasonNumber)
-                        : (chNode.seasonNumber ?? exCh.seasonNumber)));
-            final effectiveEpisode = !reparented && hasScrapedEpisodeMeta
+                      ? null
+                      : (hasScrapedEpisodeMeta
+                            ? (exCh.seasonNumber ?? chNode.seasonNumber)
+                            : (chNode.seasonNumber ?? exCh.seasonNumber)));
+            final effectiveEpisode = film
+                ? null
+                : keepSeason && hasScrapedEpisodeMeta
                 ? (exCh.episodeNumber ?? chNode.episodeNumber)
                 : (chNode.episodeNumber ?? exCh.episodeNumber);
-            final effectiveChSummary =
-                chNode.containerType == ChapterContainerType.audioFile
-                    ? (chNode.summary ?? exCh.summary)
-                    : exCh.summary;
+            final effectiveChSummary = film
+                ? null
+                : chNode.containerType == ChapterContainerType.audioFile
+                ? (chNode.summary ?? exCh.summary)
+                : exCh.summary;
+            final effectiveChCoverKey =
+                film && (exCh.coverCacheKey?.startsWith('ep_still_') ?? false)
+                ? null
+                : exCh.coverCacheKey;
             final chUnchanged = !reparented && !exCh.isDeleted &&
                 exCh.title == effectiveChTitle &&
                 exCh.relativePath == chNode.relativePath &&
@@ -3189,7 +3204,8 @@ class MediaLibraryScanner implements LibraryScanService {
                 exCh.seasonNumber == effectiveSeason &&
                 exCh.episodeNumber == effectiveEpisode &&
                 exCh.seasonName == effectiveSeasonName &&
-                exCh.summary == effectiveChSummary;
+                exCh.summary == effectiveChSummary &&
+                exCh.coverCacheKey == effectiveChCoverKey;
 
             if (!chUnchanged) {
               chaptersToUpdate.add((
@@ -3207,6 +3223,9 @@ class MediaLibraryScanner implements LibraryScanService {
                   episodeNumber: Value(effectiveEpisode),
                   seasonName: Value(effectiveSeasonName),
                   summary: Value(effectiveChSummary),
+                  coverCacheKey: exCh.coverCacheKey == effectiveChCoverKey
+                      ? const Value.absent()
+                      : Value(effectiveChCoverKey),
                   updatedAt: Value(nowMs),
                   isDeleted: const Value(false),
                 ),

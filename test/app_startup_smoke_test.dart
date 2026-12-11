@@ -330,14 +330,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(backButton, findsNothing);
 
-    await tester.tap(themeButton);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('深色'));
-    await tester.pumpAndSettle();
-    expect(
-      container.read(appSettingsProvider).requireValue.themePreference,
+    for (final expected in [
+      AppThemePreference.light,
       AppThemePreference.dark,
-    );
+      AppThemePreference.system,
+    ]) {
+      await tester.tap(themeButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(MenuFlyout), findsNothing);
+      expect(
+        container.read(appSettingsProvider).requireValue.themePreference,
+        expected,
+      );
+    }
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

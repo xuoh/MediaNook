@@ -210,6 +210,40 @@ String cleanSubfolderSeasonLabel(String rawFolderName) {
   return s.isEmpty ? rawFolderName.trim() : s;
 }
 
+final _featureTitleSeparator = RegExp(r'^\s*[!！:：\-–—]+\s*');
+final _featureSupplement = RegExp(
+  r'^(?:特别篇|特別篇|预告|預告|片头|片頭|片尾|花絮|片段|第\s*[零一二三四五六七八九十两\d]+\s*[集话話回季]|(?:op|ed|teaser)\d*(?:\b|$))',
+  caseSensitive: false,
+);
+final _titleLetter = RegExp(r'\p{L}', unicode: true);
+
+/// A titled feature in the series root can omit the usual film marker. Use
+/// both a numbered season directory and the series title followed by a
+/// separate subtitle to distinguish it from loose episodes and extras.
+bool _isNamedSeriesFeature(String seriesTitle, String filename) {
+  final base = seriesTitle.replaceFirst(RegExp(r'[!！:：\-–—\s]+$'), '');
+  final stem = cleanSubfolderSeasonLabel(
+    filename.replaceFirst(RegExp(r'\.[^./\\]+$'), ''),
+  );
+  if (base.isEmpty || !stem.toLowerCase().startsWith(base.toLowerCase())) {
+    return false;
+  }
+  final suffix = stem.substring(base.length);
+  final separator = _featureTitleSeparator.matchAsPrefix(suffix);
+  if (separator == null) return false;
+  final subtitle = suffix.substring(separator.end);
+  if (!_titleLetter.hasMatch(subtitle) ||
+      _featureSupplement.hasMatch(subtitle)) {
+    return false;
+  }
+  final markers = parseSeasonAndEpisode('$subtitle/_probe_.mkv');
+  return markers.season == null &&
+      markers.part == null &&
+      !markers.isSpecial &&
+      !markers.isSpinoff &&
+      !markers.isFinalSeason;
+}
+
 String _normalizeForCompare(String input) {
   return input
       .toLowerCase()
@@ -849,7 +883,14 @@ List<ResolvedEpisodeSlot> resolveSeriesEpisodes({
     final sub = directSubs[i];
     final subDec = sub != null ? subDecisions[sub] : null;
 
-    final fileIsMovie = info.isMovie || tInfo.isMovie;
+    final namedFeature =
+        sub == null &&
+        folderClaimedSeasons.isNotEmpty &&
+        info.episode == null &&
+        !info.isSpecial &&
+        !info.isFinalSeason &&
+        _isNamedSeriesFeature(rootBaseClean, relInsideList[i]);
+    final fileIsMovie = info.isMovie || tInfo.isMovie || namedFeature;
     final fileIsSpecial = !fileIsMovie && (info.isSpecial || tInfo.isSpecial);
     final isFinalSeason = info.isFinalSeason || tInfo.isFinalSeason;
     final isFinaleArc = info.isFinaleArc || tInfo.isFinaleArc;

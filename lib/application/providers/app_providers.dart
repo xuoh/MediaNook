@@ -370,14 +370,21 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
   Future<void> setTheme(AppThemePreference pref) =>
       _update((s) => s.copyWith(themePreference: pref));
 
+  Future<void> cycleTheme() => _update(
+    (s) => s.copyWith(
+      themePreference: switch (s.themePreference) {
+        AppThemePreference.system => AppThemePreference.light,
+        AppThemePreference.light => AppThemePreference.dark,
+        AppThemePreference.dark => AppThemePreference.system,
+      },
+    ),
+  );
+
   Future<void> setLocale(AppLocalePreference pref) =>
       _update((s) => s.copyWith(localePreference: pref));
 
   Future<void> setCustomVideoPlayerPath(String path) =>
       _update((s) => s.copyWith(customVideoPlayerPath: path.trim()));
-
-  Future<void> setAutoWatchSources(bool enabled) =>
-      _update((s) => s.copyWith(autoWatchSources: enabled));
 
   Future<void> setWindowCloseBehavior(WindowCloseBehavior behavior) =>
       _update((s) => s.copyWith(windowCloseBehavior: behavior));

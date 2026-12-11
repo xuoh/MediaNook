@@ -491,6 +491,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsThemeMode => 'Theme Mode';
 
   @override
+  String sidebarThemeCycle(String mode) {
+    return 'Color mode: $mode. Click to switch.';
+  }
+
+  @override
   String get themeSystem => 'Follow System';
 
   @override
@@ -1298,13 +1303,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get apply => 'Apply';
 
   @override
-  String get settingsAutoWatchTitle => 'Auto-Watch Media Source Folders';
-
-  @override
-  String get settingsAutoWatchSubtitle =>
-      'Watches mounted folders in background and runs debounced incremental scans on changes';
-
-  @override
   String pdfPageNumber(int page) {
     return 'Page $page';
   }
@@ -1749,9 +1747,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTabGeneral => 'General & Appearance';
-
-  @override
-  String get settingsTabLibrary => 'Media Library';
 
   @override
   String get settingsTabScraper => 'Video Metadata';

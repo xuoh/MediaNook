@@ -758,6 +758,23 @@ void main() {
       expect(afterManual[1].summary, '手动修订的简介');
     });
 
+    test('finds a titled feature next to regular seasons without taking loose episodes or extras', () {
+      const root = '示例系列';
+      final slots = resolveSeriesEpisodes(
+        seriesRootRelPath: root,
+        chapters: const [
+          (relativePath: '$root/第一季/01.mkv', title: '01'),
+          (relativePath: '$root/$root！远行记.mp4', title: '错误匹配的第12集'),
+          (relativePath: '$root/$root！归来 S01E02.mkv', title: '归来'),
+          (relativePath: '$root/$root！预告.mp4', title: '预告'),
+          (relativePath: '$root/$root！完结篇.mp4', title: '完结篇'),
+        ],
+      );
+      expect(slots.map((slot) => slot.isMovie), [false, true, false, false, false]);
+      expect(slots[2].episode, 2);
+      expect(slots[2].season, 1);
+    });
+
     test(
         'separates theatrical movies and spin-off subfolders from Season 1/2 even with colliding S01E01 filenames',
         () {

@@ -178,6 +178,8 @@
   "settingsTitle": "Settings",
   "settingsAppearance": "Appearance & Language",
   "settingsThemeMode": "Theme Mode",
+  "sidebarThemeCycle": "Color mode: {mode}. Click to switch.",
+  "@sidebarThemeCycle": {"placeholders": {"mode": {"type": "String"}}},
   "themeSystem": "Follow System",
   "themeModeLight": "Light",
   "themeModeDark": "Dark",
@@ -432,8 +434,6 @@
   "downloadingPosterSavingMetadata": "Downloading poster & saving metadata...",
   "noMatchesFoundTryAShorter": "No matches found. Try a shorter query or switch source.",
   "apply": "Apply",
-  "settingsAutoWatchTitle": "Auto-Watch Media Source Folders",
-  "settingsAutoWatchSubtitle": "Watches mounted folders in background and runs debounced incremental scans on changes",
   "pdfPageNumber": "Page {page}",
   "@pdfPageNumber": {
     "placeholders": {
@@ -896,7 +896,6 @@
   "subTypeTxt": "TXT Plain Text",
   "subTypePdf": "PDF Document",
   "settingsTabGeneral": "General & Appearance",
-  "settingsTabLibrary": "Media Library",
   "settingsTabScraper": "Video Metadata",
   "settingsTabStorage": "Storage & Sync",
   "settingsTabVideo": "Video Playback",

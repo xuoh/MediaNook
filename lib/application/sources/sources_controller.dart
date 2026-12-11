@@ -323,26 +323,20 @@ final scanControllerProvider = NotifierProvider<ScanController, ScanUiState>(
 /// incremental scans when files are added, renamed, or removed.
 final sourceAutoWatchLifecycleProvider = Provider<void>((ref) {
   final watcher = ref.watch(mediaSourceWatcherProvider);
-  final enabled =
-      ref.watch(appSettingsProvider).asData?.value.autoWatchSources ?? true;
   final sources =
       ref.watch(mediaSourcesProvider).asData?.value ?? const <MediaSource>[];
 
-  if (!enabled) {
-    watcher.syncWatchedSources(const {});
-  } else {
-    watcher.syncWatchedSources(
-      {for (final s in sources) s.uuid: s.rootPath},
-      excludedBySource: {
-        for (final s in sources)
-          s.uuid: [...s.excludedSubdirs, ...s.excludedItems],
-      },
-      includedFilesBySource: {
-        for (final s in sources)
-          if (s.isSingleFileSource) s.uuid: s.includedFiles,
-      },
-    );
-  }
+  watcher.syncWatchedSources(
+    {for (final s in sources) s.uuid: s.rootPath},
+    excludedBySource: {
+      for (final s in sources)
+        s.uuid: [...s.excludedSubdirs, ...s.excludedItems],
+    },
+    includedFilesBySource: {
+      for (final s in sources)
+        if (s.isSingleFileSource) s.uuid: s.includedFiles,
+    },
+  );
 
   final sub = watcher.changes.listen((event) {
     final scanState = ref.read(scanControllerProvider);

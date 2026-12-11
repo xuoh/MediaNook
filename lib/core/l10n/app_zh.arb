@@ -226,6 +226,8 @@
   "settingsTitle": "设置",
   "settingsAppearance": "外观与语言",
   "settingsThemeMode": "颜色模式",
+  "sidebarThemeCycle": "颜色模式：{mode}。点击切换。",
+  "@sidebarThemeCycle": {"placeholders": {"mode": {"type": "String"}}},
   "themeSystem": "跟随系统",
   "themeModeLight": "浅色",
   "themeModeDark": "深色",
@@ -550,8 +552,6 @@
   "downloadingPosterSavingMetadata": "正在下载高清海报并写入元数据...",
   "noMatchesFoundTryAShorter": "未找到匹配结果，可尝试简化片名或切换数据源",
   "apply": "应用",
-  "settingsAutoWatchTitle": "自动监听媒体源目录变动",
-  "settingsAutoWatchSubtitle": "在后台监听已添加文件夹的文件增删与重命名，防抖 3 秒后自动触发增量扫描",
   "pdfPageNumber": "第 {page} 页",
   "@pdfPageNumber": {
     "placeholders": {
@@ -1014,7 +1014,6 @@
   "subTypeTxt": "TXT 纯文本",
   "subTypePdf": "PDF 文档",
   "settingsTabGeneral": "通用与外观",
-  "settingsTabLibrary": "媒体库",
   "settingsTabScraper": "影片元数据",
   "settingsTabStorage": "存储与同步",
   "settingsTabVideo": "视频播放",

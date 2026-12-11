@@ -543,13 +543,12 @@ enum WindowCloseBehavior {
 class AppSettings {
   /// Monotonically incremented when scanner metadata/chapter extraction gains
   /// new persistent fields so existing libraries auto-backfill once on startup.
-  static const int currentMetadataSyncVersion = 3;
+  static const int currentMetadataSyncVersion = 4;
 
   const AppSettings({
     this.themePreference = AppThemePreference.system,
     this.localePreference = AppLocalePreference.zh,
     this.customVideoPlayerPath = '',
-    this.autoWatchSources = true,
     this.windowCloseBehavior = WindowCloseBehavior.trayWhenPlaying,
     this.updateCheckSource = kAppRepositorySlug,
     this.coverCacheMaxSizeMb = 0,
@@ -571,7 +570,6 @@ class AppSettings {
   final AppThemePreference themePreference;
   final AppLocalePreference localePreference;
   final String customVideoPlayerPath;
-  final bool autoWatchSources;
   final WindowCloseBehavior windowCloseBehavior;
   final String updateCheckSource;
 
@@ -595,7 +593,6 @@ class AppSettings {
     AppThemePreference? themePreference,
     AppLocalePreference? localePreference,
     String? customVideoPlayerPath,
-    bool? autoWatchSources,
     WindowCloseBehavior? windowCloseBehavior,
     String? updateCheckSource,
     int? coverCacheMaxSizeMb,
@@ -618,7 +615,6 @@ class AppSettings {
       localePreference: localePreference ?? this.localePreference,
       customVideoPlayerPath:
           customVideoPlayerPath ?? this.customVideoPlayerPath,
-      autoWatchSources: autoWatchSources ?? this.autoWatchSources,
       windowCloseBehavior: windowCloseBehavior ?? this.windowCloseBehavior,
       updateCheckSource: updateCheckSource ?? this.updateCheckSource,
       coverCacheMaxSizeMb: coverCacheMaxSizeMb ?? this.coverCacheMaxSizeMb,

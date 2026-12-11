@@ -1299,7 +1299,6 @@ class DriftSettingsRepository implements SettingsRepository {
           map['localePreference'] as String? ?? 'zh',
         ),
         customVideoPlayerPath: map['customVideoPlayerPath'] as String? ?? '',
-        autoWatchSources: map['autoWatchSources'] as bool? ?? true,
         windowCloseBehavior: WindowCloseBehavior.fromValue(
           map['windowCloseBehavior'] as String?,
         ),
@@ -1405,7 +1404,6 @@ class DriftSettingsRepository implements SettingsRepository {
       'themePreference': settings.themePreference.value,
       'localePreference': settings.localePreference.value,
       'customVideoPlayerPath': settings.customVideoPlayerPath,
-      'autoWatchSources': settings.autoWatchSources,
       'windowCloseBehavior': settings.windowCloseBehavior.value,
       'updateCheckSource': settings.updateCheckSource.trim(),
       'coverCacheMaxSizeMb': settings.coverCacheMaxSizeMb,

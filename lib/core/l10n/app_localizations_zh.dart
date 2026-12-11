@@ -481,6 +481,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsThemeMode => '颜色模式';
 
   @override
+  String sidebarThemeCycle(String mode) {
+    return '颜色模式：$mode。点击切换。';
+  }
+
+  @override
   String get themeSystem => '跟随系统';
 
   @override
@@ -1273,13 +1278,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get apply => '应用';
 
   @override
-  String get settingsAutoWatchTitle => '自动监听媒体源目录变动';
-
-  @override
-  String get settingsAutoWatchSubtitle =>
-      '在后台监听已添加文件夹的文件增删与重命名，防抖 3 秒后自动触发增量扫描';
-
-  @override
   String pdfPageNumber(int page) {
     return '第 $page 页';
   }
@@ -1715,9 +1713,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsTabGeneral => '通用与外观';
-
-  @override
-  String get settingsTabLibrary => '媒体库';
 
   @override
   String get settingsTabScraper => '影片元数据';

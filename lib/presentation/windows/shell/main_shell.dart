@@ -116,7 +116,6 @@ class MainShellState extends ConsumerState<MainShell> {
 
   _NavTab _activeTab = _NavTab.home;
   _CollectionLocation? _activeCollection;
-  final FlyoutController _themeFlyout = FlyoutController();
   MediaType? _onlineInitialType;
   RecentPageScope _recentInitialScope = RecentPageScope.localRead;
   final List<_TabHistoryEntry> _tabBackStack = [];
@@ -771,7 +770,6 @@ class MainShellState extends ConsumerState<MainShell> {
 
   @override
   void dispose() {
-    _themeFlyout.dispose();
     HardwareKeyboard.instance.removeHandler(_handleShellHardwareKey);
     _dropSub?.cancel();
     _launchFilesSub?.cancel();
@@ -1218,56 +1216,22 @@ class MainShellState extends ConsumerState<MainShell> {
     AppLocalizations l10n,
     AppThemePreference current,
   ) {
-    final choices = [
-      (
-        mode: AppThemePreference.system,
-        label: l10n.themeSystem,
-        icon: AppIcons.desktop,
-      ),
-      (
-        mode: AppThemePreference.light,
-        label: l10n.themeModeLight,
-        icon: AppIcons.lightTheme,
-      ),
-      (
-        mode: AppThemePreference.dark,
-        label: l10n.themeModeDark,
-        icon: AppIcons.darkTheme,
-      ),
-    ];
-    final choice = choices.firstWhere((entry) => entry.mode == current);
-    return FlyoutTarget(
-      controller: _themeFlyout,
-      child: Tooltip(
-        message: '${l10n.settingsThemeMode} · ${choice.label}',
-        child: SizedBox.square(
-          dimension: 36,
-          child: IconButton(
-            key: const Key('sidebar_theme_button'),
-            icon: Icon(choice.icon, size: 18),
-            onPressed: () => _themeFlyout.showFlyout<void>(
-              builder: (flyoutContext) => MenuFlyout(
-                items: [
-                  for (final entry in choices)
-                    MenuFlyoutItem(
-                      leading: Icon(entry.icon, size: 17),
-                      text: Text(entry.label),
-                      trailing: current == entry.mode
-                          ? const Icon(AppIcons.check, size: 15)
-                          : null,
-                      onPressed: () {
-                        Flyout.of(flyoutContext).close();
-                        unawaited(
-                          ref
-                              .read(appSettingsProvider.notifier)
-                              .setTheme(entry.mode),
-                        );
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
+    (String, IconData) describe(AppThemePreference mode) => switch (mode) {
+      AppThemePreference.system => (l10n.themeSystem, AppIcons.desktop),
+      AppThemePreference.light => (l10n.themeModeLight, AppIcons.lightTheme),
+      AppThemePreference.dark => (l10n.themeModeDark, AppIcons.darkTheme),
+    };
+
+    final (label, icon) = describe(current);
+    return Tooltip(
+      message: l10n.sidebarThemeCycle(label),
+      child: SizedBox.square(
+        dimension: 36,
+        child: IconButton(
+          key: const Key('sidebar_theme_button'),
+          icon: Icon(icon, size: 18),
+          onPressed: () =>
+              unawaited(ref.read(appSettingsProvider.notifier).cycleTheme()),
         ),
       ),
     );
@@ -1600,8 +1564,19 @@ class MainShellState extends ConsumerState<MainShell> {
         try {
           final sources =
               await ref.read(mediaSourceRepositoryProvider).getActiveSources();
-          if (sources.isNotEmpty) {
-            await ref.read(scanControllerProvider.notifier).scanAll();
+          if (!mounted) return;
+          // Version 4 only backfills video classification. Earlier versions
+          // also needed book and comic metadata.
+          final filter = savedSettings.metadataSyncVersion == 3
+              ? MediaType.video
+              : null;
+          if (sources.any(
+            (source) => filter == null || source.mediaType == filter,
+          )) {
+            final result = await ref
+                .read(scanControllerProvider.notifier)
+                .scanAll(filterType: filter);
+            if (result == null || result.hasWarnings) return;
           }
           if (mounted) {
             await ref

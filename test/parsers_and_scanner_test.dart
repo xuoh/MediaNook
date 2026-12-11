@@ -574,11 +574,11 @@ void main() {
             rootPath: 'E:/Videos',
             mediaType: MediaType.video,
           );
-          const root = 'SeriesAlpha';
+          const root = '示例奇幻系列';
           const main = '$root/Season 1/S01E01.mkv';
           const second = '$root/Season 2/S02E01.mkv';
           const spin = '$root/Side Story North/Season 1/S01E01.mkv';
-          const movie = '$root/Movies/Afterlight.mkv';
+          const movie = '$root/$root！Afterlight.mkv';
           const another = '$root/Movies/Nightfall.mkv';
           final files = <String, Uint8List>{
             for (final path in [main, second, spin, movie, another])
@@ -620,13 +620,22 @@ void main() {
                   MediaChaptersTableCompanion.insert(
                     uuid: 'ch-${entry.key}',
                     mediaItemUuid: 'old',
-                    title: 'Episode',
+                    title: entry.key == 3 ? '错误匹配的分集' : 'Episode',
                     relativePath: entry.value,
                     containerType: 'video_file',
-                    sortIndex: Value(4 - entry.key),
-                    seasonNumber: Value(entry.key < 2 ? entry.key + 1 : null),
+                    sortIndex: Value(entry.key == 3 ? 5 : 4 - entry.key),
+                    seasonNumber: Value(switch (entry.key) {
+                      0 || 3 => 1,
+                      1 => 2,
+                      _ => null,
+                    }),
+                    episodeNumber: Value(entry.key == 3 ? 12 : null),
+                    coverCacheKey: Value(
+                      entry.key == 3 ? 'ep_still_ch-3.jpg' : null,
+                    ),
+                    summary: Value(entry.key == 3 ? '属于正篇的简介' : null),
                     seasonName: Value(
-                      entry.key < 2
+                      entry.key < 2 || entry.key == 3
                           ? null
                           : entry.key == 2
                           ? 'Side Story North'
@@ -653,10 +662,10 @@ void main() {
           await progress.saveProgress(
             mediaItemUuid: 'old',
             chapterUuid: withChapterId ? 'ch-3' : null,
-            pageIndex: 3,
+            pageIndex: 1,
             totalPages: 5,
             scrollFraction: .42,
-            progressRatio: .684,
+            progressRatio: .284,
             locatorJson: '{"positionMs":42000,"durationMs":100000}',
           );
           await library.updateItemShelfStatus('old', ShelfStatus.onHold);
@@ -705,6 +714,15 @@ void main() {
                       .first)
                   .single;
           expect(film.item.subType, MediaSubType.videoSingle);
+          expect(film.item.videoSeriesRole, VideoSeriesRole.movie);
+          final filmChapter = (await library.getChaptersForItem(film.item.uuid))
+              .single;
+          expect(filmChapter.uuid, 'ch-3');
+          expect(filmChapter.title, '$root！Afterlight');
+          expect(filmChapter.seasonNumber, isNull);
+          expect(filmChapter.episodeNumber, isNull);
+          expect(filmChapter.summary, isNull);
+          expect(filmChapter.coverCacheKey, isNull);
           expect(film.progress!.locatorJson, contains('42000'));
           expect(film.progress!.pageIndex, 0);
           expect(film.progress!.totalPages, 1);
