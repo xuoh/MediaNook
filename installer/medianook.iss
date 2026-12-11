@@ -1,8 +1,8 @@
 ; MediaNook Windows Installer Script (Inno Setup 6)
-; Compiles cleanly via: iscc /DAppVersion=5.0.1 installer\medianook.iss
+; Compiles cleanly via: iscc /DAppVersion=5.1.0 installer\medianook.iss
 
 #ifndef AppVersion
-  #define AppVersion "5.0.1"
+  #define AppVersion "5.1.0"
 #endif
 
 #ifndef ReleaseDir

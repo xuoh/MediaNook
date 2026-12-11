@@ -1,6 +1,6 @@
 # MediaNook
 
-[![Version](https://img.shields.io/badge/version-v5.0.1-2563EB.svg)](https://github.com/xuoh/MediaNook/releases)
+[![Version](https://img.shields.io/badge/version-v5.1.0-2563EB.svg)](https://github.com/xuoh/MediaNook/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D4.svg)](https://github.com/xuoh/MediaNook/releases)
 [![License](https://img.shields.io/badge/license-MIT-16A34A.svg)](LICENSE)
 
@@ -48,8 +48,8 @@ MediaNook 是一款基于 **Flutter** 开发的 Windows 桌面端本地与自扩
 
 | 版本形态 | 文件名示例 | 适用场景 |
 |---|---|---|
-| **安装版（推荐）** | `MediaNook-5.0.1-windows-x64-setup.exe` | 标准 Windows 安装向导，单用户免管理员安装，支持可选右键「打开方式」文件关联与开始菜单快捷方式 |
-| **便携版** | `MediaNook-5.0.1-windows-x64-portable.zip` | 解压即用，内含 `portable.mode` 标记，全部数据库与缓存保存在程序同级 `data/` 目录 |
+| **安装版（推荐）** | `MediaNook-5.1.0-windows-x64-setup.exe` | 标准 Windows 安装向导，单用户免管理员安装，支持可选右键「打开方式」文件关联与开始菜单快捷方式 |
+| **便携版** | `MediaNook-5.1.0-windows-x64-portable.zip` | 解压即用，内含 `portable.mode` 标记，全部数据库与缓存保存在程序同级 `data/` 目录 |
 | **校验清单** | `SHA256SUMS.txt` | 用于核对安装包与压缩包的 SHA-256 文件完整性 |
 
 ### 系统要求
@@ -64,7 +64,7 @@ MediaNook 是一款基于 **Flutter** 开发的 Windows 桌面端本地与自扩
 可在 PowerShell 中核对下载文件的 SHA-256 哈希值：
 
 ```powershell
-Get-FileHash .\MediaNook-5.0.1-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\MediaNook-5.1.0-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 ---

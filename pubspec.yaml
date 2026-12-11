@@ -1,7 +1,7 @@
 name: media_nook
 description: "Cross-platform media manager for local & user-configured books, comics, videos, and audio (Windows 11 Modern Mica Design V5.0)."
 publish_to: 'none'
-version: 5.0.1+67
+version: 5.1.0+68
 
 environment:
   sdk: ^3.14.0
