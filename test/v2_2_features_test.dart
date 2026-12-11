@@ -145,6 +145,14 @@ class _MemComicFileSource implements MediaFileSource {
 }
 
 class _MemBookmarkRepo implements BookmarkRepository {
+  @override
+  Future<List<BookmarkSearchHit>> searchBookmarks(String query) async => [
+    for (final b in _items)
+      if (!b.isDeleted &&
+          (b.title.contains(query) || b.excerpt.contains(query)))
+        (bookmark: b, workTitle: b.mediaItemUuid),
+  ];
+
   final List<BookBookmark> _items = [];
   final StreamController<List<BookBookmark>> _ctrl =
       StreamController<List<BookBookmark>>.broadcast();

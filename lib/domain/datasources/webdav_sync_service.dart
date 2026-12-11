@@ -79,6 +79,23 @@ class WebDavMergeResult {
       remoteNewerOnlineProgress.length;
 }
 
+// Local UUIDs, path spelling, and creation times may differ after import.
+bool _sameSyncContent(Map<String, dynamic> a, Map<String, dynamic> b) {
+  const identityFields = {
+    'uuid',
+    'mediaItemUuid',
+    'workId',
+    'ambiguousPath',
+    'mediaType',
+    'relativePath',
+    'createdAtMs',
+  };
+  return {
+    ...a.keys,
+    ...b.keys,
+  }.where((k) => !identityFields.contains(k)).every((k) => a[k] == b[k]);
+}
+
 /// Deterministic Last-Write-Wins (LWW) merger comparing [local] and [remote]
 /// records by `updatedAtMs` while honoring `isDeleted` soft-delete tombstones.
 WebDavMergeResult mergeWebDavSyncPayloads({
@@ -139,10 +156,19 @@ WebDavMergeResult mergeWebDavSyncPayloads({
       } else {
         final lUpd = (lRow['updatedAtMs'] as num?)?.toInt() ?? 0;
         final rUpd = (rRow['updatedAtMs'] as num?)?.toInt() ?? 0;
-        if (rUpd > lUpd) {
+        // Preserve deletions on millisecond ties. For simultaneous live edits
+        // the version already accepted by the server is authoritative.
+        final tied = lUpd == rUpd;
+        final remoteDeleted = rRow['isDeleted'] == true;
+        final localDeleted = lRow['isDeleted'] == true;
+        final remoteWinsTie =
+            tied &&
+            (remoteDeleted || !localDeleted) &&
+            !_sameSyncContent(lRow, rRow);
+        if (rUpd > lUpd || remoteWinsTie) {
           byKey[k] = rRow;
           remoteNewer.add(rRow);
-        } else if (lUpd > rUpd) {
+        } else if (lUpd > rUpd || (tied && localDeleted && !remoteDeleted)) {
           pushed++;
         }
       }
@@ -158,10 +184,33 @@ WebDavMergeResult mergeWebDavSyncPayloads({
     return (merged: byKey.values.toList(growable: false), remoteNewer: remoteNewer);
   }
 
+  // V1 snapshots used only the path. Promote legacy rows only when there is
+  // a single unambiguous portable identity for that path in both snapshots.
+  final identities = <String, Set<String>>{};
+  final ambiguousPaths = <String>{};
+  String pathOf(Map<String, dynamic> row) => jsonEncode([
+    row['mediaType'],
+    (row['relativePath'] ?? '').toString().replaceAll('\\', '/').toLowerCase(),
+  ]);
+  for (final row in [...local.readingProgress, ...remote.readingProgress]) {
+    final key = row['workId'];
+    if (key is! String) continue;
+    final path = pathOf(row);
+    (identities[path] ??= {}).add(key);
+    if (row['ambiguousPath'] == true) ambiguousPaths.add(path);
+  }
+  String progressKey(Map<String, dynamic> row) {
+    final path = pathOf(row);
+    final keys = identities[path];
+    return row['workId'] as String? ??
+        (keys != null && keys.length == 1 && !ambiguousPaths.contains(path)
+            ? keys.single
+            : path);
+  }
   final progressMerged = mergeFamily(
     local.readingProgress,
     remote.readingProgress,
-    (r) => '${r['mediaType'] ?? ''}::${(r['relativePath'] ?? '').toString().toLowerCase()}',
+    progressKey,
   );
   final bookmarksMerged = mergeFamily(
     local.bookmarks,
@@ -199,12 +248,14 @@ class WebDavSyncResult {
   const WebDavSyncResult({
     required this.appliedFromRemote,
     required this.pushedToRemote,
+    this.unresolved = 0,
     required this.remoteUri,
     required this.syncedAt,
   });
 
   final int appliedFromRemote;
   final int pushedToRemote;
+  final int unresolved;
   final String remoteUri;
   final DateTime syncedAt;
 }

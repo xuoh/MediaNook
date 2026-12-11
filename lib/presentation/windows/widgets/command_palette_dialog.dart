@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../application/providers/app_providers.dart';
+import '../../../application/book_reader/bookmarks_provider.dart';
+import '../../../domain/entities/reading_progress.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../domain/entities/book_collection.dart';
 import '../../../domain/entities/media_enums.dart';
@@ -37,17 +39,19 @@ enum _PaletteScope {
   video,
   audio,
   collection,
-  action;
+  action,
+  bookmark;
 
   String labelOf(AppLocalizations l10n) => switch (this) {
-        _PaletteScope.all => l10n.all,
-        _PaletteScope.book => l10n.mediaTypeBook,
-        _PaletteScope.comic => l10n.mediaTypeComic,
-        _PaletteScope.video => l10n.mediaTypeVideo,
-        _PaletteScope.audio => l10n.mediaTypeAudio,
-        _PaletteScope.collection => l10n.cpScopeCollections,
-        _PaletteScope.action => l10n.cpScopeActions,
-      };
+    _PaletteScope.all => l10n.all,
+    _PaletteScope.book => l10n.mediaTypeBook,
+    _PaletteScope.comic => l10n.mediaTypeComic,
+    _PaletteScope.video => l10n.mediaTypeVideo,
+    _PaletteScope.audio => l10n.mediaTypeAudio,
+    _PaletteScope.collection => l10n.cpScopeCollections,
+    _PaletteScope.action => l10n.cpScopeActions,
+    _PaletteScope.bookmark => l10n.cpExcerpts,
+  };
 }
 
 sealed class _PaletteRow {
@@ -114,6 +118,7 @@ Future<void> showCommandPalette({
   required List<CommandPaletteAction> actions,
   required ValueChanged<MediaItemWithProgress> onOpenItem,
   required ValueChanged<BookCollectionWithItems> onOpenCollection,
+  ValueChanged<BookmarkSearchHit>? onOpenBookmark,
 }) {
   return showGeneralDialog<void>(
     context: context,
@@ -127,6 +132,7 @@ Future<void> showCommandPalette({
       actions: actions,
       onOpenItem: onOpenItem,
       onOpenCollection: onOpenCollection,
+      onOpenBookmark: onOpenBookmark,
     ),
     transitionBuilder: (ctx, anim, secAnim, child) {
       final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
@@ -148,6 +154,7 @@ class _CommandPaletteDialog extends ConsumerStatefulWidget {
     required this.actions,
     required this.onOpenItem,
     required this.onOpenCollection,
+    this.onOpenBookmark,
   });
 
   final List<MediaItemWithProgress> items;
@@ -155,6 +162,7 @@ class _CommandPaletteDialog extends ConsumerStatefulWidget {
   final List<CommandPaletteAction> actions;
   final ValueChanged<MediaItemWithProgress> onOpenItem;
   final ValueChanged<BookCollectionWithItems> onOpenCollection;
+  final ValueChanged<BookmarkSearchHit>? onOpenBookmark;
 
   @override
   ConsumerState<_CommandPaletteDialog> createState() =>
@@ -169,6 +177,13 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   String _query = '';
   _PaletteScope _scope = _PaletteScope.all;
   int _selectedIdx = 0;
+  bool _activating = false;
+
+  void _activate(_PaletteEntryRow entry) {
+    if (_activating) return;
+    _activating = true;
+    entry.onActivate();
+  }
 
   @override
   void initState() {
@@ -188,13 +203,15 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
   }
 
   bool _matchesScope(MediaType type) => switch (_scope) {
-        _PaletteScope.all => true,
-        _PaletteScope.book => type == MediaType.book,
-        _PaletteScope.comic => type == MediaType.comic,
-        _PaletteScope.video => type == MediaType.video,
-        _PaletteScope.audio => type == MediaType.audio,
-        _PaletteScope.collection || _PaletteScope.action => false,
-      };
+    _PaletteScope.all => true,
+    _PaletteScope.book => type == MediaType.book,
+    _PaletteScope.comic => type == MediaType.comic,
+    _PaletteScope.video => type == MediaType.video,
+    _PaletteScope.audio => type == MediaType.audio,
+    _PaletteScope.collection ||
+    _PaletteScope.action ||
+    _PaletteScope.bookmark => false,
+  };
 
   List<_PaletteRow> _buildRows(BuildContext context, AppPalette p) {
     final l10n = AppLocalizations.of(context);
@@ -276,6 +293,35 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
               onActivate: () {
                 Navigator.of(context).pop();
                 widget.onOpenItem(entry);
+              },
+            ),
+          );
+        }
+      }
+    }
+
+    final openBookmark = widget.onOpenBookmark;
+    if (openBookmark != null &&
+        (_scope == _PaletteScope.bookmark ||
+            (_scope == _PaletteScope.all && q.isNotEmpty))) {
+      final hits =
+          ref.watch(bookmarkSearchProvider(q)).asData?.value ?? const [];
+      if (hits.isNotEmpty) {
+        rows.add(_PaletteHeaderRow(l10n.cpExcerpts, hits.length));
+        for (final hit in hits.take(_scope == _PaletteScope.all ? 8 : 80)) {
+          final note = hit.bookmark;
+          rows.add(
+            _PaletteEntryRow(
+              title: [
+                hit.workTitle,
+                if (note.title.isNotEmpty) note.title,
+              ].join(' · '),
+              subtitle: note.excerpt,
+              icon: AppIcons.bookmark,
+              iconColor: p.accent,
+              onActivate: () {
+                Navigator.of(context).pop();
+                openBookmark(hit);
               },
             ),
           );
@@ -388,7 +434,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
       );
     } else if (event.logicalKey == LogicalKeyboardKey.enter) {
       final target = entries[_selectedIdx.clamp(0, entries.length - 1)];
-      target.onActivate();
+      _activate(target);
     }
   }
 
@@ -507,7 +553,7 @@ class _CommandPaletteDialogState extends ConsumerState<_CommandPaletteDialog> {
                                   }),
                                   onSubmitted: (_) {
                                     if (selectableEntries.isNotEmpty) {
-                                      selectableEntries[safeIdx].onActivate();
+                                      _activate(selectableEntries[safeIdx]);
                                     }
                                   },
                                 ),

@@ -11,6 +11,7 @@ import '../../../../core/utils/text_encoding.dart';
 import '../../../../domain/datasources/desktop_host_service.dart';
 import '../../../../domain/entities/media_enums.dart';
 import '../../../../domain/entities/media_item.dart';
+import '../../../../domain/entities/reading_progress.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/acrylic_overlay_panel.dart';
@@ -27,10 +28,12 @@ class BookReaderWorkspacePage extends ConsumerStatefulWidget {
     super.key,
     required this.initialEntry,
     this.initialTxtEncoding,
+    this.initialBookmark,
   });
 
   final MediaItemWithProgress initialEntry;
   final TextEncoding? initialTxtEncoding;
+  final BookBookmark? initialBookmark;
 
   @override
   ConsumerState<BookReaderWorkspacePage> createState() =>
@@ -306,12 +309,20 @@ class _BookReaderWorkspacePageState
               ? PdfReaderPage(
                   key: ValueKey('pdf-tab-${_openTabs[i].item.uuid}'),
                   entry: _openTabs[i],
+                  initialBookmark:
+                      _openTabs[i].item.uuid == widget.initialEntry.item.uuid
+                      ? widget.initialBookmark
+                      : null,
                   tabBarConfig: tabConfig,
                   isActiveTab: i == _activeTabIndex,
                 )
               : ReflowReaderPage(
                   key: ValueKey('reflow-tab-${_openTabs[i].item.uuid}'),
                   entry: _openTabs[i],
+                  initialBookmark:
+                      _openTabs[i].item.uuid == widget.initialEntry.item.uuid
+                      ? widget.initialBookmark
+                      : null,
                   tabBarConfig: tabConfig,
                   isActiveTab: i == _activeTabIndex,
                   initialTxtEncoding: i == 0 ? widget.initialTxtEncoding : null,

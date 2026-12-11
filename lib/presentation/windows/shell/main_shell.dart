@@ -28,6 +28,8 @@ import '../../../domain/entities/media_chapter.dart';
 import '../../../domain/entities/media_enums.dart';
 import '../../../domain/entities/media_item.dart';
 import '../../../domain/entities/reader_settings.dart';
+import '../../../domain/entities/reading_progress.dart';
+import '../../../domain/entities/online_source_entities.dart';
 import '../pages/audio_player/audio_mini_player_bar.dart';
 import '../pages/book_reader/pdf_reader_page.dart';
 import '../pages/book_reader/reflow_reader_page.dart';
@@ -200,6 +202,7 @@ class MainShellState extends ConsumerState<MainShell> {
         items: dashboard?.allItems ?? const [],
         collections: collections,
         onOpenItem: _openMediaItem,
+        onOpenBookmark: _openBookmark,
         onOpenCollection: _openCollection,
         actions: [
           CommandPaletteAction(
@@ -731,10 +734,13 @@ class MainShellState extends ConsumerState<MainShell> {
       await ref.read(appSettingsProvider.notifier).updateWebDavSyncSettings(
             dav.copyWith(
               lastSyncedAtMs: res.syncedAt.millisecondsSinceEpoch,
-              lastSyncSummary: l10n.webDavSyncSuccess(
-                res.appliedFromRemote,
-                res.pushedToRemote,
-              ),
+              lastSyncSummary: [
+                l10n.webDavSyncSuccess(
+                  res.appliedFromRemote,
+                  res.pushedToRemote,
+                ),
+                if (res.unresolved > 0) l10n.webDavUnresolved(res.unresolved),
+              ].join(' '),
             ),
           );
     } catch (_) {
@@ -1170,19 +1176,112 @@ class MainShellState extends ConsumerState<MainShell> {
     );
   }
 
-  Future<void> _openMediaItem(MediaItemWithProgress entry) async {
+  Future<void> _openBookmark(BookmarkSearchHit hit) async {
+    final note = hit.bookmark;
+    final l10n = AppLocalizations.of(context);
+    try {
+      if (!note.mediaItemUuid.startsWith('online::')) {
+        final entry = await ref
+            .read(mediaLibraryRepositoryProvider)
+            .getItemByUuid(note.mediaItemUuid);
+        if (!mounted) return;
+        if (entry == null || entry.item.isDeleted) {
+          throw StateError(l10n.cpExcerptUnavailable);
+        }
+        await _openMediaItem(entry, bookmark: note);
+        return;
+      }
+      final parts = note.mediaItemUuid.split('::');
+      if (parts.length < 3) throw StateError(l10n.cpExcerptUnavailable);
+      final source = await ref
+          .read(onlineSourceRepositoryProvider)
+          .getByUuid(parts[1]);
+      if (!mounted) return;
+      if (source == null) throw StateError(l10n.cpExcerptUnavailable);
+      final url = parts.skip(2).join('::');
+      final detail = await ref
+          .read(onlineSourceServiceProvider)
+          .fetchDetailAndToc(
+            source: source,
+            httpProxy: ref
+                .read(appSettingsProvider)
+                .asData
+                ?.value
+                .videoScraperSettings
+                .httpProxy,
+            item: OnlineSearchResult(
+              sourceUuid: source.uuid,
+              sourceName: source.name,
+              mediaType: source.mediaType,
+              title: hit.workTitle,
+              detailUrl: url,
+            ),
+          );
+      if (!mounted) return;
+      final chapterKey = note.chapterUuid;
+      var chapter = source.mediaType == MediaType.book ? note.pageIndex : 0;
+      if (chapterKey != null && chapterKey.startsWith('online-ch::')) {
+        final url = chapterKey.split('::').skip(2).join('::');
+        chapter = detail.chapters.indexWhere((c) => c.url == url);
+      } else if (source.mediaType == MediaType.comic &&
+          detail.chapters.length > 1) {
+        throw StateError(l10n.cpExcerptUnavailable);
+      }
+      if (chapter < 0 || chapter >= detail.chapters.length) {
+        throw StateError(l10n.cpExcerptUnavailable);
+      }
+      await Navigator.of(context).push(
+        FluentPageRoute<void>(
+          builder: (_) => source.mediaType == MediaType.comic
+              ? ComicReaderPage.online(
+                  detail: detail,
+                  initialChapterIndex: chapter,
+                  initialPageIndex: note.pageIndex,
+                )
+              : ReflowReaderPage.online(
+                  detail: detail,
+                  initialChapterIndex: chapter,
+                  initialBookmark: note,
+                ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showModernToast(
+        context,
+        title: l10n.cpExcerpts,
+        message: '$error',
+        severity: ModernToastSeverity.warning,
+      );
+    }
+  }
+
+  Future<void> _openMediaItem(
+    MediaItemWithProgress entry, {
+    BookBookmark? bookmark,
+  }) async {
     final item = entry.item;
     switch (item.mediaType) {
       case MediaType.comic:
         final chapters = await ref.read(itemChaptersProvider(item.uuid).future);
         if (!mounted) return;
-        if (chapters.length <= 1) {
+        if (chapters.length <= 1 || bookmark != null) {
+          final chapter = bookmark?.chapterUuid == null
+              ? 0
+              : chapters.indexWhere((c) => c.uuid == bookmark!.chapterUuid);
+          if (bookmark != null &&
+              (chapter < 0 ||
+                  chapters.isEmpty ||
+                  (bookmark.chapterUuid == null && chapters.length > 1))) {
+            throw StateError(AppLocalizations.of(context).cpExcerptUnavailable);
+          }
           await Navigator.of(context).push(
             FluentPageRoute<void>(
               builder: (_) => ComicReaderPage(
                 entry: entry,
                 chapters: chapters,
-                initialChapterIndex: 0,
+                initialChapterIndex: chapter,
+                bookmarkPage: bookmark?.pageIndex,
               ),
             ),
           );
@@ -1198,13 +1297,15 @@ class MainShellState extends ConsumerState<MainShell> {
         if (item.subType == MediaSubType.pdf) {
           await Navigator.of(context).push(
             FluentPageRoute<void>(
-              builder: (_) => PdfReaderPage(entry: entry),
+              builder: (_) =>
+                  PdfReaderPage(entry: entry, initialBookmark: bookmark),
             ),
           );
         } else {
           await Navigator.of(context).push(
             FluentPageRoute<void>(
-              builder: (_) => ReflowReaderPage(entry: entry),
+              builder: (_) =>
+                  ReflowReaderPage(entry: entry, initialBookmark: bookmark),
             ),
           );
         }

@@ -1665,10 +1665,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                                 httpProxy: proxy,
                                 followSystemProxy: followSys,
                               );
-                          final summary = l10n.webDavSyncSuccess(
-                            res.appliedFromRemote,
-                            res.pushedToRemote,
-                          );
+                          final summary = [
+                            l10n.webDavSyncSuccess(
+                              res.appliedFromRemote,
+                              res.pushedToRemote,
+                            ),
+                            if (res.unresolved > 0)
+                              l10n.webDavUnresolved(res.unresolved),
+                          ].join(' ');
                           await notifier.updateWebDavSyncSettings(
                             draft.copyWith(
                               enabled: true,

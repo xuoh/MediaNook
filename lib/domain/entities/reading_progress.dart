@@ -53,3 +53,5 @@ class BookBookmark {
   final DateTime updatedAt;
   final bool isDeleted;
 }
+
+typedef BookmarkSearchHit = ({BookBookmark bookmark, String workTitle});

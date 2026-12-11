@@ -44,11 +44,13 @@ class _ComicWorkspaceHost extends ConsumerStatefulWidget {
   const _ComicWorkspaceHost({
     required this.initialEntry,
     required this.initialChapters,
+    this.bookmarkPage,
     required this.initialChapterIndex,
   });
 
   final MediaItemWithProgress initialEntry;
   final List<MediaChapter> initialChapters;
+  final int? bookmarkPage;
   final int initialChapterIndex;
 
   @override
@@ -305,6 +307,10 @@ class _ComicWorkspaceHostState extends ConsumerState<_ComicWorkspaceHost> {
             entry: _openTabs[i].entry,
             chapters: _openTabs[i].chapters,
             initialChapterIndex: _openTabs[i].initialChapterIndex,
+            bookmarkPage:
+                _openTabs[i].entry.item.uuid == widget.initialEntry.item.uuid
+                ? widget.bookmarkPage
+                : null,
             tabBarConfig: tabConfig,
             isActiveTab: i == _activeIndex,
           ),
@@ -328,6 +334,7 @@ class ComicReaderPage extends ConsumerStatefulWidget {
     this.isActiveTab = true,
     this.onlineDetail,
     this.initialOnlinePageIndex = 0,
+    this.bookmarkPage,
     this.initialOnlineScrollFraction = 0.0,
   });
 
@@ -358,6 +365,7 @@ class ComicReaderPage extends ConsumerStatefulWidget {
   final bool isActiveTab;
   final OnlineWorkDetail? onlineDetail;
   final int initialOnlinePageIndex;
+  final int? bookmarkPage;
   final double initialOnlineScrollFraction;
 
   @override
@@ -772,7 +780,10 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
     _perItemSettings = restoredPrefs;
 
     unawaited(_resolveNextSiblingVolume());
-    await _loadChapter(_chapterIndex, initialPage: targetPage);
+    await _loadChapter(
+      _chapterIndex,
+      initialPage: widget.bookmarkPage ?? targetPage,
+    );
   }
 
   Future<void> _resolveNextSiblingVolume() async {
@@ -1643,6 +1654,7 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
       return _ComicWorkspaceHost(
         initialEntry: widget.entry,
         initialChapters: widget.chapters,
+        bookmarkPage: widget.bookmarkPage,
         initialChapterIndex: widget.initialChapterIndex,
       );
     }

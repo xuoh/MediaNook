@@ -871,7 +871,9 @@
   "homeRecentComics": "Recent Comics",
   "homeRecentVideos": "Recent Videos",
   "sidebarCollectionsHeader": "Collections",
-  "commandPalettePlaceholder": "Search title, author, summary, collections, or actions…",
+  "cpExcerpts": "Bookmarks & excerpts",
+  "commandPalettePlaceholder": "Search titles, authors, summaries, excerpts, collections, or actions…",
+  "cpExcerptUnavailable": "The work or chapter for this excerpt is unavailable.",
   "commandPaletteItemsGroup": "Library Items",
   "commandPaletteCollectionsGroup": "Collections",
   "commandPaletteActionsGroup": "Quick Actions",
@@ -2997,6 +2999,8 @@
       "error": { "type": "String" }
     }
   },
+  "webDavUnresolved": "{count} remote records kept pending because the local work could not be matched.",
+  "@webDavUnresolved": {"placeholders": {"count": {"type": "int"}}},
   "webDavSyncSuccess": "Synced: {applied} applied from remote · {pushed} pushed",
   "@webDavSyncSuccess": {
     "placeholders": {

@@ -198,6 +198,7 @@ abstract interface class ReadingProgressRepository {
 }
 
 abstract interface class BookmarkRepository {
+  Future<List<BookmarkSearchHit>> searchBookmarks(String query);
   Stream<List<BookBookmark>> watchBookmarks(String mediaItemUuid);
   Future<List<BookBookmark>> getBookmarks(String mediaItemUuid);
   Future<BookBookmark> addBookmark({

@@ -1672,8 +1672,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sidebarCollectionsHeader => 'Collections';
 
   @override
+  String get cpExcerpts => 'Bookmarks & excerpts';
+
+  @override
   String get commandPalettePlaceholder =>
-      'Search title, author, summary, collections, or actions…';
+      'Search titles, authors, summaries, excerpts, collections, or actions…';
+
+  @override
+  String get cpExcerptUnavailable =>
+      'The work or chapter for this excerpt is unavailable.';
 
   @override
   String get commandPaletteItemsGroup => 'Library Items';
@@ -4499,6 +4506,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String webDavTestFailed(String error) {
     return 'Connection failed: $error';
+  }
+
+  @override
+  String webDavUnresolved(int count) {
+    return '$count remote records kept pending because the local work could not be matched.';
   }
 
   @override

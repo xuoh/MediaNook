@@ -1081,6 +1081,38 @@ class DriftBookmarkRepository implements BookmarkRepository {
   final Uuid _uuid = const Uuid();
 
   @override
+  Future<List<BookmarkSearchHit>> searchBookmarks(String query) {
+    return _db
+        .customSelect(
+          '''
+      SELECT b.*, coalesce(m.title, nullif(h.work_title, ''), f.title, s.name) AS work_title
+      FROM bookmarks b
+      LEFT JOIN media_items m ON m.uuid = b.media_item_uuid AND m.is_deleted = 0
+      LEFT JOIN media_sources ms ON ms.uuid = m.source_uuid AND ms.is_deleted = 0
+      LEFT JOIN online_sources s ON substr(b.media_item_uuid, 1, 8) = 'online::'
+        AND s.uuid = substr(substr(b.media_item_uuid, 9), 1, instr(substr(b.media_item_uuid, 9), '::') - 1)
+        AND s.is_deleted = 0
+      LEFT JOIN online_reading_progress h ON h.source_uuid = s.uuid AND h.is_deleted = 0
+        AND h.work_key = substr(b.media_item_uuid, 11 + length(s.uuid))
+      LEFT JOIN online_favorites f ON f.source_uuid = s.uuid AND f.is_deleted = 0
+        AND f.work_key = substr(b.media_item_uuid, 11 + length(s.uuid))
+      WHERE b.is_deleted = 0 AND (ms.uuid IS NOT NULL OR s.uuid IS NOT NULL)
+        AND (instr(lower(b.title), lower(?1)) > 0 OR instr(lower(b.excerpt), lower(?1)) > 0)
+      ORDER BY b.updated_at DESC, b.uuid
+      LIMIT 80
+    ''',
+          variables: [Variable.withString(query.trim())],
+        )
+        .map(
+          (row) => (
+            bookmark: _mapBookmark(_db.bookmarksTable.map(row.data)),
+            workTitle: row.read<String>('work_title'),
+          ),
+        )
+        .get();
+  }
+
+  @override
   Stream<List<BookBookmark>> watchBookmarks(String mediaItemUuid) {
     final q = _db.select(_db.bookmarksTable)
       ..where(

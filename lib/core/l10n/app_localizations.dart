@@ -3077,11 +3077,23 @@ abstract class AppLocalizations {
   /// **'合集'**
   String get sidebarCollectionsHeader;
 
+  /// No description provided for @cpExcerpts.
+  ///
+  /// In zh, this message translates to:
+  /// **'书签与摘录'**
+  String get cpExcerpts;
+
   /// No description provided for @commandPalettePlaceholder.
   ///
   /// In zh, this message translates to:
-  /// **'搜索标题、作者、简介、合集或快捷操作…'**
+  /// **'搜索标题、作者、简介、摘录、合集或快捷操作…'**
   String get commandPalettePlaceholder;
+
+  /// No description provided for @cpExcerptUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到这条摘录对应的作品或章节。'**
+  String get cpExcerptUnavailable;
 
   /// No description provided for @commandPaletteItemsGroup.
   ///
@@ -7792,6 +7804,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'连接失败：{error}'**
   String webDavTestFailed(String error);
+
+  /// No description provided for @webDavUnresolved.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {count} 条远端记录尚未匹配本地作品，已保留在云端。'**
+  String webDavUnresolved(int count);
 
   /// No description provided for @webDavSyncSuccess.
   ///

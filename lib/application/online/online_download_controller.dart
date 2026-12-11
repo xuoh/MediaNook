@@ -22,6 +22,8 @@ class OnlineOfflineDownloadProgress {
     this.isRunning = false,
     this.isCancelled = false,
     this.currentChapterTitle = '',
+    this.cachedPages = 0,
+    this.totalPages = 0,
   });
 
   final String workKey;
@@ -35,6 +37,8 @@ class OnlineOfflineDownloadProgress {
   final bool isRunning;
   final bool isCancelled;
   final String currentChapterTitle;
+  final int cachedPages;
+  final int totalPages;
 
   int get processedCount => completedCount + failedCount;
   double get fraction =>
@@ -48,20 +52,23 @@ class OnlineOfflineDownloadProgress {
     bool? isRunning,
     bool? isCancelled,
     String? currentChapterTitle,
-  }) =>
-      OnlineOfflineDownloadProgress(
-        workKey: workKey,
-        workTitle: workTitle,
-        isComic: isComic,
-        mediaType: mediaType,
-        completedCount: completedCount ?? this.completedCount,
-        skippedAlreadyCached: skippedAlreadyCached ?? this.skippedAlreadyCached,
-        failedCount: failedCount ?? this.failedCount,
-        totalCount: totalCount ?? this.totalCount,
-        isRunning: isRunning ?? this.isRunning,
-        isCancelled: isCancelled ?? this.isCancelled,
-        currentChapterTitle: currentChapterTitle ?? this.currentChapterTitle,
-      );
+    int? cachedPages,
+    int? totalPages,
+  }) => OnlineOfflineDownloadProgress(
+    workKey: workKey,
+    workTitle: workTitle,
+    isComic: isComic,
+    mediaType: mediaType,
+    completedCount: completedCount ?? this.completedCount,
+    skippedAlreadyCached: skippedAlreadyCached ?? this.skippedAlreadyCached,
+    failedCount: failedCount ?? this.failedCount,
+    totalCount: totalCount ?? this.totalCount,
+    isRunning: isRunning ?? this.isRunning,
+    isCancelled: isCancelled ?? this.isCancelled,
+    currentChapterTitle: currentChapterTitle ?? this.currentChapterTitle,
+    cachedPages: cachedPages ?? this.cachedPages,
+    totalPages: totalPages ?? this.totalPages,
+  );
 }
 
 class _CancelFlag {
@@ -209,6 +216,8 @@ class OnlineOfflineDownloadController
           skippedAlreadyCached: skipped,
           failedCount: failed,
           currentChapterTitle: ch.title,
+          cachedPages: 0,
+          totalPages: 0,
         );
         _putState(key, progress);
 
@@ -243,8 +252,28 @@ class OnlineOfflineDownloadController
               if (pages.imageUrls.isEmpty) {
                 failed++;
               } else {
+                await diskCache.writeComicChapter(
+                  sourceUuid: detail.source.uuid,
+                  chapterUrl: ch.url,
+                  pages: pages,
+                );
+                if (flag.cancelled || !ref.mounted) break;
                 var imgIdx = 0;
                 var imgOk = 0;
+                void recordPage() {
+                  imgOk++;
+                  if (flag.cancelled || !ref.mounted) return;
+                  progress = progress.copyWith(
+                    cachedPages: imgOk,
+                    totalPages: pages.imageUrls.length,
+                  );
+                  _putState(key, progress);
+                }
+
+                progress = progress.copyWith(
+                  totalPages: pages.imageUrls.length,
+                );
+                _putState(key, progress);
                 Future<void> imgWorker() async {
                   while (!flag.cancelled && ref.mounted) {
                     if (imgIdx >= pages.imageUrls.length) break;
@@ -253,7 +282,7 @@ class OnlineOfflineDownloadController
                       final existingBytes =
                           await diskCache.readComicImage(imgUrl);
                       if (existingBytes != null && existingBytes.isNotEmpty) {
-                        imgOk++;
+                        recordPage();
                         continue;
                       }
                       final bytes = await service.fetchImageBytes(
@@ -261,9 +290,10 @@ class OnlineOfflineDownloadController
                         headers: pages.headers,
                         httpProxy: httpProxy,
                       );
+                      if (flag.cancelled || !ref.mounted) break;
                       if (bytes != null && bytes.isNotEmpty) {
                         await diskCache.writeComicImage(imgUrl, bytes);
-                        imgOk++;
+                        recordPage();
                       }
                     } catch (_) {}
                   }
@@ -271,12 +301,7 @@ class OnlineOfflineDownloadController
 
                 await Future.wait([for (var i = 0; i < 3; i++) imgWorker()]);
                 if (flag.cancelled) break;
-                if (imgOk > 0) {
-                  await diskCache.writeComicChapter(
-                    sourceUuid: detail.source.uuid,
-                    chapterUrl: ch.url,
-                    pages: pages,
-                  );
+                if (imgOk == pages.imageUrls.length) {
                   memCache.seedComicChapter(detail.source.uuid, ch.url, pages);
                   completed++;
                 } else {

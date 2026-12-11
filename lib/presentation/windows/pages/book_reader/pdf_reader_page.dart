@@ -47,11 +47,13 @@ class PdfReaderPage extends ConsumerStatefulWidget {
     super.key,
     required this.entry,
     this.tabBarConfig,
+    this.initialBookmark,
     this.isActiveTab = true,
   });
 
   final MediaItemWithProgress entry;
   final ReaderTabBarConfig? tabBarConfig;
+  final BookBookmark? initialBookmark;
   final bool isActiveTab;
 
   @override
@@ -170,6 +172,12 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
                 ((map['readSeconds'] as num?)?.toInt() ?? 0).clamp(0, 99999999);
           } catch (_) {}
         }
+      }
+
+      final bookmark = widget.initialBookmark;
+      if (bookmark != null && bookmark.pageIndex >= 0) {
+        _initialPageNumber = bookmark.pageIndex + 1;
+        _currentPage = _initialPageNumber;
       }
 
       final source = await ref.read(mediaFileSourceProvider).openRandomAccess(
@@ -678,7 +686,10 @@ class _PdfReaderPageState extends ConsumerState<PdfReaderPage> {
   @override
   Widget build(BuildContext context) {
     if (!_isHostedTab) {
-      return BookReaderWorkspacePage(initialEntry: widget.entry);
+      return BookReaderWorkspacePage(
+        initialEntry: widget.entry,
+        initialBookmark: widget.initialBookmark,
+      );
     }
 
     final l10n = AppLocalizations.of(context);

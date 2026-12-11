@@ -1642,7 +1642,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sidebarCollectionsHeader => '合集';
 
   @override
-  String get commandPalettePlaceholder => '搜索标题、作者、简介、合集或快捷操作…';
+  String get cpExcerpts => '书签与摘录';
+
+  @override
+  String get commandPalettePlaceholder => '搜索标题、作者、简介、摘录、合集或快捷操作…';
+
+  @override
+  String get cpExcerptUnavailable => '找不到这条摘录对应的作品或章节。';
 
   @override
   String get commandPaletteItemsGroup => '媒体库作品';
@@ -4393,6 +4399,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String webDavTestFailed(String error) {
     return '连接失败：$error';
+  }
+
+  @override
+  String webDavUnresolved(int count) {
+    return '有 $count 条远端记录尚未匹配本地作品，已保留在云端。';
   }
 
   @override

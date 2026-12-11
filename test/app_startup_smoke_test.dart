@@ -7,6 +7,8 @@ import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:media_nook/data/database/app_database.dart';
 import 'package:media_nook/application/book_reader/bookmarks_provider.dart';
 import 'package:media_nook/application/library/book_collections_controller.dart';
 import 'package:media_nook/application/library/home_dashboard_provider.dart';
@@ -142,6 +144,48 @@ Widget _wrapFluent(Widget child, _FakeStorage storage) {
 }
 
 void main() {
+  testWidgets('Ctrl+K opens a local excerpt at its saved paragraph ahead of resume progress', (tester) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase.inMemory();
+    addTearDown(db.close);
+    final text = ['第一章 开始', '旧进度', '第二章 重逢',
+      for (var i = 0; i < 100; i++) '第 $i 段，记录一段完整的旅程。'].join('\n\n');
+    final container = ProviderContainer(overrides: [
+      appDatabaseProvider.overrideWithValue(db),
+      mediaFileSourceProvider.overrideWithValue(_FakeFileSource(utf8.encode(text))),
+    ]);
+    addTearDown(container.dispose);
+    final source = await container.read(mediaSourceRepositoryProvider).addSource(
+      name: '本地书架', rootPath: 'C:/Books', mediaType: MediaType.book);
+    await db.into(db.mediaItemsTable).insert(MediaItemsTableCompanion.insert(
+      uuid: 'txt', sourceUuid: source.uuid, mediaType: 'book', subType: 'txt',
+      title: '旅途', relativePath: 'trip.txt', fileModifiedAt: 1, createdAt: 1, updatedAt: 1));
+    await container.read(readingProgressRepositoryProvider).saveProgress(
+      mediaItemUuid: 'txt', pageIndex: 0, totalPages: 2, scrollFraction: 0, progressRatio: 0);
+    await container.read(bookmarkRepositoryProvider).addBookmark(mediaItemUuid: 'txt',
+      title: '重逢', excerpt: '远方的摘录', pageIndex: 1, locatorJson: '{"chapterIndex":1,"block":70,"offset":4}');
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: FluentApp(
+      locale: const Locale('zh'), supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates, home: const MainShell())));
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('command_palette_input')), '远方');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('远方的摘录'));
+    await tester.pumpAndSettle();
+    final pages = tester.widgetList<ReflowPageView>(find.byType(ReflowPageView));
+    expect(pages, isNotEmpty);
+    expect(pages.first.chapterIndex, 1);
+    expect(pages.expand((p) => p.page.items).map((item) => item.blockIndex), contains(70));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
       'Library, Sources, and Settings pages render cleanly with zero layout errors',
       (tester) async {
@@ -606,6 +650,10 @@ class _FakeProgressRepo implements ReadingProgressRepository {
 }
 
 class _FakeBookmarkRepo implements BookmarkRepository {
+  @override
+  Future<List<BookmarkSearchHit>> searchBookmarks(String query) async =>
+      const [];
+
   @override
   Future<BookBookmark> addBookmark({
     required String mediaItemUuid,

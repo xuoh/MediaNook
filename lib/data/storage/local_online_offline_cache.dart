@@ -144,9 +144,9 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
   Future<OnlineComicChapterPages?> readComicChapter({
     required String sourceUuid,
     required String chapterUrl,
-  }) async {
-    final file = _comicFile(sourceUuid, chapterUrl);
-    if (!await file.exists()) return null;
+  }) => _readComicManifest(_comicFile(sourceUuid, chapterUrl));
+
+  Future<OnlineComicChapterPages?> _readComicManifest(File file) async {
     try {
       final decoded = jsonDecode(await file.readAsString(encoding: utf8));
       if (decoded is! Map<String, dynamic>) return null;
@@ -208,6 +208,18 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     await _atomicWriteBytes(_imageFile(imageUrl), bytes);
   }
 
+  Future<bool> _comicIsComplete(File manifest) async {
+    final pages = await _readComicManifest(manifest);
+    if (pages == null) return false;
+    for (final url in pages.imageUrls.toSet()) {
+      final stat = await _imageFile(url).stat();
+      if (stat.type != FileSystemEntityType.file || stat.size <= 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   @override
   Future<Set<String>> listCachedComicChapterUrls({
     required String sourceUuid,
@@ -217,7 +229,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     if (!await dir.exists()) return const {};
     final out = <String>{};
     for (final url in candidateUrls) {
-      if (await _comicFile(sourceUuid, url).exists()) {
+      if (await _comicIsComplete(_comicFile(sourceUuid, url))) {
         out.add(url);
       }
     }
@@ -683,7 +695,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
       await for (final entity in dir.list(followLinks: false)) {
         if (entity is! File) continue;
         if (entity.path.endsWith('.tmp')) continue;
-        count++;
+        if (path != _comicsDir || await _comicIsComplete(entity)) count++;
         try {
           totalBytes += (await entity.stat()).size;
         } catch (_) {}
@@ -731,6 +743,24 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     required MediaType mediaType,
     required List<String> chapterUrls,
   }) async {
+    // A cover or a recurring page can be referenced by several chapters.
+    final retainedImages = <String>{};
+    if (mediaType == MediaType.comic && chapterUrls.isNotEmpty) {
+      final removing = {
+        for (final url in chapterUrls) _comicFile(sourceUuid, url).path,
+      };
+      final dir = Directory(_comicsDir);
+      if (await dir.exists()) {
+        await for (final file in dir.list(followLinks: false)) {
+          if (file is File &&
+              file.path.endsWith('.json') &&
+              !removing.contains(file.path)) {
+            final pages = await _readComicManifest(file);
+            if (pages != null) retainedImages.addAll(pages.imageUrls);
+          }
+        }
+      }
+    }
     for (final url in chapterUrls) {
       switch (mediaType) {
         case MediaType.book:
@@ -745,6 +775,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
           );
           if (manifest != null) {
             for (final imgUrl in manifest.imageUrls) {
+              if (retainedImages.contains(imgUrl)) continue;
               try {
                 final imgFile = _imageFile(imgUrl);
                 if (await imgFile.exists()) await imgFile.delete();

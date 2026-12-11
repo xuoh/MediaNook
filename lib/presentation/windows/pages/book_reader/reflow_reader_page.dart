@@ -115,6 +115,7 @@ class ReflowReaderPage extends ConsumerStatefulWidget {
     super.key,
     required this.entry,
     this.tabBarConfig,
+    this.initialBookmark,
     this.isActiveTab = true,
     this.onlineDetail,
     this.initialOnlineChapterIndex = 0,
@@ -129,6 +130,7 @@ class ReflowReaderPage extends ConsumerStatefulWidget {
     required OnlineWorkDetail detail,
     int initialChapterIndex = 0,
     double initialScrollFraction = 0.0,
+    BookBookmark? initialBookmark,
   }) {
     return ReflowReaderPage(
       key: key,
@@ -136,11 +138,13 @@ class ReflowReaderPage extends ConsumerStatefulWidget {
       onlineDetail: detail,
       initialOnlineChapterIndex: initialChapterIndex,
       initialOnlineScrollFraction: initialScrollFraction,
+      initialBookmark: initialBookmark,
     );
   }
 
   final MediaItemWithProgress entry;
   final ReaderTabBarConfig? tabBarConfig;
+  final BookBookmark? initialBookmark;
   final bool isActiveTab;
   final OnlineWorkDetail? onlineDetail;
   final int initialOnlineChapterIndex;
@@ -380,12 +384,17 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
                 0,
                 detail.chapters.length - 1,
               );
-        await _loadChapter(
-          initChapter,
-          fallbackScrollFraction: widget.initialOnlineScrollFraction > 0
-              ? widget.initialOnlineScrollFraction
-              : null,
-        );
+        final bookmark = widget.initialBookmark;
+        if (bookmark != null) {
+          await _loadBookmark(bookmark, chapter: initChapter);
+        } else {
+          await _loadChapter(
+            initChapter,
+            fallbackScrollFraction: widget.initialOnlineScrollFraction > 0
+                ? widget.initialOnlineScrollFraction
+                : null,
+          );
+        }
         if (widget.isActiveTab) {
           _focusNode.requestFocus();
         }
@@ -447,13 +456,17 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
         }
       }
 
-      await _loadChapter(
-        initChapter,
-        targetBlock: targetBlock,
-        targetOffset: targetOffset,
-        legacySubPage: legacySubPage,
-        fallbackScrollFraction: fallbackScroll,
-      );
+      if (widget.initialBookmark != null) {
+        await _loadBookmark(widget.initialBookmark!);
+      } else {
+        await _loadChapter(
+          initChapter,
+          targetBlock: targetBlock,
+          targetOffset: targetOffset,
+          legacySubPage: legacySubPage,
+          fallbackScrollFraction: fallbackScroll,
+        );
+      }
       if (widget.isActiveTab) {
         _focusNode.requestFocus();
       }
@@ -464,6 +477,27 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
         _error = e.toString();
       });
     }
+  }
+
+  Future<void> _loadBookmark(BookBookmark bookmark, {int? chapter}) {
+    final loc = ReflowBookLocator.fromSaved(
+      locatorJson: bookmark.locatorJson,
+      fallbackChapter: bookmark.pageIndex,
+    );
+    return _loadChapter(
+      chapter ?? loc.chapterIndex,
+      targetBlock: loc.blockIndex,
+      targetOffset: loc.charOffset,
+      legacySubPage: loc.legacySubPage,
+    );
+  }
+
+  String? _onlineBookmarkChapter(int index) {
+    final detail = widget.onlineDetail;
+    if (detail == null || index < 0 || index >= detail.chapters.length) {
+      return null;
+    }
+    return 'online-ch::$index::${detail.chapters[index].url}';
   }
 
   Future<void> _loadChapter(
@@ -1791,6 +1825,7 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
                   );
                   await repo.addBookmark(
                     mediaItemUuid: widget.entry.item.uuid,
+                    chapterUuid: _onlineBookmarkChapter(first.chapterIndex),
                     title: title,
                     excerpt: remExcerpt.isNotEmpty ? remExcerpt : bm.excerpt,
                     pageIndex: first.chapterIndex,
@@ -1873,6 +1908,7 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
 
         await repo.addBookmark(
           mediaItemUuid: widget.entry.item.uuid,
+          chapterUuid: _onlineBookmarkChapter(anchorCh),
           title: chapterTitle,
           excerpt: excerpt,
           pageIndex: anchorCh,
@@ -1936,6 +1972,7 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
 
       await repo.addBookmark(
         mediaItemUuid: widget.entry.item.uuid,
+        chapterUuid: _onlineBookmarkChapter(anchorCh),
         title: chapterTitle,
         excerpt: excerpt,
         pageIndex: anchorCh,
@@ -1990,6 +2027,7 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
 
     await ref.read(bookmarkRepositoryProvider).addBookmark(
           mediaItemUuid: widget.entry.item.uuid,
+          chapterUuid: _onlineBookmarkChapter(_chapterIndex),
           title: chapterTitle,
           excerpt: shortExcerpt,
           pageIndex: _chapterIndex,
@@ -2507,6 +2545,7 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
     if (!_isHostedTab) {
       return BookReaderWorkspacePage(
         initialEntry: widget.entry,
+        initialBookmark: widget.initialBookmark,
         initialTxtEncoding: widget.initialTxtEncoding,
       );
     }

@@ -232,7 +232,11 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
     showModernToast(
       context,
       title: l10n.odOfflineCacheDialogTitle,
-      message: l10n.odOfflineCacheDoneToast(res.completedCount, failedPart),
+      message: [
+        l10n.odOfflineCacheDoneToast(res.completedCount, failedPart),
+        if (res.totalPages > 0 && res.cachedPages < res.totalPages)
+          '${res.currentChapterTitle} · ${l10n.pdfPageOfTotal(res.cachedPages, res.totalPages)}',
+      ].join(' · '),
       severity: res.failedCount > 0
           ? ModernToastSeverity.warning
           : ModernToastSeverity.success,
@@ -1643,7 +1647,7 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
                                                   ),
                                                   icon: AppIcons.close,
                                                   label:
-                                                      '${l10n.odOfflineCacheProgress(dlState.processedCount, dlState.totalCount)} · ${l10n.odOfflineCacheCancelBtn}',
+                                                      '${l10n.odOfflineCacheProgress(dlState.processedCount, dlState.totalCount)}${dlState.totalPages > 0 ? ' · ${l10n.pdfPageOfTotal(dlState.cachedPages, dlState.totalPages)}' : ''} · ${l10n.odOfflineCacheCancelBtn}',
                                                   variant: ModernButtonVariant
                                                       .subtle,
                                                   onPressed: () {

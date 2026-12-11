@@ -47,6 +47,7 @@ class _FakeOnlineSourceService implements OnlineSourceService {
   int bookFetchCount = 0;
   int comicPageListFetchCount = 0;
   int imageFetchCount = 0;
+  String? missingImage;
 
   @override
   Future<OnlineBookChapterContent> fetchBookChapter({
@@ -91,6 +92,7 @@ class _FakeOnlineSourceService implements OnlineSourceService {
     String? httpProxy,
   }) async {
     imageFetchCount++;
+    if (url == missingImage) return null;
     if (offline) {
       throw const SocketException('Network offline');
     }
@@ -280,6 +282,12 @@ class _LoopbackWebDavServer {
   final String password;
   final Set<String> directories = {'/'};
   final Map<String, Uint8List> files = {};
+  int revision = 0;
+  int conflicts = 0;
+  bool injectBookmarkOnPut = false;
+  bool sendEtag = true;
+  bool locked = false;
+  String get etag => '"$revision"';
 
   String get baseUrl => 'http://127.0.0.1:${_server.port}/dav';
 
@@ -334,8 +342,20 @@ class _LoopbackWebDavServer {
           req.response.statusCode = 404;
         } else {
           req.response.statusCode = 200;
+          if (sendEtag) req.response.headers.set('ETag', etag);
           req.response.add(payload);
         }
+        await req.response.close();
+        return;
+      case 'LOCK':
+        expect(locked, isFalse);
+        locked = true;
+        req.response.headers.set('Lock-Token', '<urn:uuid:test-lock>');
+        await req.response.close();
+        return;
+      case 'UNLOCK':
+        expect(req.headers.value('Lock-Token'), '<urn:uuid:test-lock>');
+        locked = false;
         await req.response.close();
         return;
       case 'PUT':
@@ -343,7 +363,32 @@ class _LoopbackWebDavServer {
           BytesBuilder(copy: false),
           (b, data) => b..add(data),
         );
+        if (injectBookmarkOnPut) {
+          injectBookmarkOnPut = false;
+          final snapshot =
+              jsonDecode(utf8.decode(files[path]!)) as Map<String, dynamic>;
+          final notes = snapshot['bookmarks'] as List;
+          notes.add({
+            ...notes.first as Map,
+            'uuid': 'concurrent-note',
+            'title': 'Concurrent note',
+          });
+          files[path] = Uint8List.fromList(utf8.encode(jsonEncode(snapshot)));
+          revision++;
+        }
+        final matches = files.containsKey(path)
+            ? (locked
+                  ? req.headers.value('If') == '(<urn:uuid:test-lock>)'
+                  : req.headers.value('If-Match') == etag)
+            : req.headers.value('If-None-Match') == '*';
+        if (!matches) {
+          conflicts++;
+          req.response.statusCode = 412;
+          await req.response.close();
+          return;
+        }
         files[path] = chunks.takeBytes();
+        revision++;
         req.response.statusCode = 201;
         await req.response.close();
         return;
@@ -506,14 +551,27 @@ void main() {
           detailUrl: 'https://comic.example.invalid/work/beta',
           chapters: comicChapters,
         );
+        fakeService.missingImage = 'https://img.example.invalid/0/02.png';
+        final partial = await dlCtrl.downloadChapters(
+          detail: comicDetail, chapters: [comicChapters.first],
+        );
+        expect(partial.completedCount, 0);
+        expect(partial.failedCount, 1);
+        expect(partial.cachedPages, 1);
+        expect(partial.totalPages, 2);
+        expect((await freshDiskCache.getStats()).cachedComicChapters, 0);
+        expect(await freshDiskCache.listCachedComicChapterUrls(
+          sourceUuid: comicSource.uuid, candidateUrls: [comicChapters.first.url],
+        ), isEmpty);
+        fakeService.missingImage = null;
         final comicRes = await dlCtrl.downloadChapters(
           detail: comicDetail,
           chapters: comicChapters,
         );
         expect(comicRes.completedCount, 2);
         expect(comicRes.failedCount, 0);
-        expect(fakeService.comicPageListFetchCount, 2);
-        expect(fakeService.imageFetchCount, 4);
+        expect(fakeService.comicPageListFetchCount, 3);
+        expect(fakeService.imageFetchCount, 5);
 
         // Verify comic chapters & images load purely from disk while offline.
         fakeService.offline = true;
@@ -530,8 +588,8 @@ void main() {
           utf8.decode(cachedImg!),
           'IMG::${cachedPages.imageUrls.first}',
         );
-        expect(fakeService.comicPageListFetchCount, 2);
-        expect(fakeService.imageFetchCount, 4);
+        expect(fakeService.comicPageListFetchCount, 3);
+        expect(fakeService.imageFetchCount, 5);
 
         final statsBefore = await freshDiskCache.getStats();
         expect(statsBefore.cachedBookChapters, 4);
@@ -554,6 +612,91 @@ void main() {
   });
 
   group('v4.13.0 (2): WebDAV Smart Cloud Sync & DPAPI / Backup Security', () {
+    test('syncs duplicate relative paths independently and preserves ambiguous v1 rows', () async {
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final server = await _LoopbackWebDavServer.start();
+        addTearDown(server.close);
+        final a = AppDatabase.inMemory();
+        final b = AppDatabase.inMemory();
+        addTearDown(a.close);
+        addTearDown(b.close);
+        for (final (db, pc) in [(a, 'A'), (b, 'B')]) {
+          for (final shelf in ['East', 'West']) {
+            final src = await DriftMediaSourceRepository(db).addSource(
+              name: shelf,
+              rootPath: 'C:/$pc/$shelf',
+              mediaType: MediaType.book,
+            );
+            await db
+                .into(db.mediaItemsTable)
+                .insert(
+                  MediaItemsTableCompanion.insert(
+                    uuid: '$pc-$shelf',
+                    sourceUuid: src.uuid,
+                    mediaType: 'book',
+                    subType: 'epub',
+                    title: shelf,
+                    relativePath: 'novels/series.epub',
+                    fileModifiedAt: 1,
+                    createdAt: 1,
+                    updatedAt: 1,
+                  ),
+                );
+            if (pc == 'A') {
+              await DriftReadingProgressRepository(db).saveProgress(
+                mediaItemUuid: '$pc-$shelf',
+                pageIndex: shelf == 'East' ? 3 : 8,
+                totalPages: 10,
+                scrollFraction: 0,
+                progressRatio: 0,
+              );
+            }
+          }
+        }
+        final goodCfg = WebDavSyncSettings(
+          enabled: true,
+          serverUrl: server.baseUrl,
+          username: server.username,
+          password: server.password,
+          remoteDir: '/MediaNook/Sync',
+        );
+
+        await HttpWebDavSyncClient(db: a)
+            .syncNow(goodCfg, followSystemProxy: false);
+        final path = server.files.keys.single;
+        final snapshot = jsonDecode(
+          utf8.decode(server.files[path]!),
+        ) as Map<String, dynamic>;
+        final rows = snapshot['readingProgress'] as List;
+        expect(rows, hasLength(2));
+        rows.add({
+          'uuid': 'v1-progress',
+          'mediaType': 'book',
+          'relativePath': 'novels/series.epub',
+          'updatedAtMs': DateTime.now().millisecondsSinceEpoch + 10000,
+          'pageIndex': 99,
+        });
+        server.files[path] = Uint8List.fromList(
+          utf8.encode(jsonEncode(snapshot)),
+        );
+        final sync = await HttpWebDavSyncClient(db: b)
+            .syncNow(goodCfg, followSystemProxy: false);
+        expect(sync.unresolved, 1);
+        final progress = DriftReadingProgressRepository(b);
+        expect((await progress.getProgress('B-East'))?.pageIndex, 3);
+        expect((await progress.getProgress('B-West'))?.pageIndex, 8);
+        await DriftBookmarkRepository(b)
+            .addBookmark(mediaItemUuid: 'B-West', title: 'Note', pageIndex: 8);
+        await HttpWebDavSyncClient(db: b)
+            .syncNow(goodCfg, followSystemProxy: false);
+        final stored = jsonDecode(utf8.decode(server.files[path]!)) as Map;
+        expect(
+          (stored['readingProgress'] as List).map((r) => r['pageIndex']),
+          unorderedEquals([3, 8, 99]),
+        );
+      }, _DirectHttpOverrides());
+    });
+
     test('mergeWebDavSyncPayloads applies LWW by updatedAtMs and honors isDeleted tombstones', () {
       final local = WebDavSyncPayload(
         exportedAtMs: 1000,
@@ -760,6 +903,7 @@ void main() {
             scrollFraction: 0.6,
             progressRatio: 0.6,
           );
+          server.injectBookmarkOnPut = true;
           final syncB2 = await clientB.syncNow(
             goodCfg,
             followSystemProxy: false,
@@ -773,6 +917,18 @@ void main() {
           expect(syncA2.appliedFromRemote, greaterThanOrEqualTo(1));
           final progAAfter = await progRepoA.getProgress('pc-a-book-uuid');
           expect(progAAfter?.pageIndex, 12);
+          expect(server.conflicts, 1);
+          final notes = await bmRepoA.getBookmarks('pc-a-book-uuid');
+          expect(notes.map((b) => b.uuid), contains('concurrent-note'));
+          server.sendEtag = false;
+          await bmRepoA.addBookmark(
+            mediaItemUuid: 'pc-a-book-uuid', title: 'Locked write', pageIndex: 1,
+          );
+          await clientA.syncNow(goodCfg, followSystemProxy: false);
+          expect(server.locked, isFalse);
+          await clientB.syncNow(goodCfg, followSystemProxy: false);
+          final lockedNotes = await bmRepoB.getBookmarks('pc-b-book-uuid');
+          expect(lockedNotes.map((b) => b.title), contains('Locked write'));
         }, _DirectHttpOverrides());
       },
     );

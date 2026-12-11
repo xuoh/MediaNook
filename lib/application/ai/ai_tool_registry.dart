@@ -1374,6 +1374,7 @@ abstract final class AiToolRegistry {
           'WebDAV 同步完成（拉取 ${res.appliedFromRemote}，推送 ${res.pushedToRemote}）',
       data: {
         'appliedFromRemote': res.appliedFromRemote,
+        'unresolved': res.unresolved,
         'pushedToRemote': res.pushedToRemote,
       },
     );

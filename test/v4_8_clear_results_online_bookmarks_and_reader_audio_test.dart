@@ -5,6 +5,8 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:media_nook/presentation/windows/shell/main_shell.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,7 +31,8 @@ final Uint8List _kTinyPng = base64Decode(
 );
 
 class _FakeOnlineSvc implements OnlineSourceService {
-  _FakeOnlineSvc({this.onSearch});
+  _FakeOnlineSvc({this.onSearch, this.chapters = const []});
+  final List<OnlineChapter> chapters;
 
   final Future<List<OnlineSearchResult>> Function(
     OnlineRuleSource source,
@@ -61,13 +64,12 @@ class _FakeOnlineSvc implements OnlineSourceService {
     required OnlineRuleSource source,
     required OnlineSearchResult item,
     String? httpProxy,
-  }) async =>
-      OnlineWorkDetail(
-        source: source,
-        title: item.title,
-        detailUrl: item.detailUrl,
-        chapters: const [],
-      );
+  }) async => OnlineWorkDetail(
+    source: source,
+    title: item.title,
+    detailUrl: item.detailUrl,
+    chapters: chapters,
+  );
 
   @override
   Future<OnlineBookChapterContent> fetchBookChapter({
@@ -224,6 +226,82 @@ void main() {
   setUpAll(() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   });
+
+  testWidgets(
+    'Ctrl+K opens an excerpt at its saved online chapter after TOC reordering',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          onlineSourceServiceProvider.overrideWithValue(
+            _FakeOnlineSvc(
+              chapters: const [
+                OnlineChapter(index: 0, title: '前言', url: 'new-intro'),
+                OnlineChapter(index: 1, title: '归航', url: 'ch::end'),
+              ],
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container
+          .read(onlineSourceRepositoryProvider)
+          .upsertSource(
+            const OnlineRuleSource(
+              uuid: 'test-src',
+              name: '测试书源',
+              baseUrl: 'https://example.invalid',
+              mediaType: MediaType.book,
+            ),
+          );
+      final repo = container.read(bookmarkRepositoryProvider);
+      const work = 'online::test-src::https://example.invalid/book::1';
+      await repo.addBookmark(
+        mediaItemUuid: work,
+        chapterUuid: 'online-ch::0::ch::end',
+        title: '摘录标题',
+        excerpt: '旅途中的 100%_ 记忆',
+        pageIndex: 0,
+        locatorJson: '{"chapterIndex":0,"block":1,"offset":2}',
+      );
+      final deleted = await repo.addBookmark(
+        mediaItemUuid: work,
+        title: '已删除',
+        excerpt: '100%_',
+        pageIndex: 1,
+      );
+      await repo.softDeleteBookmark(deleted.uuid);
+      expect(await repo.searchBookmarks('100%_'), hasLength(1));
+      expect(await repo.searchBookmarks('100Xy'), isEmpty);
+      await tester.pumpWidget(_wrapApp(container, const MainShell()));
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('command_palette_input')),
+        '100%_',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('旅途中的 100%_ 记忆'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('reader_toolbar_bookmark_btn')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('归航', findRichText: true), findsWidgets);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
 
   group('v4.8.0 (1): Online Discover Clear Search Results button', () {
     testWidgets(

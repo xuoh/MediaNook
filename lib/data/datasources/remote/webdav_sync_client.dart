@@ -70,7 +70,8 @@ class HttpWebDavSyncClient implements WebDavSyncService {
     return 'Basic $token';
   }
 
-  Future<({int statusCode, List<int> bytes})> _sendRequest({
+  Future<({int statusCode, List<int> bytes, String? etag, String? lockToken})>
+  _sendRequest({
     required String method,
     required Uri uri,
     required WebDavSyncSettings settings,
@@ -111,7 +112,12 @@ class HttpWebDavSyncClient implements WebDavSyncService {
           final loc = resp.headers.value(HttpHeaders.locationHeader);
           await resp.drain<void>();
           if (loc == null || loc.trim().isEmpty || hop == 4) {
-            return (statusCode: resp.statusCode, bytes: const <int>[]);
+            return (
+              statusCode: resp.statusCode,
+              bytes: const <int>[],
+              etag: null,
+              lockToken: null,
+            );
           }
           final nextUri = currentUri.resolve(loc.trim());
           final crossOrigin =
@@ -132,7 +138,12 @@ class HttpWebDavSyncClient implements WebDavSyncService {
           }
           builder.add(chunk);
         }
-        return (statusCode: resp.statusCode, bytes: builder.takeBytes());
+        return (
+          statusCode: resp.statusCode,
+          bytes: builder.takeBytes(),
+          etag: resp.headers.value('etag'),
+          lockToken: resp.headers.value('lock-token'),
+        );
       }
       throw StateError('Too many WebDAV redirects');
     } finally {
@@ -207,66 +218,134 @@ class HttpWebDavSyncClient implements WebDavSyncService {
       }
     }
 
-    // 2. Pull remote snapshot if present.
-    WebDavSyncPayload? remotePayload;
-    final getRes = await _sendRequest(
-      method: 'GET',
-      uri: resolved.fileUri,
-      settings: settings,
-      extraHeaders: const {'Accept': 'application/json'},
-      httpProxy: httpProxy,
-      followSystemProxy: followSystemProxy,
-    );
-    if (getRes.statusCode == 200 && getRes.bytes.isNotEmpty) {
-      final decoded = jsonDecode(utf8.decode(getRes.bytes));
-      if (decoded is Map<String, dynamic>) {
-        remotePayload = WebDavSyncPayload.fromJson(decoded);
+    final uri = resolved.fileUri;
+    String? lockToken;
+    try {
+      for (var attempt = 0; attempt < 5; attempt++) {
+        if (attempt > 0) {
+          await Future<void>.delayed(Duration(milliseconds: 100 * attempt));
+        }
+        final read = await _sendRequest(
+          method: 'GET',
+          uri: uri,
+          settings: settings,
+          extraHeaders: const {'Accept': 'application/json'},
+          httpProxy: httpProxy,
+          followSystemProxy: followSystemProxy,
+        );
+        WebDavSyncPayload? remote;
+        if (read.statusCode == 200) {
+          final decoded = jsonDecode(utf8.decode(read.bytes));
+          if (decoded is! Map<String, dynamic>) {
+            throw const FormatException('Invalid WebDAV sync snapshot');
+          }
+          remote = WebDavSyncPayload.fromJson(decoded);
+        } else if (read.statusCode != 404) {
+          throw StateError('HTTP ${read.statusCode} (${uri.host})');
+        }
+        final local = await _db.transaction(_exportLocalPayload);
+        final merge = mergeWebDavSyncPayloads(local: local, remote: remote);
+        if (merge.pushedCount > 0 || remote == null) {
+          final etag = read.etag;
+          final conditions = <String, String>{};
+          if (lockToken != null) {
+            conditions['If'] = '($lockToken)';
+          } else if (remote == null) {
+            conditions['If-None-Match'] = '*';
+          } else if (etag != null &&
+              etag.startsWith('"') &&
+              etag.endsWith('"')) {
+            conditions['If-Match'] = etag;
+          } else {
+            // Some WebDAV backends omit strong ETags. Take an exclusive write
+            // lock and read again inside it before constructing the upload.
+            final lock = await _sendRequest(
+              method: 'LOCK',
+              uri: uri,
+              settings: settings,
+              extraHeaders: const {
+                'Timeout': 'Second-120',
+                'Depth': '0',
+                'Content-Type': 'application/xml; charset=utf-8',
+              },
+              bodyBytes: utf8.encode(
+                '<D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockinfo>',
+              ),
+              httpProxy: httpProxy,
+              followSystemProxy: followSystemProxy,
+            );
+            if (lock.statusCode == 423) continue;
+            if (lock.statusCode != 200 || lock.lockToken == null) {
+              throw StateError(
+                'WebDAV requires a strong ETag or an exclusive write lock to update the snapshot (HTTP ${lock.statusCode})',
+              );
+            }
+            lockToken = lock.lockToken;
+            continue;
+          }
+          final put = await _sendRequest(
+            method: 'PUT',
+            uri: uri,
+            settings: settings,
+            extraHeaders: {
+              'Content-Type': 'application/json; charset=utf-8',
+              ...conditions,
+            },
+            bodyBytes: utf8.encode(merge.merged.toJsonString()),
+            httpProxy: httpProxy,
+            followSystemProxy: followSystemProxy,
+          );
+          if (put.statusCode == 412 || put.statusCode == 423) continue;
+          if (put.statusCode < 200 || put.statusCode >= 300) {
+            throw StateError('HTTP ${put.statusCode} (${uri.host})');
+          }
+        }
+        // Progress may have changed locally during the HTTP exchange.
+        final result = await _db.transaction(() async {
+          final fresh = await _exportLocalPayload();
+          final latest = mergeWebDavSyncPayloads(local: fresh, remote: remote);
+          final applied = await _applyRemoteChanges(latest);
+          return (
+            applied: applied,
+            unresolved: latest.appliedFromRemoteCount - applied,
+          );
+        });
+        return WebDavSyncResult(
+          appliedFromRemote: result.applied,
+          unresolved: result.unresolved,
+          pushedToRemote: merge.pushedCount,
+          remoteUri: uri.toString(),
+          syncedAt: DateTime.now().toUtc(),
+        );
       }
-    } else if (getRes.statusCode != 404) {
-      throw StateError(
-        'HTTP ${getRes.statusCode} (${resolved.fileUri.host})',
-      );
+      throw StateError('WebDAV snapshot is busy. Please retry sync.');
+    } finally {
+      if (lockToken != null) {
+        await _sendRequest(
+          method: 'UNLOCK',
+          uri: uri,
+          settings: settings,
+          extraHeaders: {'Lock-Token': lockToken},
+          httpProxy: httpProxy,
+          followSystemProxy: followSystemProxy,
+        );
+      }
     }
+  }
 
-    // 3. Export local DB snapshot, merge LWW, apply remote-newer rows atomically.
-    final localPayload = await _exportLocalPayload();
-    final merge = mergeWebDavSyncPayloads(
-      local: localPayload,
-      remote: remotePayload,
-    );
-
-    if (merge.appliedFromRemoteCount > 0) {
-      await _applyRemoteChanges(merge);
-    }
-
-    // 4. Upload merged snapshot (`PUT`).
-    final putBytes = utf8.encode(merge.merged.toJsonString());
-    final putRes = await _sendRequest(
-      method: 'PUT',
-      uri: resolved.fileUri,
-      settings: settings,
-      extraHeaders: const {'Content-Type': 'application/json; charset=utf-8'},
-      bodyBytes: putBytes,
-      httpProxy: httpProxy,
-      followSystemProxy: followSystemProxy,
-    );
-    if (putRes.statusCode < 200 || putRes.statusCode >= 300) {
-      throw StateError(
-        'HTTP ${putRes.statusCode} (${resolved.fileUri.host})',
-      );
-    }
-
-    return WebDavSyncResult(
-      appliedFromRemote: merge.appliedFromRemoteCount,
-      pushedToRemote: merge.pushedCount,
-      remoteUri: resolved.fileUri.toString(),
-      syncedAt: DateTime.now().toUtc(),
-    );
+  Future<_SyncItemIndex> _indexItems(
+    Iterable<MediaItemsTableData> items,
+  ) async {
+    final sources = await _db.select(_db.mediaSourcesTable).get();
+    return _SyncItemIndex(items, {
+      for (final s in sources) s.uuid: s.name.trim().toLowerCase(),
+    });
   }
 
   Future<WebDavSyncPayload> _exportLocalPayload() async {
     final items = await _db.select(_db.mediaItemsTable).get();
     final itemByUuid = {for (final i in items) i.uuid: i};
+    final index = await _indexItems(items.where((item) => !item.isDeleted));
     final chapters = await _db.select(_db.mediaChaptersTable).get();
     final chapterByUuid = {for (final c in chapters) c.uuid: c};
 
@@ -278,8 +357,7 @@ class HttpWebDavSyncClient implements WebDavSyncService {
       final ch = row.chapterUuid != null ? chapterByUuid[row.chapterUuid!] : null;
       exportedProgress.add({
         'uuid': row.uuid,
-        'mediaType': item.mediaType,
-        'relativePath': item.relativePath,
+        ...index.identity(item),
         if (ch != null) 'chapterRelativePath': ch.relativePath,
         'pageIndex': row.pageIndex,
         'totalPages': row.totalPages,
@@ -301,8 +379,9 @@ class HttpWebDavSyncClient implements WebDavSyncService {
       exportedBookmarks.add({
         'uuid': row.uuid,
         'mediaItemUuid': row.mediaItemUuid,
-        if (item != null) 'mediaType': item.mediaType,
-        if (item != null) 'relativePath': item.relativePath,
+        if (row.mediaItemUuid.startsWith('online::') && row.chapterUuid != null)
+          'chapterUuid': row.chapterUuid,
+        if (item != null) ...index.identity(item),
         if (ch != null) 'chapterRelativePath': ch.relativePath,
         'title': row.title,
         'excerpt': row.excerpt,
@@ -373,14 +452,12 @@ class HttpWebDavSyncClient implements WebDavSyncService {
     );
   }
 
-  Future<void> _applyRemoteChanges(WebDavMergeResult merge) async {
+  Future<int> _applyRemoteChanges(WebDavMergeResult merge) async {
     final items = await (_db.select(_db.mediaItemsTable)
           ..where((t) => t.isDeleted.equals(false)))
         .get();
-    final itemByPortableKey = <String, MediaItemsTableData>{
-      for (final i in items)
-        '${i.mediaType}::${i.relativePath.toLowerCase()}': i,
-    };
+    final index = await _indexItems(items);
+    var applied = 0;
     final chapters = await (_db.select(_db.mediaChaptersTable)
           ..where((t) => t.isDeleted.equals(false)))
         .get();
@@ -392,9 +469,7 @@ class HttpWebDavSyncClient implements WebDavSyncService {
     await _db.transaction(() async {
       // 1. Local reading progress matched by portable (mediaType, relativePath)
       for (final row in merge.remoteNewerProgress) {
-        final key =
-            '${row['mediaType'] ?? ''}::${(row['relativePath'] ?? '').toString().toLowerCase()}';
-        final item = itemByPortableKey[key];
+        final item = index.resolve(row);
         if (item == null) continue;
         final chRel = (row['chapterRelativePath'] as String?)?.toLowerCase();
         final chUuid =
@@ -402,12 +477,13 @@ class HttpWebDavSyncClient implements WebDavSyncService {
         final existing = await (_db.select(_db.readingProgressTable)
               ..where((t) => t.mediaItemUuid.equals(item.uuid)))
             .getSingleOrNull();
-        final uuid = existing?.uuid ?? (row['uuid'] as String? ?? item.uuid);
+        final uuid = existing?.uuid ?? item.uuid;
         final updatedMs = (row['updatedAtMs'] as num?)?.toInt() ??
             DateTime.now().toUtc().millisecondsSinceEpoch;
         final createdMs = (row['createdAtMs'] as num?)?.toInt() ?? updatedMs;
         final lastReadMs = (row['lastReadAtMs'] as num?)?.toInt() ?? updatedMs;
 
+        applied++;
         await _db.into(_db.readingProgressTable).insertOnConflictUpdate(
               ReadingProgressTableCompanion(
                 uuid: Value(uuid),
@@ -437,9 +513,7 @@ class HttpWebDavSyncClient implements WebDavSyncService {
         String? targetItemUuid;
         final rawMediaUuid = (row['mediaItemUuid'] as String?)?.trim() ?? '';
         if (row['mediaType'] != null && row['relativePath'] != null) {
-          final portableKey =
-              '${row['mediaType']}::${row['relativePath'].toString().toLowerCase()}';
-          targetItemUuid = itemByPortableKey[portableKey]?.uuid;
+          targetItemUuid = index.resolve(row)?.uuid;
         }
         if (targetItemUuid == null && rawMediaUuid.startsWith('online::')) {
           targetItemUuid = rawMediaUuid;
@@ -447,12 +521,14 @@ class HttpWebDavSyncClient implements WebDavSyncService {
         if (targetItemUuid == null) continue;
 
         final chRel = (row['chapterRelativePath'] as String?)?.toLowerCase();
-        final chUuid =
-            chRel != null ? chapterByKey['$targetItemUuid::$chRel'] : null;
+        final chUuid = rawMediaUuid.startsWith('online::')
+            ? row['chapterUuid'] as String?
+            : (chRel != null ? chapterByKey['$targetItemUuid::$chRel'] : null);
         final updatedMs = (row['updatedAtMs'] as num?)?.toInt() ??
             DateTime.now().toUtc().millisecondsSinceEpoch;
         final createdMs = (row['createdAtMs'] as num?)?.toInt() ?? updatedMs;
 
+        applied++;
         await _db.into(_db.bookmarksTable).insertOnConflictUpdate(
               BookmarksTableCompanion(
                 uuid: Value(bmUuid),
@@ -488,6 +564,7 @@ class HttpWebDavSyncClient implements WebDavSyncService {
         final createdMs = (row['createdAtMs'] as num?)?.toInt() ?? updatedMs;
         final savedAtMs = (row['savedAtMs'] as num?)?.toInt() ?? createdMs;
 
+        applied++;
         await _db.into(_db.onlineFavoritesTable).insertOnConflictUpdate(
               OnlineFavoritesTableCompanion(
                 uuid: Value(uuid),
@@ -527,6 +604,7 @@ class HttpWebDavSyncClient implements WebDavSyncService {
         final createdMs = (row['createdAtMs'] as num?)?.toInt() ?? updatedMs;
         final lastReadMs = (row['lastReadAtMs'] as num?)?.toInt() ?? updatedMs;
 
+        applied++;
         await _db.into(_db.onlineReadingProgressTable).insertOnConflictUpdate(
               OnlineReadingProgressTableCompanion(
                 uuid: Value(uuid),
@@ -558,5 +636,60 @@ class HttpWebDavSyncClient implements WebDavSyncService {
             );
       }
     });
+    return applied;
+  }
+}
+
+// Drive letters and independently generated database UUIDs differ across PCs.
+// When a path and size collide locally, retain an item-specific identity. Old
+// snapshots can still resolve by path when there is exactly one candidate.
+class _SyncItemIndex {
+  _SyncItemIndex(Iterable<MediaItemsTableData> items, this.sourceNames) {
+    for (final item in items) {
+      (byPath[_path(item.mediaType, item.relativePath)] ??= []).add(item);
+    }
+  }
+  final Map<String, String> sourceNames;
+  final byPath = <String, List<MediaItemsTableData>>{};
+  String _path(String type, String path) =>
+      jsonEncode([type, path.replaceAll('\\', '/').toLowerCase()]);
+
+  Map<String, dynamic> identity(MediaItemsTableData item) {
+    final path = _path(item.mediaType, item.relativePath);
+    final siblings = byPath[path] ?? const [];
+    final sameSize = siblings
+        .where((i) => i.fileSize == item.fileSize)
+        .toList();
+    final source = sourceNames[item.sourceUuid];
+    final collision = sameSize.length > 1;
+    final repeatedName =
+        collision &&
+        sameSize.where((i) => sourceNames[i.sourceUuid] == source).length > 1;
+    return {
+      'mediaType': item.mediaType,
+      'relativePath': item.relativePath,
+      'workId': jsonEncode([
+        path,
+        item.fileSize,
+        if (collision) source,
+        if (repeatedName) item.uuid,
+      ]),
+      if (siblings.length > 1) 'ambiguousPath': true,
+    };
+  }
+
+  MediaItemsTableData? resolve(Map<String, dynamic> row) {
+    final items =
+        byPath[_path(
+          row['mediaType'] as String? ?? '',
+          row['relativePath'] as String? ?? '',
+        )];
+    if (items == null) return null;
+    final id = row['workId'];
+    if (id == null) return items.length == 1 ? items.single : null;
+    for (final item in items) {
+      if (identity(item)['workId'] == id) return item;
+    }
+    return null;
   }
 }
