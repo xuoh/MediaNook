@@ -472,8 +472,8 @@ send(EVENT_NAMES.inited, {
       );
       await tester.pumpAndSettle();
 
-      // Switch to Library & Sources category where online source settings live.
-      await tester.tap(find.text('阅读与媒体库'));
+      // Online quality is grouped with audio playback settings.
+      await tester.tap(find.text('音频播放'));
       await tester.pumpAndSettle();
 
       final qualityFinder = find.byKey(

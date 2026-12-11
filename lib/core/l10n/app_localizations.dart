@@ -3206,20 +3206,44 @@ abstract class AppLocalizations {
   /// No description provided for @settingsTabLibrary.
   ///
   /// In zh, this message translates to:
-  /// **'阅读与媒体库'**
+  /// **'媒体库'**
   String get settingsTabLibrary;
 
   /// No description provided for @settingsTabScraper.
   ///
   /// In zh, this message translates to:
-  /// **'影视刮削'**
+  /// **'影片元数据'**
   String get settingsTabScraper;
 
   /// No description provided for @settingsTabStorage.
   ///
   /// In zh, this message translates to:
-  /// **'存储与备份'**
+  /// **'存储与同步'**
   String get settingsTabStorage;
+
+  /// No description provided for @settingsTabVideo.
+  ///
+  /// In zh, this message translates to:
+  /// **'视频播放'**
+  String get settingsTabVideo;
+
+  /// No description provided for @settingsTabAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频播放'**
+  String get settingsTabAudio;
+
+  /// No description provided for @settingsTabOnline.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线来源与网络'**
+  String get settingsTabOnline;
+
+  /// No description provided for @settingsVideoExtras.
+  ///
+  /// In zh, this message translates to:
+  /// **'字幕与弹幕'**
+  String get settingsVideoExtras;
 
   /// No description provided for @settingsTabAbout.
   ///
@@ -4442,7 +4466,7 @@ abstract class AppLocalizations {
   /// No description provided for @stVideoSectionTitle.
   ///
   /// In zh, this message translates to:
-  /// **'内置视频播放器（MediaKit）与弹幕 / 字幕'**
+  /// **'播放与进度'**
   String get stVideoSectionTitle;
 
   /// No description provided for @stVideoUseBuiltInTitle.

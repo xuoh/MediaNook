@@ -85,7 +85,7 @@ class HomePage extends ConsumerWidget {
               ref: ref,
               entry: entry,
               globalPosition: details.globalPosition,
-              onOpen: () => onOpenItem(entry),
+              onOpen: () => openLocal(entry),
             ),
           ),
         ),

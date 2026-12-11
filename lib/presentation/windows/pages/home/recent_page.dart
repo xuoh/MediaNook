@@ -29,11 +29,15 @@ class RecentPage extends ConsumerStatefulWidget {
   const RecentPage({
     super.key,
     required this.onOpenItem,
+    this.onContinueItem,
+    this.onContinueOnlineItem,
     required this.onGoToHome,
     this.initialScope = RecentPageScope.localRead,
   });
 
   final ValueChanged<MediaItemWithProgress> onOpenItem;
+  final ValueChanged<MediaItemWithProgress>? onContinueItem;
+  final ValueChanged<OnlineReadingProgress>? onContinueOnlineItem;
   final VoidCallback onGoToHome;
   final RecentPageScope initialScope;
 
@@ -165,6 +169,11 @@ class _RecentPageState extends ConsumerState<RecentPage> {
     OnlineReadingProgress progress,
     Map<String, OnlineRuleSource> sourceMap,
   ) async {
+    final continueOnline = widget.onContinueOnlineItem;
+    if (continueOnline != null) {
+      continueOnline(progress);
+      return;
+    }
     final l10n = AppLocalizations.of(context);
     final src = sourceMap[progress.sourceUuid];
     if (src == null) {
@@ -474,14 +483,14 @@ class _RecentPageState extends ConsumerState<RecentPage> {
                           final entry = data.recentlyRead[index];
                           return MediaPosterCard(
                             entry: entry,
-                            onTap: () => widget.onOpenItem(entry),
+                            onTap: () => (widget.onContinueItem ?? widget.onOpenItem)(entry),
                             onSecondaryTapUp: (details) {
                               showMediaItemContextMenu(
                                 context: context,
                                 ref: ref,
                                 entry: entry,
                                 globalPosition: details.globalPosition,
-                                onOpen: () => widget.onOpenItem(entry),
+                                onOpen: () => (widget.onContinueItem ?? widget.onOpenItem)(entry),
                                 extraAction: (
                                   icon: AppIcons.delete,
                                   label: l10n.removeFromRecent,

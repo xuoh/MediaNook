@@ -179,14 +179,21 @@ void main() {
         expect(find.byIcon(AppIcons.library), findsOneWidget);
         expect(find.byIcon(AppIcons.video), findsNothing);
 
-        // Library tab: auto-play-next moved out of global Settings into VideoPlayerPage.
-        await tester.tap(find.text('阅读与媒体库'));
+        await tester.tap(find.text('媒体库'));
+        await tester.pumpAndSettle();
+        expect(find.text('自动监听媒体源目录变动'), findsOneWidget);
+        expect(find.text('默认使用内置视频播放器'), findsNothing);
+
+        // Video settings are grouped under their own tab.
+        await tester.tap(find.text('视频播放'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('默认使用内置视频播放器'), findsOneWidget);
+        expect(find.text('字幕与弹幕'), findsOneWidget);
         expect(find.text('剧集播完自动连播下一集'), findsNothing);
 
         // Storage tab: interactive cover cache slider & unified subtle buttons.
-        await tester.tap(find.text('存储与备份'));
+        await tester.tap(find.text('存储与同步'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 

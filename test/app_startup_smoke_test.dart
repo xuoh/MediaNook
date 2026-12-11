@@ -219,7 +219,7 @@ void main() {
     },
   );
 
-  testWidgets('Home Continue opens the saved video episode and timestamp', (
+  testWidgets('Home, recent and collection Continue open the saved video episode', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 820);
@@ -280,6 +280,9 @@ void main() {
           progressRatio: .25,
           locatorJson: '{"positionMs":42000,"durationMs":160000}',
         );
+    final collection = await container
+        .read(bookCollectionRepositoryProvider)
+        .createCollection(title: '示例影视合集', mediaItemUuids: ['series-a']);
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -294,9 +297,48 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home_continue_local_series-a')));
     await tester.pumpAndSettle();
-    final player = tester.widget<VideoPlayerPage>(find.byType(VideoPlayerPage));
-    expect(player.playlist[player.initialIndex].chapterUuid, 'ep-2');
-    expect(player.initialPosition, const Duration(seconds: 42));
+    Future<void> checkPlayback() async {
+      final playerFinder = find.byType(VideoPlayerPage);
+      final player = tester.widget<VideoPlayerPage>(playerFinder);
+      expect(player.playlist[player.initialIndex].chapterUuid, 'ep-2');
+      expect(player.initialPosition, const Duration(seconds: 42));
+      Navigator.of(tester.element(playerFinder)).pop();
+      await tester.pumpAndSettle();
+    }
+
+    await checkPlayback();
+
+    await tester.tap(find.byKey(const Key('home_continue_view_more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MediaPosterCard).first);
+    await tester.pumpAndSettle();
+    await checkPlayback();
+
+    await tester.tap(
+      find.byKey(ValueKey('sidebar_collection_tile_${collection.uuid}')),
+    );
+    await tester.pumpAndSettle();
+    final themeButton = find.byKey(const Key('sidebar_theme_button'));
+    expect(themeButton, findsOneWidget);
+    final backButton = find.byKey(const Key('embedded_collection_back'));
+    expect(backButton, findsOneWidget);
+    expect(find.text('设置'), findsOneWidget);
+    await tester.tap(find.text('继续观看'));
+    await tester.pumpAndSettle();
+    await checkPlayback();
+    await tester.tap(backButton);
+    await tester.pumpAndSettle();
+    expect(backButton, findsNothing);
+
+    await tester.tap(themeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('深色'));
+    await tester.pumpAndSettle();
+    expect(
+      container.read(appSettingsProvider).requireValue.themePreference,
+      AppThemePreference.dark,
+    );
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
   });

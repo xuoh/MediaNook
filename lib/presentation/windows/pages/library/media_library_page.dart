@@ -38,11 +38,13 @@ class MediaLibraryPage extends ConsumerStatefulWidget {
     required this.mediaType,
     required this.onGoToSources,
     this.onOpenOnline,
+    this.onOpenCollection,
   });
 
   final MediaType mediaType;
   final VoidCallback onGoToSources;
   final VoidCallback? onOpenOnline;
+  final ValueChanged<BookCollectionWithItems>? onOpenCollection;
 
   @override
   ConsumerState<MediaLibraryPage> createState() => _MediaLibraryPageState();
@@ -265,6 +267,11 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
   }
 
   Future<void> _openBookCollection(BookCollectionWithItems col) async {
+    final openCollection = widget.onOpenCollection;
+    if (openCollection != null) {
+      openCollection(col);
+      return;
+    }
     await Navigator.of(context).push(
       FluentPageRoute<void>(
         builder: (_) => BookCollectionPage(

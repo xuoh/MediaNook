@@ -1739,13 +1739,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTabGeneral => 'General & Appearance';
 
   @override
-  String get settingsTabLibrary => 'Library & Playback';
+  String get settingsTabLibrary => 'Media Library';
 
   @override
-  String get settingsTabScraper => 'Video Scraper';
+  String get settingsTabScraper => 'Video Metadata';
 
   @override
-  String get settingsTabStorage => 'Storage & Backup';
+  String get settingsTabStorage => 'Storage & Sync';
+
+  @override
+  String get settingsTabVideo => 'Video Playback';
+
+  @override
+  String get settingsTabAudio => 'Audio Playback';
+
+  @override
+  String get settingsTabOnline => 'Online Sources & Network';
+
+  @override
+  String get settingsVideoExtras => 'Subtitles & Danmaku';
 
   @override
   String get settingsTabAbout => 'About';
@@ -2457,8 +2469,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get stVideoSectionTitle =>
-      'Built-in Video Player (MediaKit), Danmaku & Subtitles';
+  String get stVideoSectionTitle => 'Playback & Progress';
 
   @override
   String get stVideoUseBuiltInTitle => 'Use Built-in Video Player by Default';

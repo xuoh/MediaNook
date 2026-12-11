@@ -382,7 +382,7 @@ void main() {
         await tester.pumpAndSettle();
 
         final l10nEn = await AppLocalizations.delegate.load(const Locale('en'));
-        await tester.tap(find.text(l10nEn.settingsTabLibrary));
+        await tester.tap(find.text(l10nEn.settingsTabOnline));
         await tester.pumpAndSettle();
         expect(_findStrayChineseTexts(tester), isEmpty);
         expect(

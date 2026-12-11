@@ -32,10 +32,14 @@ class BookCollectionPage extends ConsumerStatefulWidget {
     super.key,
     required this.collectionUuid,
     required this.initialTitle,
+    this.onBack,
+    this.onContinueItem,
   });
 
   final String collectionUuid;
   final String initialTitle;
+  final VoidCallback? onBack;
+  final ValueChanged<MediaItemWithProgress>? onContinueItem;
 
   @override
   ConsumerState<BookCollectionPage> createState() => _BookCollectionPageState();
@@ -483,7 +487,27 @@ class _BookCollectionPageState extends ConsumerState<BookCollectionPage> {
       await ref
           .read(bookCollectionRepositoryProvider)
           .softDeleteCollection(col.collection.uuid);
-      if (context.mounted) Navigator.of(context).pop();
+      if (context.mounted) _close();
+    }
+  }
+
+  void _close() {
+    final onBack = widget.onBack;
+    if (onBack != null) {
+      onBack();
+    } else {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _continue(MediaItemWithProgress entry) async {
+    final onContinueItem = widget.onContinueItem;
+    if (onContinueItem != null) {
+      onContinueItem(entry);
+    } else if (entry.item.mediaType == MediaType.video) {
+      await VideoCollectionPage.resume(context, ref, entry);
+    } else {
+      await _openBook(context, entry);
     }
   }
 
@@ -497,21 +521,36 @@ class _BookCollectionPageState extends ConsumerState<BookCollectionPage> {
     final col = colAsync.asData?.value;
     final title = col?.collection.title ?? widget.initialTitle;
 
-    return SkyGlassBackground(
-      child: Column(
+    final content = Column(
         children: [
-          CustomTitleBar(
-            title: title,
-            leading: Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: ModernIconButton(
-                icon: AppIcons.back,
-                size: 32,
-                iconSize: 17,
-                onPressed: () => Navigator.of(context).pop(),
+          if (widget.onBack == null)
+            CustomTitleBar(
+              title: title,
+              leading: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: ModernIconButton(
+                  icon: AppIcons.back,
+                  size: 32,
+                  iconSize: 17,
+                  onPressed: _close,
+                ),
+              ),
+            )
+          else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(32, 4, 32, 0),
+                child: ModernPillButton(
+                  key: const Key('embedded_collection_back'),
+                  label: l10n.back,
+                  icon: AppIcons.back,
+                  compact: true,
+                  variant: ModernButtonVariant.ghost,
+                  onPressed: _close,
+                ),
               ),
             ),
-          ),
           Expanded(
             child: colAsync.when(
               loading: () => const Padding(
@@ -759,10 +798,7 @@ class _BookCollectionPageState extends ConsumerState<BookCollectionPage> {
                                                     ),
                                                     variant: ModernButtonVariant
                                                         .primary,
-                                                    onPressed: () => _openBook(
-                                                      context,
-                                                      resumeTarget,
-                                                    ),
+                                                    onPressed: () => _continue(resumeTarget),
                                                   ),
                                                 _GlassHeroButton(
                                                   icon: AppIcons.add,
@@ -952,8 +988,8 @@ class _BookCollectionPageState extends ConsumerState<BookCollectionPage> {
             ),
           ),
         ],
-      ),
     );
+    return widget.onBack == null ? SkyGlassBackground(child: content) : content;
   }
 }
 

@@ -1705,13 +1705,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsTabGeneral => '通用与外观';
 
   @override
-  String get settingsTabLibrary => '阅读与媒体库';
+  String get settingsTabLibrary => '媒体库';
 
   @override
-  String get settingsTabScraper => '影视刮削';
+  String get settingsTabScraper => '影片元数据';
 
   @override
-  String get settingsTabStorage => '存储与备份';
+  String get settingsTabStorage => '存储与同步';
+
+  @override
+  String get settingsTabVideo => '视频播放';
+
+  @override
+  String get settingsTabAudio => '音频播放';
+
+  @override
+  String get settingsTabOnline => '在线来源与网络';
+
+  @override
+  String get settingsVideoExtras => '字幕与弹幕';
 
   @override
   String get settingsTabAbout => '关于';
@@ -2407,7 +2419,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get stVideoSectionTitle => '内置视频播放器（MediaKit）与弹幕 / 字幕';
+  String get stVideoSectionTitle => '播放与进度';
 
   @override
   String get stVideoUseBuiltInTitle => '默认使用内置视频播放器';

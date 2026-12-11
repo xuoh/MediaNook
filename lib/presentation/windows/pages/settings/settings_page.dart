@@ -21,7 +21,16 @@ import '../online/online_source_manager_dialog.dart';
 import '../video_player/video_player_dialogs.dart';
 import '../../widgets/sky_glass_background.dart';
 
-enum _SettingsCategory { general, library, scraper, storage, about }
+enum _SettingsCategory {
+  general,
+  library,
+  video,
+  audio,
+  online,
+  scraper,
+  storage,
+  about,
+}
 
 /// v2.0 Two-pane modern grouped Settings page with left category navigation
 /// (auto-collapsing to top pills on narrow viewports), segmented selectors,
@@ -181,6 +190,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         label: l10n.settingsTabLibrary,
       ),
       (
+        cat: _SettingsCategory.video,
+        icon: AppIcons.play,
+        label: l10n.settingsTabVideo,
+      ),
+      (
+        cat: _SettingsCategory.audio,
+        icon: AppIcons.audio,
+        label: l10n.settingsTabAudio,
+      ),
+      (
+        cat: _SettingsCategory.online,
+        icon: AppIcons.globe,
+        label: l10n.settingsTabOnline,
+      ),
+      (
         cat: _SettingsCategory.scraper,
         icon: AppIcons.cloudSync,
         label: l10n.settingsTabScraper,
@@ -199,7 +223,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
     final categoryBody = switch (_category) {
       _SettingsCategory.general => _buildGeneralSection(l10n, pal, settings),
-      _SettingsCategory.library => _buildLibrarySection(l10n, pal, settings),
+      _SettingsCategory.library => _buildLibrarySection(l10n, settings),
+      _SettingsCategory.video => _buildVideoSection(l10n, pal, settings),
+      _SettingsCategory.audio => _buildAudioSection(l10n, settings),
+      _SettingsCategory.online => _buildOnlineSection(l10n, pal, settings),
       _SettingsCategory.scraper => _buildScraperSection(l10n, pal, scraper),
       _SettingsCategory.storage => _buildStorageSection(
           l10n,
@@ -279,8 +306,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     // Left Settings Category Nav
                     SizedBox(
                       width: 204,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      child: ListView(
                         children: [
                           for (final item in navItems)
                             _SettingsNavTile(
@@ -408,7 +434,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     );
   }
 
-  Widget _buildLibrarySection(
+  Widget _buildLibrarySection(AppLocalizations l10n, AppSettings settings) {
+    return _SettingsSection(
+      title: l10n.settingsTabLibrary,
+      children: [
+        _SettingsRow(
+          icon: AppIcons.refresh,
+          title: l10n.settingsAutoWatchTitle,
+          subtitle: l10n.settingsAutoWatchSubtitle,
+          trailing: ToggleSwitch(
+            checked: settings.autoWatchSources,
+            onChanged: (v) =>
+                ref.read(appSettingsProvider.notifier).setAutoWatchSources(v),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVideoSection(
     AppLocalizations l10n,
     AppPalette pal,
     AppSettings settings,
@@ -445,7 +489,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ),
             ),
-            const _SoftInsetDivider(),
+          ],
+        ),
+        const SizedBox(height: 18),
+        _SettingsSection(
+          title: l10n.settingsVideoExtras,
+          children: [
             _SettingsRow(
               icon: AppIcons.danmaku,
               title: l10n.stDanmakuSourcesTitle,
@@ -586,8 +635,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             ),
           ],
         ),
-        const SizedBox(height: 18),
-        _SettingsSection(
+      ],
+    );
+  }
+
+  Widget _buildAudioSection(AppLocalizations l10n, AppSettings settings) {
+    return _SettingsSection(
           title: l10n.stAudioSectionTitle,
           children: [
             _SettingsRow(
@@ -645,10 +698,57 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ),
               ),
             ),
+            const _SoftInsetDivider(),
+            _SettingsRow(
+              icon: AppIcons.audio,
+              title: l10n.stOnlineAudioQualityTitle,
+              subtitle: l10n.stOnlineAudioQualitySubtitle,
+              trailing: ModernDropdownPill<OnlineAudioQuality>(
+                key: const Key('settings_online_audio_quality_dropdown'),
+                value: settings.onlineSourceSettings.preferredAudioQuality,
+                compact: true,
+                minWidth: 168,
+                maxWidth: 230,
+                options: [
+                  ModernOption(
+                    value: OnlineAudioQuality.auto,
+                    label: l10n.stAudioQualityAuto,
+                  ),
+                  ModernOption(
+                    value: OnlineAudioQuality.flac24bit,
+                    label: l10n.stAudioQualityFlac24,
+                  ),
+                  ModernOption(
+                    value: OnlineAudioQuality.flac,
+                    label: l10n.stAudioQualityFlac,
+                  ),
+                  ModernOption(
+                    value: OnlineAudioQuality.k320,
+                    label: l10n.stAudioQuality320k,
+                  ),
+                  ModernOption(
+                    value: OnlineAudioQuality.k128,
+                    label: l10n.stAudioQuality128k,
+                  ),
+                ],
+                onChanged: (q) => ref
+                    .read(appSettingsProvider.notifier)
+                    .updateOnlineSourceSettings(
+                      settings.onlineSourceSettings
+                          .copyWith(preferredAudioQuality: q),
+                    ),
+              ),
+            ),
           ],
-        ),
-        const SizedBox(height: 18),
-        _SettingsSection(
+        );
+  }
+
+  Widget _buildOnlineSection(
+    AppLocalizations l10n,
+    AppPalette pal,
+    AppSettings settings,
+  ) {
+    return _SettingsSection(
           title: l10n.onlineSourcesManageTitle,
           children: [
             _SettingsRow(
@@ -716,67 +816,37 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ),
             ),
             const _SoftInsetDivider(),
-            _SettingsRow(
-              icon: AppIcons.audio,
-              title: l10n.stOnlineAudioQualityTitle,
-              subtitle: l10n.stOnlineAudioQualitySubtitle,
-              trailing: ModernDropdownPill<OnlineAudioQuality>(
-                key: const Key('settings_online_audio_quality_dropdown'),
-                value: settings.onlineSourceSettings.preferredAudioQuality,
-                compact: true,
-                minWidth: 168,
-                maxWidth: 230,
-                options: [
-                  ModernOption(
-                    value: OnlineAudioQuality.auto,
-                    label: l10n.stAudioQualityAuto,
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${l10n.optionalHttpProxyEGHttp}${l10n.stProxyAutoFollowSuffix}',
+                    style: TextStyle(fontSize: 12, color: pal.textSecondary),
                   ),
-                  ModernOption(
-                    value: OnlineAudioQuality.flac24bit,
-                    label: l10n.stAudioQualityFlac24,
-                  ),
-                  ModernOption(
-                    value: OnlineAudioQuality.flac,
-                    label: l10n.stAudioQualityFlac,
-                  ),
-                  ModernOption(
-                    value: OnlineAudioQuality.k320,
-                    label: l10n.stAudioQuality320k,
-                  ),
-                  ModernOption(
-                    value: OnlineAudioQuality.k128,
-                    label: l10n.stAudioQuality128k,
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: 38,
+                    child: TextBox(
+                      controller: _httpProxyController,
+                      maxLines: 1,
+                      unfocusedColor: Colors.transparent,
+                      highlightColor: Colors.transparent,
+                      decoration: _softInputDecoration(pal),
+                      placeholder: 'http://127.0.0.1:7890',
+                      onChanged: (v) => ref
+                          .read(appSettingsProvider.notifier)
+                          .updateVideoScraperSettings(
+                            settings.videoScraperSettings.copyWith(httpProxy: v.trim()),
+                          ),
+                    ),
                   ),
                 ],
-                onChanged: (q) => ref
-                    .read(appSettingsProvider.notifier)
-                    .updateOnlineSourceSettings(
-                      settings.onlineSourceSettings
-                          .copyWith(preferredAudioQuality: q),
-                    ),
               ),
             ),
           ],
-        ),
-        const SizedBox(height: 18),
-        _SettingsSection(
-          title: l10n.settingsAutoWatchTitle,
-          children: [
-            _SettingsRow(
-              icon: AppIcons.refresh,
-              title: l10n.settingsAutoWatchTitle,
-              subtitle: l10n.settingsAutoWatchSubtitle,
-              trailing: ToggleSwitch(
-                checked: settings.autoWatchSources,
-                onChanged: (v) => ref
-                    .read(appSettingsProvider.notifier)
-                    .setAutoWatchSources(v),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+        );
   }
 
   Widget _buildScraperSection(
@@ -885,28 +955,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       .read(appSettingsProvider.notifier)
                       .updateVideoScraperSettings(
                         scraper.copyWith(tmdbApiBaseUrl: v.trim()),
-                      ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                '${l10n.optionalHttpProxyEGHttp}${l10n.stProxyAutoFollowSuffix}',
-                style: TextStyle(fontSize: 12, color: pal.textSecondary),
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                height: 38,
-                child: TextBox(
-                  controller: _httpProxyController,
-                  maxLines: 1,
-                  unfocusedColor: Colors.transparent,
-                  highlightColor: Colors.transparent,
-                  decoration: _softInputDecoration(pal),
-                  placeholder: 'http://127.0.0.1:7890',
-                  onChanged: (v) => ref
-                      .read(appSettingsProvider.notifier)
-                      .updateVideoScraperSettings(
-                        scraper.copyWith(httpProxy: v.trim()),
                       ),
                 ),
               ),

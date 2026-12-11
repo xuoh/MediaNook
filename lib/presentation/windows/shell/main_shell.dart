@@ -56,18 +56,34 @@ import '../widgets/scan_feedback_helper.dart';
 import '../widgets/sky_glass_background.dart';
 import 'window_geometry_guard.dart';
 
-enum _NavTab { home, books, comics, videos, audios, online, recent, stats, sources, settings }
+enum _NavTab {
+  home,
+  books,
+  comics,
+  videos,
+  audios,
+  collection,
+  online,
+  recent,
+  stats,
+  sources,
+  settings,
+}
+
+typedef _CollectionLocation = ({String uuid, String title});
 
 class _TabHistoryEntry {
   const _TabHistoryEntry({
     required this.tab,
     required this.onlineType,
     required this.recentScope,
+    required this.collection,
   });
 
   final _NavTab tab;
   final MediaType? onlineType;
   final RecentPageScope recentScope;
+  final _CollectionLocation? collection;
 }
 
 const List<Color> _collectionDotPalette = [
@@ -99,6 +115,8 @@ class MainShellState extends ConsumerState<MainShell> {
   static const int _maxTabHistory = 32;
 
   _NavTab _activeTab = _NavTab.home;
+  _CollectionLocation? _activeCollection;
+  final FlyoutController _themeFlyout = FlyoutController();
   MediaType? _onlineInitialType;
   RecentPageScope _recentInitialScope = RecentPageScope.localRead;
   final List<_TabHistoryEntry> _tabBackStack = [];
@@ -753,6 +771,7 @@ class MainShellState extends ConsumerState<MainShell> {
 
   @override
   void dispose() {
+    _themeFlyout.dispose();
     HardwareKeyboard.instance.removeHandler(_handleShellHardwareKey);
     _dropSub?.cancel();
     _launchFilesSub?.cancel();
@@ -1026,6 +1045,7 @@ class MainShellState extends ConsumerState<MainShell> {
         tab: _activeTab,
         onlineType: _onlineInitialType,
         recentScope: _recentInitialScope,
+        collection: _activeTab == _NavTab.collection ? _activeCollection : null,
       );
 
   void _recordCurrentTabInHistory() {
@@ -1052,6 +1072,7 @@ class MainShellState extends ConsumerState<MainShell> {
       _activeTab = target.tab;
       _onlineInitialType = target.onlineType;
       _recentInitialScope = target.recentScope;
+      _activeCollection = target.collection;
     });
     return true;
   }
@@ -1072,6 +1093,7 @@ class MainShellState extends ConsumerState<MainShell> {
       _activeTab = target.tab;
       _onlineInitialType = target.onlineType;
       _recentInitialScope = target.recentScope;
+      _activeCollection = target.collection;
     });
     return true;
   }
@@ -1167,13 +1189,85 @@ class MainShellState extends ConsumerState<MainShell> {
         .setSidebarLayout(expanded: _paneExpanded, width: _expandedWidth);
   }
 
-  Future<void> _openCollection(BookCollectionWithItems col) async {
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      FluentPageRoute<void>(
-        builder: (_) => BookCollectionPage(
-          collectionUuid: col.collection.uuid,
-          initialTitle: col.collection.title,
+  void _openCollection(BookCollectionWithItems col) {
+    if (_activeTab == _NavTab.collection &&
+        _activeCollection?.uuid == col.collection.uuid) {
+      return;
+    }
+    if (ref.read(bookSelectionProvider).isSelecting) {
+      ref.read(bookSelectionProvider.notifier).exitSelectionMode();
+    }
+    _recordCurrentTabInHistory();
+    setState(() {
+      _activeCollection = (
+        uuid: col.collection.uuid,
+        title: col.collection.title,
+      );
+      _activeTab = _NavTab.collection;
+    });
+    ref.read(aiActiveContextProvider.notifier).setActivePage(_activeTab.name);
+  }
+
+  void _closeCollection() {
+    if (_activeTab != _NavTab.collection) return;
+    if (!navigateBackInHistory()) _selectTab(_NavTab.home);
+    ref.read(aiActiveContextProvider.notifier).setActivePage(_activeTab.name);
+  }
+
+  Widget _buildThemeShortcut(
+    AppLocalizations l10n,
+    AppThemePreference current,
+  ) {
+    final choices = [
+      (
+        mode: AppThemePreference.system,
+        label: l10n.themeSystem,
+        icon: AppIcons.desktop,
+      ),
+      (
+        mode: AppThemePreference.light,
+        label: l10n.themeModeLight,
+        icon: AppIcons.lightTheme,
+      ),
+      (
+        mode: AppThemePreference.dark,
+        label: l10n.themeModeDark,
+        icon: AppIcons.darkTheme,
+      ),
+    ];
+    final choice = choices.firstWhere((entry) => entry.mode == current);
+    return FlyoutTarget(
+      controller: _themeFlyout,
+      child: Tooltip(
+        message: '${l10n.settingsThemeMode} · ${choice.label}',
+        child: SizedBox.square(
+          dimension: 36,
+          child: IconButton(
+            key: const Key('sidebar_theme_button'),
+            icon: Icon(choice.icon, size: 18),
+            onPressed: () => _themeFlyout.showFlyout<void>(
+              builder: (flyoutContext) => MenuFlyout(
+                items: [
+                  for (final entry in choices)
+                    MenuFlyoutItem(
+                      leading: Icon(entry.icon, size: 17),
+                      text: Text(entry.label),
+                      trailing: current == entry.mode
+                          ? const Icon(AppIcons.check, size: 15)
+                          : null,
+                      onPressed: () {
+                        Flyout.of(flyoutContext).close();
+                        unawaited(
+                          ref
+                              .read(appSettingsProvider.notifier)
+                              .setTheme(entry.mode),
+                        );
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -1280,6 +1374,7 @@ class MainShellState extends ConsumerState<MainShell> {
   Future<void> _continueOnlineItem(OnlineReadingProgress progress) async {
     if (_openingContinueItem) return;
     _openingContinueItem = true;
+    final originTab = _activeTab;
     final l10n = AppLocalizations.of(context);
     try {
       final source = await ref
@@ -1303,7 +1398,7 @@ class MainShellState extends ConsumerState<MainShell> {
                 .httpProxy,
           );
       if (!mounted ||
-          _activeTab != _NavTab.home ||
+          _activeTab != originTab ||
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
@@ -1794,6 +1889,11 @@ class MainShellState extends ConsumerState<MainShell> {
                                                   title: col.collection.title,
                                                   count: col.items.length,
                                                   dotColor: dotColor,
+                                                  selected:
+                                                      _activeTab ==
+                                                          _NavTab.collection &&
+                                                      _activeCollection?.uuid ==
+                                                          col.collection.uuid,
                                                   onTap: () =>
                                                       _openCollection(col),
                                                   onMoveToTop: i > 0
@@ -1907,13 +2007,40 @@ class MainShellState extends ConsumerState<MainShell> {
                     // Bottom-pinned Settings
                     Padding(
                       padding: const EdgeInsets.fromLTRB(10, 4, 10, 14),
-                      child: _SidebarNavItem(
-                        icon: AppIcons.settings,
-                        selectedIcon: AppIcons.settingsFilled,
-                        label: l10n.navSettings,
-                        selected: _activeTab == _NavTab.settings,
-                        expanded: _paneExpanded,
-                        onTap: () => _selectTab(_NavTab.settings),
+                      child: Builder(
+                        builder: (context) {
+                          final settingsButton = _SidebarNavItem(
+                            icon: AppIcons.settings,
+                            selectedIcon: AppIcons.settingsFilled,
+                            label: l10n.navSettings,
+                            selected: _activeTab == _NavTab.settings,
+                            expanded: _paneExpanded,
+                            onTap: () => _selectTab(_NavTab.settings),
+                          );
+                          final theme = _buildThemeShortcut(
+                            l10n,
+                            savedSettings?.themePreference ??
+                                AppThemePreference.system,
+                          );
+                          return _paneExpanded
+                              ? Row(
+                                  children: [
+                                    Expanded(child: settingsButton),
+                                    const SizedBox(width: 6),
+                                    theme,
+                                  ],
+                                )
+                              : Column(
+                                  children: [
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: settingsButton,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    theme,
+                                  ],
+                                );
+                        },
                       ),
                     ),
                   ],
@@ -2012,7 +2139,12 @@ class MainShellState extends ConsumerState<MainShell> {
                           child: child,
                         ),
                         child: KeyedSubtree(
-                          key: ValueKey(_activeTab),
+                          key: ValueKey((
+                            _activeTab,
+                            _activeTab == _NavTab.collection
+                                ? _activeCollection?.uuid
+                                : null,
+                          )),
                           child: _buildBody(),
                         ),
                       ),
@@ -2077,29 +2209,41 @@ class MainShellState extends ConsumerState<MainShell> {
       _NavTab.books => MediaLibraryPage(
           mediaType: MediaType.book,
           onGoToSources: () => _selectTab(_NavTab.sources),
+          onOpenCollection: _openCollection,
           onOpenOnline: () => _openOnlineDiscover(MediaType.book),
         ),
       _NavTab.comics => MediaLibraryPage(
           mediaType: MediaType.comic,
           onGoToSources: () => _selectTab(_NavTab.sources),
+          onOpenCollection: _openCollection,
           onOpenOnline: () => _openOnlineDiscover(MediaType.comic),
         ),
       _NavTab.videos => MediaLibraryPage(
           mediaType: MediaType.video,
           onGoToSources: () => _selectTab(_NavTab.sources),
+          onOpenCollection: _openCollection,
           onOpenOnline: () => _openOnlineDiscover(MediaType.video),
         ),
       _NavTab.audios => MediaLibraryPage(
           mediaType: MediaType.audio,
           onGoToSources: () => _selectTab(_NavTab.sources),
+          onOpenCollection: _openCollection,
           onOpenOnline: () => _openOnlineDiscover(MediaType.audio),
         ),
+      _NavTab.collection => BookCollectionPage(
+        collectionUuid: _activeCollection!.uuid,
+        initialTitle: _activeCollection!.title,
+        onBack: _closeCollection,
+        onContinueItem: _continueLocalItem,
+      ),
       _NavTab.online => OnlineDiscoverPage(
           initialMediaType: _onlineInitialType,
         ),
       _NavTab.recent => RecentPage(
           initialScope: _recentInitialScope,
           onOpenItem: _openMediaItem,
+          onContinueItem: _continueLocalItem,
+          onContinueOnlineItem: _continueOnlineItem,
           onGoToHome: () => _selectTab(_NavTab.home),
         ),
       _NavTab.stats => AnnualReportPage(onOpenItem: _openMediaItem),
@@ -2408,6 +2552,7 @@ class _SidebarCollectionTile extends StatefulWidget {
     required this.count,
     required this.dotColor,
     required this.onTap,
+    required this.selected,
     this.onMoveToTop,
     this.onMoveUp,
     this.onMoveDown,
@@ -2420,6 +2565,7 @@ class _SidebarCollectionTile extends StatefulWidget {
   final int count;
   final Color dotColor;
   final VoidCallback onTap;
+  final bool selected;
   final VoidCallback? onMoveToTop;
   final VoidCallback? onMoveUp;
   final VoidCallback? onMoveDown;
@@ -2510,7 +2656,9 @@ class _SidebarCollectionTileState extends State<_SidebarCollectionTile> {
       padding: const EdgeInsets.only(left: 5, right: 12),
       margin: const EdgeInsets.symmetric(vertical: 1.5),
       decoration: BoxDecoration(
-        color: _hovered
+        color: widget.selected
+            ? pal.accentSoft
+            : _hovered
             ? (pal.isDark
                 ? Colors.white.withValues(alpha: 0.055)
                 : Colors.black.withValues(alpha: 0.04))
