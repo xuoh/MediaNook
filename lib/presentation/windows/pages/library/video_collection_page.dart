@@ -4,6 +4,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../application/library/library_controller.dart';
+import '../../../../application/library/home_dashboard_provider.dart';
 import '../../../../application/library/video_scraper_controller.dart';
 import '../../../../application/providers/app_providers.dart';
 import '../../../../core/l10n/app_localizations.dart';
@@ -391,12 +392,27 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
     final l10n = AppLocalizations.of(context);
 
     final liveVideos =
-        ref.watch(libraryItemsProvider(MediaType.video)).asData?.value;
+        ref.watch(allLibraryVideosProvider).asData?.value;
     final liveEntry = liveVideos
             ?.where((e) => e.item.uuid == widget.entry.item.uuid)
             .firstOrNull ??
         widget.entry;
     final item = liveEntry.item;
+    final related =
+        [
+          for (final candidate in liveVideos ?? <MediaItemWithProgress>[])
+            if (item.videoSeriesPath != null &&
+                candidate.item.uuid != item.uuid &&
+                candidate.item.sourceUuid == item.sourceUuid &&
+                candidate.item.videoSeriesPath == item.videoSeriesPath)
+              candidate,
+        ]..sort((a, b) {
+          final role = (a.item.videoSeriesRole?.index ?? 0).compareTo(
+            b.item.videoSeriesRole?.index ?? 0,
+          );
+          return role != 0 ? role : a.item.title.compareTo(b.item.title);
+        });
+    final relatedIds = related.map((e) => e.item.uuid).toSet();
     final isCollection = item.subType == MediaSubType.videoCollection;
     final episodesAsync = isCollection
         ? ref.watch(itemChaptersProvider(item.uuid))
@@ -508,8 +524,11 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                     isCollection: isCollection,
                     chapters: episodes,
                     posterBytes: posterBytes,
-                    otherVideos:
-                        _pickOtherVideos(liveVideos, item.uuid, isCollection),
+                    related: related,
+                    otherVideos: _pickOtherVideos(
+                      liveVideos?.where((v) => !relatedIds.contains(v.item.uuid)).toList(),
+                      item.uuid, isCollection,
+                    ),
                     l10n: l10n,
                   ),
                 ),
@@ -549,6 +568,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
     required List<MediaChapter> chapters,
     required dynamic posterBytes,
     required List<MediaItemWithProgress> otherVideos,
+    required List<MediaItemWithProgress> related,
     required AppLocalizations l10n,
   }) {
     final theme = FluentTheme.of(context);
@@ -704,6 +724,41 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                   ),
                 ),
 
+                if (related.isNotEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 12),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l10n.videoRelatedWorks, style: const TextStyle(
+                            color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600,
+                          )),
+                          const SizedBox(height: 12),
+                          DesktopHorizontalScrollView.builder(
+                            key: const Key('video_related_works'),
+                            height: 242, darkSurface: true, minStep: 280,
+                            itemCount: related.length,
+                            separatorBuilder: (_, _) => const SizedBox(width: 16),
+                            itemBuilder: (context, i) {
+                              final target = related[i];
+                              return _CinemaMiniPosterCard(
+                                entry: target,
+                                roleLabel: switch (target.item.videoSeriesRole) {
+                                  VideoSeriesRole.movie => l10n.videoMovieWork,
+                                  VideoSeriesRole.spinoff => l10n.videoSpinoffWork,
+                                  _ => l10n.videoMainWork,
+                                },
+                                onTap: () => Navigator.of(context).push(
+                                  FluentPageRoute<void>(builder: (_) => VideoCollectionPage(entry: target)),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 // ---- Multi-Episode Season Bar & Episode List ----
                 if (isCollection && chapters.isNotEmpty) ...[
                   SliverPadding(
@@ -1933,10 +1988,12 @@ class _CinemaMiniPosterCard extends ConsumerStatefulWidget {
   const _CinemaMiniPosterCard({
     required this.entry,
     required this.onTap,
+    this.roleLabel,
   });
 
   final MediaItemWithProgress entry;
   final VoidCallback onTap;
+  final String? roleLabel;
 
   @override
   ConsumerState<_CinemaMiniPosterCard> createState() =>
@@ -2043,6 +2100,8 @@ class _CinemaMiniPosterCardState extends ConsumerState<_CinemaMiniPosterCard> {
                 ),
               ),
               const SizedBox(height: 8),
+              if (widget.roleLabel != null)
+                Text(widget.roleLabel!, style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: .7))),
               Text(
                 item.title,
                 maxLines: 2,

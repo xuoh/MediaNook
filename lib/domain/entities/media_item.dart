@@ -21,6 +21,8 @@ class MediaItem {
     this.author,
     this.publisher,
     this.userEditedFields = const <String>{},
+    this.videoSeriesPath,
+    this.videoSeriesRole,
     this.shelfStatus = ShelfStatus.unread,
     this.userRating = 0,
     this.audioCategory = AudioCategory.auto,
@@ -60,6 +62,9 @@ class MediaItem {
 
   /// User shelf status (`unread`, `reading`, `completed`, `on_hold`).
   final ShelfStatus shelfStatus;
+
+  final String? videoSeriesPath;
+  final VideoSeriesRole? videoSeriesRole;
 
   /// Personal 1–5 star rating (`0` means unrated). Separate from scraped [rating].
   final int userRating;

@@ -175,7 +175,9 @@ final mediaLibraryEntriesProvider =
   }
 
   for (final item in allItems) {
-    if (groupedItemUuids.contains(item.item.uuid)) continue;
+    final matchingVideo = q.isNotEmpty && mediaType == MediaType.video &&
+        item.item.videoSeriesPath != null;
+    if (groupedItemUuids.contains(item.item.uuid) && !matchingVideo) continue;
     if (!_itemMatchesAuthor(item.item, authorFilter)) continue;
     if (_itemMatchesSearchQuery(item.item, q)) {
       entries.add(StandaloneBookEntry(item));

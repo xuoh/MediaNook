@@ -44,7 +44,7 @@ final _homeComicsStream = StreamProvider<List<MediaItemWithProgress>>(
       .watchItemsByType(MediaType.comic, sortBy: LibrarySortBy.addedDesc),
 );
 
-final _homeVideosStream = StreamProvider<List<MediaItemWithProgress>>(
+final allLibraryVideosProvider = StreamProvider<List<MediaItemWithProgress>>(
   (ref) => ref
       .watch(mediaLibraryRepositoryProvider)
       .watchItemsByType(MediaType.video, sortBy: LibrarySortBy.addedDesc),
@@ -59,7 +59,7 @@ final _homeAudiosStream = StreamProvider<List<MediaItemWithProgress>>(
 final homeDashboardProvider = Provider<AsyncValue<HomeDashboardData>>((ref) {
   final booksAsync = ref.watch(_homeBooksStream);
   final comicsAsync = ref.watch(_homeComicsStream);
-  final videosAsync = ref.watch(_homeVideosStream);
+  final videosAsync = ref.watch(allLibraryVideosProvider);
   final audiosAsync = ref.watch(_homeAudiosStream);
 
   for (final stream in [booksAsync, comicsAsync, videosAsync, audiosAsync]) {
@@ -111,7 +111,7 @@ final homeDashboardProvider = Provider<AsyncValue<HomeDashboardData>>((ref) {
 void retryHomeDashboard(WidgetRef ref) {
   ref.invalidate(_homeBooksStream);
   ref.invalidate(_homeComicsStream);
-  ref.invalidate(_homeVideosStream);
+  ref.invalidate(allLibraryVideosProvider);
   ref.invalidate(_homeAudiosStream);
 }
 

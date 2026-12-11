@@ -260,3 +260,5 @@ enum AppLocalePreference {
         orElse: () => AppLocalePreference.zh,
       );
 }
+
+enum VideoSeriesRole { main, spinoff, movie }

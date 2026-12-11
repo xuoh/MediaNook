@@ -984,6 +984,28 @@ class $MediaItemsTableTable extends MediaItemsTable
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _videoSeriesPathMeta = const VerificationMeta(
+    'videoSeriesPath',
+  );
+  @override
+  late final GeneratedColumn<String> videoSeriesPath = GeneratedColumn<String>(
+    'video_series_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _videoSeriesRoleMeta = const VerificationMeta(
+    'videoSeriesRole',
+  );
+  @override
+  late final GeneratedColumn<String> videoSeriesRole = GeneratedColumn<String>(
+    'video_series_role',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _shelfStatusMeta = const VerificationMeta(
     'shelfStatus',
   );
@@ -1089,6 +1111,8 @@ class $MediaItemsTableTable extends MediaItemsTable
     author,
     publisher,
     userEditedFields,
+    videoSeriesPath,
+    videoSeriesRole,
     shelfStatus,
     userRating,
     audioCategory,
@@ -1249,6 +1273,24 @@ class $MediaItemsTableTable extends MediaItemsTable
         ),
       );
     }
+    if (data.containsKey('video_series_path')) {
+      context.handle(
+        _videoSeriesPathMeta,
+        videoSeriesPath.isAcceptableOrUnknown(
+          data['video_series_path']!,
+          _videoSeriesPathMeta,
+        ),
+      );
+    }
+    if (data.containsKey('video_series_role')) {
+      context.handle(
+        _videoSeriesRoleMeta,
+        videoSeriesRole.isAcceptableOrUnknown(
+          data['video_series_role']!,
+          _videoSeriesRoleMeta,
+        ),
+      );
+    }
     if (data.containsKey('shelf_status')) {
       context.handle(
         _shelfStatusMeta,
@@ -1382,6 +1424,14 @@ class $MediaItemsTableTable extends MediaItemsTable
         DriftSqlType.string,
         data['${effectivePrefix}user_edited_fields'],
       )!,
+      videoSeriesPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}video_series_path'],
+      ),
+      videoSeriesRole: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}video_series_role'],
+      ),
       shelfStatus: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}shelf_status'],
@@ -1439,6 +1489,8 @@ class MediaItemsTableData extends DataClass
   final String? author;
   final String? publisher;
   final String userEditedFields;
+  final String? videoSeriesPath;
+  final String? videoSeriesRole;
   final String shelfStatus;
   final int userRating;
   final String audioCategory;
@@ -1465,6 +1517,8 @@ class MediaItemsTableData extends DataClass
     this.author,
     this.publisher,
     required this.userEditedFields,
+    this.videoSeriesPath,
+    this.videoSeriesRole,
     required this.shelfStatus,
     required this.userRating,
     required this.audioCategory,
@@ -1510,6 +1564,12 @@ class MediaItemsTableData extends DataClass
       map['publisher'] = Variable<String>(publisher);
     }
     map['user_edited_fields'] = Variable<String>(userEditedFields);
+    if (!nullToAbsent || videoSeriesPath != null) {
+      map['video_series_path'] = Variable<String>(videoSeriesPath);
+    }
+    if (!nullToAbsent || videoSeriesRole != null) {
+      map['video_series_role'] = Variable<String>(videoSeriesRole);
+    }
     map['shelf_status'] = Variable<String>(shelfStatus);
     map['user_rating'] = Variable<int>(userRating);
     map['audio_category'] = Variable<String>(audioCategory);
@@ -1554,6 +1614,12 @@ class MediaItemsTableData extends DataClass
           ? const Value.absent()
           : Value(publisher),
       userEditedFields: Value(userEditedFields),
+      videoSeriesPath: videoSeriesPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(videoSeriesPath),
+      videoSeriesRole: videoSeriesRole == null && nullToAbsent
+          ? const Value.absent()
+          : Value(videoSeriesRole),
       shelfStatus: Value(shelfStatus),
       userRating: Value(userRating),
       audioCategory: Value(audioCategory),
@@ -1588,6 +1654,8 @@ class MediaItemsTableData extends DataClass
       author: serializer.fromJson<String?>(json['author']),
       publisher: serializer.fromJson<String?>(json['publisher']),
       userEditedFields: serializer.fromJson<String>(json['userEditedFields']),
+      videoSeriesPath: serializer.fromJson<String?>(json['videoSeriesPath']),
+      videoSeriesRole: serializer.fromJson<String?>(json['videoSeriesRole']),
       shelfStatus: serializer.fromJson<String>(json['shelfStatus']),
       userRating: serializer.fromJson<int>(json['userRating']),
       audioCategory: serializer.fromJson<String>(json['audioCategory']),
@@ -1619,6 +1687,8 @@ class MediaItemsTableData extends DataClass
       'author': serializer.toJson<String?>(author),
       'publisher': serializer.toJson<String?>(publisher),
       'userEditedFields': serializer.toJson<String>(userEditedFields),
+      'videoSeriesPath': serializer.toJson<String?>(videoSeriesPath),
+      'videoSeriesRole': serializer.toJson<String?>(videoSeriesRole),
       'shelfStatus': serializer.toJson<String>(shelfStatus),
       'userRating': serializer.toJson<int>(userRating),
       'audioCategory': serializer.toJson<String>(audioCategory),
@@ -1648,6 +1718,8 @@ class MediaItemsTableData extends DataClass
     Value<String?> author = const Value.absent(),
     Value<String?> publisher = const Value.absent(),
     String? userEditedFields,
+    Value<String?> videoSeriesPath = const Value.absent(),
+    Value<String?> videoSeriesRole = const Value.absent(),
     String? shelfStatus,
     int? userRating,
     String? audioCategory,
@@ -1678,6 +1750,12 @@ class MediaItemsTableData extends DataClass
     author: author.present ? author.value : this.author,
     publisher: publisher.present ? publisher.value : this.publisher,
     userEditedFields: userEditedFields ?? this.userEditedFields,
+    videoSeriesPath: videoSeriesPath.present
+        ? videoSeriesPath.value
+        : this.videoSeriesPath,
+    videoSeriesRole: videoSeriesRole.present
+        ? videoSeriesRole.value
+        : this.videoSeriesRole,
     shelfStatus: shelfStatus ?? this.shelfStatus,
     userRating: userRating ?? this.userRating,
     audioCategory: audioCategory ?? this.audioCategory,
@@ -1720,6 +1798,12 @@ class MediaItemsTableData extends DataClass
       userEditedFields: data.userEditedFields.present
           ? data.userEditedFields.value
           : this.userEditedFields,
+      videoSeriesPath: data.videoSeriesPath.present
+          ? data.videoSeriesPath.value
+          : this.videoSeriesPath,
+      videoSeriesRole: data.videoSeriesRole.present
+          ? data.videoSeriesRole.value
+          : this.videoSeriesRole,
       shelfStatus: data.shelfStatus.present
           ? data.shelfStatus.value
           : this.shelfStatus,
@@ -1757,6 +1841,8 @@ class MediaItemsTableData extends DataClass
           ..write('author: $author, ')
           ..write('publisher: $publisher, ')
           ..write('userEditedFields: $userEditedFields, ')
+          ..write('videoSeriesPath: $videoSeriesPath, ')
+          ..write('videoSeriesRole: $videoSeriesRole, ')
           ..write('shelfStatus: $shelfStatus, ')
           ..write('userRating: $userRating, ')
           ..write('audioCategory: $audioCategory, ')
@@ -1788,6 +1874,8 @@ class MediaItemsTableData extends DataClass
     author,
     publisher,
     userEditedFields,
+    videoSeriesPath,
+    videoSeriesRole,
     shelfStatus,
     userRating,
     audioCategory,
@@ -1818,6 +1906,8 @@ class MediaItemsTableData extends DataClass
           other.author == this.author &&
           other.publisher == this.publisher &&
           other.userEditedFields == this.userEditedFields &&
+          other.videoSeriesPath == this.videoSeriesPath &&
+          other.videoSeriesRole == this.videoSeriesRole &&
           other.shelfStatus == this.shelfStatus &&
           other.userRating == this.userRating &&
           other.audioCategory == this.audioCategory &&
@@ -1846,6 +1936,8 @@ class MediaItemsTableCompanion extends UpdateCompanion<MediaItemsTableData> {
   final Value<String?> author;
   final Value<String?> publisher;
   final Value<String> userEditedFields;
+  final Value<String?> videoSeriesPath;
+  final Value<String?> videoSeriesRole;
   final Value<String> shelfStatus;
   final Value<int> userRating;
   final Value<String> audioCategory;
@@ -1873,6 +1965,8 @@ class MediaItemsTableCompanion extends UpdateCompanion<MediaItemsTableData> {
     this.author = const Value.absent(),
     this.publisher = const Value.absent(),
     this.userEditedFields = const Value.absent(),
+    this.videoSeriesPath = const Value.absent(),
+    this.videoSeriesRole = const Value.absent(),
     this.shelfStatus = const Value.absent(),
     this.userRating = const Value.absent(),
     this.audioCategory = const Value.absent(),
@@ -1901,6 +1995,8 @@ class MediaItemsTableCompanion extends UpdateCompanion<MediaItemsTableData> {
     this.author = const Value.absent(),
     this.publisher = const Value.absent(),
     this.userEditedFields = const Value.absent(),
+    this.videoSeriesPath = const Value.absent(),
+    this.videoSeriesRole = const Value.absent(),
     this.shelfStatus = const Value.absent(),
     this.userRating = const Value.absent(),
     this.audioCategory = const Value.absent(),
@@ -1937,6 +2033,8 @@ class MediaItemsTableCompanion extends UpdateCompanion<MediaItemsTableData> {
     Expression<String>? author,
     Expression<String>? publisher,
     Expression<String>? userEditedFields,
+    Expression<String>? videoSeriesPath,
+    Expression<String>? videoSeriesRole,
     Expression<String>? shelfStatus,
     Expression<int>? userRating,
     Expression<String>? audioCategory,
@@ -1965,6 +2063,8 @@ class MediaItemsTableCompanion extends UpdateCompanion<MediaItemsTableData> {
       if (author != null) 'author': author,
       if (publisher != null) 'publisher': publisher,
       if (userEditedFields != null) 'user_edited_fields': userEditedFields,
+      if (videoSeriesPath != null) 'video_series_path': videoSeriesPath,
+      if (videoSeriesRole != null) 'video_series_role': videoSeriesRole,
       if (shelfStatus != null) 'shelf_status': shelfStatus,
       if (userRating != null) 'user_rating': userRating,
       if (audioCategory != null) 'audio_category': audioCategory,
@@ -1995,6 +2095,8 @@ class MediaItemsTableCompanion extends UpdateCompanion<MediaItemsTableData> {
     Value<String?>? author,
     Value<String?>? publisher,
     Value<String>? userEditedFields,
+    Value<String?>? videoSeriesPath,
+    Value<String?>? videoSeriesRole,
     Value<String>? shelfStatus,
     Value<int>? userRating,
     Value<String>? audioCategory,
@@ -2023,6 +2125,8 @@ class MediaItemsTableCompanion extends UpdateCompanion<MediaItemsTableData> {
       author: author ?? this.author,
       publisher: publisher ?? this.publisher,
       userEditedFields: userEditedFields ?? this.userEditedFields,
+      videoSeriesPath: videoSeriesPath ?? this.videoSeriesPath,
+      videoSeriesRole: videoSeriesRole ?? this.videoSeriesRole,
       shelfStatus: shelfStatus ?? this.shelfStatus,
       userRating: userRating ?? this.userRating,
       audioCategory: audioCategory ?? this.audioCategory,
@@ -2091,6 +2195,12 @@ class MediaItemsTableCompanion extends UpdateCompanion<MediaItemsTableData> {
     if (userEditedFields.present) {
       map['user_edited_fields'] = Variable<String>(userEditedFields.value);
     }
+    if (videoSeriesPath.present) {
+      map['video_series_path'] = Variable<String>(videoSeriesPath.value);
+    }
+    if (videoSeriesRole.present) {
+      map['video_series_role'] = Variable<String>(videoSeriesRole.value);
+    }
     if (shelfStatus.present) {
       map['shelf_status'] = Variable<String>(shelfStatus.value);
     }
@@ -2139,6 +2249,8 @@ class MediaItemsTableCompanion extends UpdateCompanion<MediaItemsTableData> {
           ..write('author: $author, ')
           ..write('publisher: $publisher, ')
           ..write('userEditedFields: $userEditedFields, ')
+          ..write('videoSeriesPath: $videoSeriesPath, ')
+          ..write('videoSeriesRole: $videoSeriesRole, ')
           ..write('shelfStatus: $shelfStatus, ')
           ..write('userRating: $userRating, ')
           ..write('audioCategory: $audioCategory, ')
@@ -12479,6 +12591,8 @@ typedef $$MediaItemsTableTableCreateCompanionBuilder =
       Value<String?> author,
       Value<String?> publisher,
       Value<String> userEditedFields,
+      Value<String?> videoSeriesPath,
+      Value<String?> videoSeriesRole,
       Value<String> shelfStatus,
       Value<int> userRating,
       Value<String> audioCategory,
@@ -12508,6 +12622,8 @@ typedef $$MediaItemsTableTableUpdateCompanionBuilder =
       Value<String?> author,
       Value<String?> publisher,
       Value<String> userEditedFields,
+      Value<String?> videoSeriesPath,
+      Value<String?> videoSeriesRole,
       Value<String> shelfStatus,
       Value<int> userRating,
       Value<String> audioCategory,
@@ -12614,6 +12730,16 @@ class $$MediaItemsTableTableFilterComposer
 
   ColumnFilters<String> get userEditedFields => $composableBuilder(
     column: $table.userEditedFields,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get videoSeriesPath => $composableBuilder(
+    column: $table.videoSeriesPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get videoSeriesRole => $composableBuilder(
+    column: $table.videoSeriesRole,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12752,6 +12878,16 @@ class $$MediaItemsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get videoSeriesPath => $composableBuilder(
+    column: $table.videoSeriesPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get videoSeriesRole => $composableBuilder(
+    column: $table.videoSeriesRole,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get shelfStatus => $composableBuilder(
     column: $table.shelfStatus,
     builder: (column) => ColumnOrderings(column),
@@ -12865,6 +13001,16 @@ class $$MediaItemsTableTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get videoSeriesPath => $composableBuilder(
+    column: $table.videoSeriesPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get videoSeriesRole => $composableBuilder(
+    column: $table.videoSeriesRole,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get shelfStatus => $composableBuilder(
     column: $table.shelfStatus,
     builder: (column) => column,
@@ -12948,6 +13094,8 @@ class $$MediaItemsTableTableTableManager
                 Value<String?> author = const Value.absent(),
                 Value<String?> publisher = const Value.absent(),
                 Value<String> userEditedFields = const Value.absent(),
+                Value<String?> videoSeriesPath = const Value.absent(),
+                Value<String?> videoSeriesRole = const Value.absent(),
                 Value<String> shelfStatus = const Value.absent(),
                 Value<int> userRating = const Value.absent(),
                 Value<String> audioCategory = const Value.absent(),
@@ -12975,6 +13123,8 @@ class $$MediaItemsTableTableTableManager
                 author: author,
                 publisher: publisher,
                 userEditedFields: userEditedFields,
+                videoSeriesPath: videoSeriesPath,
+                videoSeriesRole: videoSeriesRole,
                 shelfStatus: shelfStatus,
                 userRating: userRating,
                 audioCategory: audioCategory,
@@ -13004,6 +13154,8 @@ class $$MediaItemsTableTableTableManager
                 Value<String?> author = const Value.absent(),
                 Value<String?> publisher = const Value.absent(),
                 Value<String> userEditedFields = const Value.absent(),
+                Value<String?> videoSeriesPath = const Value.absent(),
+                Value<String?> videoSeriesRole = const Value.absent(),
                 Value<String> shelfStatus = const Value.absent(),
                 Value<int> userRating = const Value.absent(),
                 Value<String> audioCategory = const Value.absent(),
@@ -13031,6 +13183,8 @@ class $$MediaItemsTableTableTableManager
                 author: author,
                 publisher: publisher,
                 userEditedFields: userEditedFields,
+                videoSeriesPath: videoSeriesPath,
+                videoSeriesRole: videoSeriesRole,
                 shelfStatus: shelfStatus,
                 userRating: userRating,
                 audioCategory: audioCategory,

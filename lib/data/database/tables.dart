@@ -46,6 +46,8 @@ class MediaItemsTable extends Table {
   TextColumn get author => text().nullable()();
   TextColumn get publisher => text().nullable()();
   TextColumn get userEditedFields => text().withDefault(const Constant(''))();
+  TextColumn get videoSeriesPath => text().nullable()();
+  TextColumn get videoSeriesRole => text().nullable()();
   TextColumn get shelfStatus => text().withDefault(const Constant('unread'))();
   IntColumn get userRating => integer().withDefault(const Constant(0))();
   TextColumn get audioCategory => text().withDefault(const Constant('auto'))();

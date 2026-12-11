@@ -46,7 +46,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   Future<bool> _tableExists(String tableName) async {
     final row = await customSelect(
@@ -346,6 +346,10 @@ class AppDatabase extends _$AppDatabase {
           END
           WHERE shelf_status = 'unread'
         ''');
+      }
+      if (from < 15) {
+        await addColumnIfMissing(mediaItemsTable, mediaItemsTable.videoSeriesPath);
+        await addColumnIfMissing(mediaItemsTable, mediaItemsTable.videoSeriesRole);
       }
     },
     beforeOpen: (details) async {

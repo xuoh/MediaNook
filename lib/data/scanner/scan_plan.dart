@@ -58,6 +58,8 @@ class ScannedItemNode {
     this.localArtworkPath,
     this.localArtworkModifiedMs,
     this.nfo,
+    this.videoSeriesPath,
+    this.videoSeriesRole,
     this.autoCollectionTitle,
   });
 
@@ -81,6 +83,9 @@ class ScannedItemNode {
   /// individual standalone movies, this records the parent folder title so the
   /// scanner can automatically group them into a box-set collection.
   final String? autoCollectionTitle;
+
+  final String? videoSeriesPath;
+  final VideoSeriesRole? videoSeriesRole;
 }
 
 /// Result of walking a single [MediaSource] root.

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:charset/charset.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_nook/application/library/book_collections_controller.dart';
 import 'package:media_nook/core/errors/app_failure.dart';
@@ -558,6 +559,199 @@ void main() {
       list = await libraryRepo.watchItemsByType(MediaType.book).first;
       expect(list.length, 2);
     });
+
+    for (final withChapterId in [true, false]) {
+      test(
+        'splits and migrates series with legacy chapter ID present: $withChapterId',
+        () async {
+          final db = AppDatabase.inMemory();
+          addTearDown(db.close);
+          final sources = DriftMediaSourceRepository(db);
+          final library = DriftMediaLibraryRepository(db);
+          final progress = DriftReadingProgressRepository(db);
+          final source = await sources.addSource(
+            name: 'Videos',
+            rootPath: 'E:/Videos',
+            mediaType: MediaType.video,
+          );
+          const root = 'SeriesAlpha';
+          const main = '$root/Season 1/S01E01.mkv';
+          const second = '$root/Season 2/S02E01.mkv';
+          const spin = '$root/Side Story North/Season 1/S01E01.mkv';
+          const movie = '$root/Movies/Afterlight.mkv';
+          const another = '$root/Movies/Nightfall.mkv';
+          final files = <String, Uint8List>{
+            for (final path in [main, second, spin, movie, another])
+              path: Uint8List(100),
+          };
+          final unreadable = <String>{};
+          final scanner = MediaLibraryScanner(
+            db: db,
+            fileSource: _FakeMediaFileSource(files, unreadableDirs: unreadable),
+            coverStorage: _InMemoryCoverStorage(),
+            videoThumbnailExtractor: _NoopVideoThumb(),
+            sourceRepository: sources,
+          );
+          await db
+              .into(db.mediaItemsTable)
+              .insert(
+                MediaItemsTableCompanion.insert(
+                  uuid: 'old',
+                  sourceUuid: source.uuid,
+                  mediaType: 'video',
+                  subType: 'video_collection',
+                  title: root,
+                  relativePath: root,
+                  fileModifiedAt: 1,
+                  createdAt: 1,
+                  updatedAt: 1,
+                ),
+              );
+          for (final entry in [
+            main,
+            second,
+            spin,
+            movie,
+            another,
+          ].asMap().entries) {
+            await db
+                .into(db.mediaChaptersTable)
+                .insert(
+                  MediaChaptersTableCompanion.insert(
+                    uuid: 'ch-${entry.key}',
+                    mediaItemUuid: 'old',
+                    title: 'Episode',
+                    relativePath: entry.value,
+                    containerType: 'video_file',
+                    sortIndex: Value(4 - entry.key),
+                    seasonNumber: Value(entry.key < 2 ? entry.key + 1 : null),
+                    seasonName: Value(
+                      entry.key < 2
+                          ? null
+                          : entry.key == 2
+                          ? 'Side Story North'
+                          : 'Movies',
+                    ),
+                    fileModifiedAt: 1,
+                    createdAt: 1,
+                    updatedAt: 1,
+                  ),
+                );
+          }
+          for (final i in [0, 2]) {
+            await progress.saveChapterProgress(
+              mediaItemUuid: 'old',
+              chapterUuid: 'ch-$i',
+              pageIndex: i,
+              totalPages: 5,
+              scrollFraction: .25,
+              progressRatio: .25,
+              locatorJson: '{"positionMs":25000,"durationMs":100000}',
+            );
+          }
+          // The old player wrote only a work-level checkpoint for this film.
+          await progress.saveProgress(
+            mediaItemUuid: 'old',
+            chapterUuid: withChapterId ? 'ch-3' : null,
+            pageIndex: 3,
+            totalPages: 5,
+            scrollFraction: .42,
+            progressRatio: .684,
+            locatorJson: '{"positionMs":42000,"durationMs":100000}',
+          );
+          await library.updateItemShelfStatus('old', ShelfStatus.onHold);
+
+          await scanner.scanSource(source.uuid);
+          unreadable.add('$root/Season 1');
+          expect(
+            (await scanner.scanSource(source.uuid)).failedDirs,
+            contains('$root/Season 1'),
+          );
+          unreadable.clear();
+          final works = await library.watchItemsByType(MediaType.video).first;
+          expect(works, hasLength(4));
+          expect(works.map((e) => e.item.videoSeriesPath).toSet(), {root});
+          expect(works.map((e) => e.item.shelfStatus).toSet(), {
+            ShelfStatus.onHold,
+          });
+          final core = works.singleWhere(
+            (e) => e.item.videoSeriesRole == VideoSeriesRole.main,
+          );
+          expect(core.item.uuid, 'old');
+          expect(core.progress!.chapterUuid, 'ch-0');
+          expect(
+            (await library.getChaptersForItem('old'))
+                .map((c) => c.seasonNumber),
+            [1, 2],
+          );
+          final side =
+              (await library
+                      .watchItemsByType(MediaType.video, searchQuery: 'North')
+                      .first)
+                  .single;
+          expect(side.item.videoSeriesRole, VideoSeriesRole.spinoff);
+          expect(side.progress!.chapterUuid, 'ch-2');
+          expect(
+            (await library.getChaptersForItem(side.item.uuid)).single.uuid,
+            'ch-2',
+          );
+          expect(await progress.getChapterProgress('old', 'ch-2'), isNull);
+          final film =
+              (await library
+                      .watchItemsByType(
+                        MediaType.video,
+                        searchQuery: 'Afterlight',
+                      )
+                      .first)
+                  .single;
+          expect(film.item.subType, MediaSubType.videoSingle);
+          expect(film.progress!.locatorJson, contains('42000'));
+          expect(film.progress!.pageIndex, 0);
+          expect(film.progress!.totalPages, 1);
+          // A player that was open before the scan can still flush its old playlist.
+          await progress.saveProgress(
+            mediaItemUuid: 'old',
+            chapterUuid: 'ch-2',
+            pageIndex: 2,
+            totalPages: 5,
+            scrollFraction: .55,
+            progressRatio: .51,
+            locatorJson: '{"positionMs":55000,"durationMs":100000}',
+          );
+          expect(
+            (await progress.getProgress(side.item.uuid))!.locatorJson,
+            contains('55000'),
+          );
+          expect((await progress.getProgress('old'))!.chapterUuid, 'ch-0');
+          await library.updateItemShelfStatus(
+            side.item.uuid,
+            ShelfStatus.completed,
+          );
+          files['$root/Movies/Later.mkv'] = Uint8List(50);
+          await scanner.scanSource(source.uuid);
+          final again = await library.watchItemsByType(MediaType.video).first;
+          expect(again, hasLength(5));
+          expect(
+            again
+                .singleWhere((e) => e.item.uuid == side.item.uuid)
+                .item
+                .shelfStatus,
+            ShelfStatus.completed,
+          );
+          expect(
+            again
+                .singleWhere((e) => e.item.uuid == film.item.uuid)
+                .progress!
+                .locatorJson,
+            contains('42000'),
+          );
+          expect(
+            again.singleWhere((e) => e.item.title == 'Later').item.shelfStatus,
+            ShelfStatus.unread,
+          );
+        },
+      );
+    }
 
     test('parses Kodi NFO metadata and prioritizes sidecar posters for movie folders & TV shows', () async {
       // Unit check on parseNfo with trailing Kodi URL and modern <ratings>

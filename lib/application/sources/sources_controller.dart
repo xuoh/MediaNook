@@ -6,6 +6,7 @@ import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/media_source.dart';
 import '../../domain/repositories/repositories.dart';
 import '../providers/app_providers.dart';
+import '../library/library_controller.dart';
 
 final mediaSourcesProvider = StreamProvider<List<MediaSource>>((ref) {
   return ref.watch(mediaSourceRepositoryProvider).watchActiveSources();
@@ -72,6 +73,7 @@ class ScanController extends Notifier<ScanUiState> {
             filterType: filterType,
             onProgress: (p) => _onProgress(p),
           );
+      ref.invalidate(itemChaptersProvider);
       await _enforceCoverCacheLimitIfConfigured();
       ref.read(coverCacheVersionProvider.notifier).bump();
       state = ScanUiState(
@@ -108,6 +110,7 @@ class ScanController extends Notifier<ScanUiState> {
             sourceUuid,
             onProgress: (p) => _onProgress(p, singleSourceUuid: sourceUuid),
           );
+      ref.invalidate(itemChaptersProvider);
       await _enforceCoverCacheLimitIfConfigured();
       ref.read(coverCacheVersionProvider.notifier).bump();
       state = ScanUiState(

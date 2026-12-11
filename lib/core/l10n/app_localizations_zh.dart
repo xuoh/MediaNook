@@ -1158,6 +1158,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get singleVideo => '独立视频';
 
   @override
+  String get videoRelatedWorks => '系列作品';
+
+  @override
+  String get videoMainWork => '正篇';
+
+  @override
+  String get videoSpinoffWork => '外传';
+
+  @override
+  String get videoMovieWork => '剧场版';
+
+  @override
   String get videoSeries => '视频剧集合集';
 
   @override

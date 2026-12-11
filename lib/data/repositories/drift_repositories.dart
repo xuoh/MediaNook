@@ -20,6 +20,7 @@ import '../../domain/entities/reader_settings.dart';
 import '../../domain/entities/reading_progress.dart';
 import '../../domain/repositories/repositories.dart';
 import '../database/app_database.dart';
+import '../database/video_playlist.dart';
 import '../storage/online_rule_secrets.dart';
 import '../storage/secret_cipher.dart';
 
@@ -72,6 +73,8 @@ String _encodeTagsJson(List<String> tags) {
   return jsonEncode(out);
 }
 
+final _videoRoles = VideoSeriesRole.values.asNameMap();
+
 MediaItem _mapItem(MediaItemsTableData row) => MediaItem(
       uuid: row.uuid,
       sourceUuid: row.sourceUuid,
@@ -95,6 +98,8 @@ MediaItem _mapItem(MediaItemsTableData row) => MediaItem(
       publisher: row.publisher,
       userEditedFields: decodeUserEditedFields(row.userEditedFields),
       shelfStatus: ShelfStatus.fromValue(row.shelfStatus),
+      videoSeriesPath: row.videoSeriesPath,
+      videoSeriesRole: _videoRoles[row.videoSeriesRole],
       userRating: row.userRating.clamp(0, 5),
       audioCategory: AudioCategory.fromValue(row.audioCategory),
       tags: _decodeTagsJson(row.tagsJson),
@@ -880,6 +885,32 @@ class DriftReadingProgressRepository implements ReadingProgressRepository {
     return row == null ? null : _mapProgress(row);
   }
 
+  /// A player can still hold the original playlist while a scan splits it.
+  Future<({String owner, int index, int count})?> _updatedVideoPlaylist(
+    String owner,
+    String? chapterUuid,
+    int totalPages,
+  ) async {
+    if (chapterUuid == null) return null;
+    final chapters = _db.mediaChaptersTable;
+    final items = _db.mediaItemsTable;
+    final query =
+        _db.select(chapters).join([
+          innerJoin(items, items.uuid.equalsExp(chapters.mediaItemUuid)),
+        ])..where(
+          chapters.uuid.equals(chapterUuid) &
+              chapters.isDeleted.equals(false) &
+              items.videoSeriesPath.isNotNull(),
+        );
+    final row = await query.getSingleOrNull();
+    if (row == null) return null;
+    final item = row.readTable(items);
+    if (item.uuid == owner && item.unitCount == totalPages) return null;
+    final playlist = await storedVideoPlaylist(_db, item.uuid);
+    final index = playlist.indexWhere((chapter) => chapter.uuid == chapterUuid);
+    return index < 0 ? null : (owner: item.uuid, index: index, count: playlist.length);
+  }
+
   @override
   Future<void> saveProgress({
     required String mediaItemUuid,
@@ -889,7 +920,14 @@ class DriftReadingProgressRepository implements ReadingProgressRepository {
     required double scrollFraction,
     required double progressRatio,
     String? locatorJson,
-  }) async {
+  }) => _db.transaction(() async {
+    final current = await _updatedVideoPlaylist(mediaItemUuid, chapterUuid, totalPages);
+    if (current != null && current.count > 0) {
+      mediaItemUuid = current.owner;
+      pageIndex = current.index;
+      totalPages = current.count;
+      progressRatio = (pageIndex + scrollFraction) / totalPages;
+    }
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
     final existing = await (_db.select(_db.readingProgressTable)
           ..where((t) => t.mediaItemUuid.equals(mediaItemUuid)))
@@ -978,7 +1016,7 @@ class DriftReadingProgressRepository implements ReadingProgressRepository {
         } catch (_) {}
       }
     }
-  }
+  });
 
   @override
   Future<ReadingProgress?> getChapterProgress(
@@ -1006,7 +1044,13 @@ class DriftReadingProgressRepository implements ReadingProgressRepository {
     required double scrollFraction,
     required double progressRatio,
     String? locatorJson,
-  }) async {
+  }) => _db.transaction(() async {
+    final current = await _updatedVideoPlaylist(mediaItemUuid, chapterUuid, totalPages);
+    if (current != null && current.count > 0) {
+      mediaItemUuid = current.owner;
+      pageIndex = current.index;
+      totalPages = current.count;
+    }
     if (chapterUuid.isEmpty) return;
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
     final existing = await (_db.select(_db.chapterReadingProgressTable)
@@ -1052,7 +1096,7 @@ class DriftReadingProgressRepository implements ReadingProgressRepository {
         ),
       );
     }
-  }
+  });
 }
 
 ReadingProgress _mapChapterProgress(ChapterReadingProgressTableData row) =>

@@ -32,6 +32,7 @@ import '../parsers/nfo_parser.dart';
 import '../parsers/pdf_cover_extractor.dart';
 import '../parsers/zip_random_access_reader.dart';
 import 'scan_plan.dart';
+import 'video_series_migration.dart';
 
 const int _maxNfoBytes = 512 * 1024;
 const int _maxWalkDepth = 32;
@@ -1489,6 +1490,8 @@ bool isMovieSeriesFolder(List<String> videoFileNames) {
       filesWithYear * 5 >= videoFileNames.length * 3;
 }
 
+typedef _VideoFile = ({MediaFsEntry file, _DirSnapshot dir});
+
 Future<List<ScannedItemNode>> _walkVideos(
   _WalkIoAdapter io,
   List<String> failedDirs,
@@ -1542,11 +1545,13 @@ Future<List<ScannedItemNode>> _walkVideos(
 
       // Collect all nested video files together with their parent directory snapshots
       // so episode-level sidecar thumbs (`S01E01-thumb.jpg`) can be resolved.
-      final collected = <({MediaFsEntry file, _DirSnapshot dir})>[];
+      final collected = <_VideoFile>[];
+      final snapshots = <String, _DirSnapshot>{};
       var hasSubVideoDirs = false;
 
       Future<void> collectNested(_DirSnapshot dirSnap, int depth) async {
         if (depth > _maxWalkDepth) return;
+        snapshots[dirSnap.relPath] = dirSnap;
         for (final child in dirSnap.entries) {
           if (!child.isDirectory &&
               MediaConstants.isVideoExtension(p.extension(child.name))) {
@@ -1660,6 +1665,8 @@ Future<List<ScannedItemNode>> _walkVideos(
               localArtworkModifiedMs: art?.modifiedAt.millisecondsSinceEpoch,
               nfo: nfo,
               autoCollectionTitle: entry.name,
+              videoSeriesPath: entry.relativePath,
+              videoSeriesRole: VideoSeriesRole.movie,
               chapters: [
                 ScannedChapterNode(
                   title: displayTitle,
@@ -1677,84 +1684,187 @@ Future<List<ScannedItemNode>> _walkVideos(
         continue;
       }
 
-      // Multi-episode TV / Video Collection folder
-      final folderNfo = await _readFirstNfo(
-        io,
-        topFolderSnap,
-        const ['tvshow.nfo', 'movie.nfo'],
-      );
-      final folderArt = topFolderSnap.findImage([
+      items.addAll(await _buildSeriesWorks(io, entry, sortedVideos, snapshots));
+    }
+  }
+  return items;
+}
+
+List<ResolvedEpisodeSlot> _videoSlots(String root, List<_VideoFile> files) {
+  return resolveSeriesEpisodes(
+    seriesRootRelPath: root,
+    seriesTitleSeasonHint: cleanVideoTitleForScrape(p.posix.basename(root))
+        .seasonHint,
+    chapters: [
+      for (final v in files)
+        (
+          relativePath: v.file.relativePath,
+          title: p.posix.basenameWithoutExtension(v.file.name),
+        ),
+    ],
+  );
+}
+
+final _genericSpinoff = RegExp(
+  r'^(?:外[传傳]|前[传傳]|spin[ -]?offs?|side stor(?:y|ies)|gaiden)$',
+  caseSensitive: false,
+);
+final _genericMovieFilename = RegExp(
+  r'^(?:movie|film|feature|video|剧场版|劇場版|\d+)$',
+  caseSensitive: false,
+);
+
+String? _spinoffDirectory(
+  String root,
+  _VideoFile video,
+  ResolvedEpisodeSlot slot,
+) {
+  if (video.dir.relPath == root) return null;
+  final segments = p.posix.relative(video.dir.relPath, from: root).split('/');
+  for (var i = 0; i < segments.length; i++) {
+    if (!parseSeasonAndEpisode('${segments[i]}/file').isSpinoff) continue;
+    var end = i + 1;
+    if (_genericSpinoff.hasMatch(segments[i]) && end < segments.length) {
+      final next = parseSeasonAndEpisode('${segments[end]}/file');
+      if (next.season == null && next.part == null && !next.isSpecial) end++;
+    }
+    return p.posix.joinAll([root, ...segments.take(end)]);
+  }
+  return slot.seasonName == null ? null : p.posix.join(root, segments.first);
+}
+
+Future<List<ScannedItemNode>> _buildSeriesWorks(
+  _WalkIoAdapter io,
+  MediaFsEntry root,
+  List<_VideoFile> videos,
+  Map<String, _DirSnapshot> snapshots,
+) async {
+  final slots = _videoSlots(root.relativePath, videos);
+  final groups = <({String path, VideoSeriesRole role}), List<_VideoFile>>{};
+  final directoryNfos = <String, NfoData?>{};
+  final movieNfos = <String, NfoData>{};
+  for (var i = 0; i < videos.length; i++) {
+    final v = videos[i];
+    final stem = p.posix.basenameWithoutExtension(v.file.name);
+    final fileNfo = await _readFirstNfo(io, v.dir, ['$stem.nfo']);
+    if (fileNfo?.root == 'movie') movieNfos[v.file.relativePath] = fileNfo!;
+    final spin = _spinoffDirectory(root.relativePath, v, slots[i]);
+    var movie = slots[i].isMovie || fileNfo?.root == 'movie';
+    if (v.dir.relPath != root.relativePath) {
+      if (!directoryNfos.containsKey(v.dir.relPath)) {
+        directoryNfos[v.dir.relPath] = await _readFirstNfo(io, v.dir, [
+          'tvshow.nfo',
+          'movie.nfo',
+        ]);
+      }
+      final nfo = directoryNfos[v.dir.relPath];
+      movie |= nfo?.root == 'movie';
+    }
+    final key = movie
+        ? (path: v.file.relativePath, role: VideoSeriesRole.movie)
+        : spin != null
+        ? (path: spin, role: VideoSeriesRole.spinoff)
+        : (path: root.relativePath, role: VideoSeriesRole.main);
+    groups.putIfAbsent(key, () => []).add(v);
+  }
+  final items = <ScannedItemNode>[];
+  for (final group in groups.entries) {
+    final files = group.value;
+    final work = group.key;
+    final movie = work.role == VideoSeriesRole.movie;
+    final dir = movie ? files.single.dir : snapshots[work.path]!;
+    final base = p.posix.basenameWithoutExtension(files.first.file.name);
+    final ownMovieDir =
+        movie &&
+        dir.relPath != root.relativePath &&
+        dir.entries
+                .where(
+                  (e) =>
+                      !e.isDirectory &&
+                      MediaConstants.isVideoExtension(p.extension(e.name)),
+                )
+                .length ==
+            1;
+    final nfo =
+        movieNfos[work.path] ??
+        await _readFirstNfo(io, dir, [
+          if (movie) '$base.nfo' else 'tvshow.nfo',
+          if (!movie || ownMovieDir) 'movie.nfo',
+        ]);
+    final art = dir.findImage([
+      if (movie) ...['$base-poster', '$base-thumb', base],
+      if (!movie || ownMovieDir) ...[
         ..._folderCoverBaseNames,
         'tvshow',
         'season-all-poster',
-      ]);
-
-      final seriesTitleSeasonHint =
-          cleanVideoTitleForScrape(entry.name).seasonHint;
-
-      final resolvedSlots = resolveSeriesEpisodes(
-        seriesRootRelPath: entry.relativePath,
-        chapters: [
-          for (final vWrap in sortedVideos)
-            (
-              relativePath: vWrap.file.relativePath,
-              title: p.basenameWithoutExtension(vWrap.file.name),
-            ),
-        ],
-        seriesTitleSeasonHint: seriesTitleSeasonHint,
-      );
-
-      var totalSize = 0;
-      var latestMod = entry.modifiedAt;
-      final episodes = <ScannedChapterNode>[];
-
-      for (var i = 0; i < sortedVideos.length; i++) {
-        final v = sortedVideos[i].file;
-        final vDir = sortedVideos[i].dir;
-        final epBase = p.basenameWithoutExtension(v.name);
-        final epArt = vDir.findImage(['$epBase-thumb', '$epBase-poster', epBase]);
-        final slot = resolvedSlots[i];
-
-        totalSize += v.size;
-        if (v.modifiedAt.isAfter(latestMod)) latestMod = v.modifiedAt;
-        episodes.add(
-          ScannedChapterNode(
-            title: epBase,
-            relativePath: v.relativePath,
-            containerType: ChapterContainerType.videoFile,
-            sortIndex: i,
-            fileSize: v.size,
-            fileModifiedAt: v.modifiedAt,
-            localArtworkPath: epArt?.relativePath,
-            seasonNumber: slot.season,
-            episodeNumber: slot.episode,
-            seasonName: slot.seasonName,
-          ),
-        );
-      }
-
-      final collectionTitle = (folderNfo != null &&
-              folderNfo.root == 'tvshow' &&
-              folderNfo.title != null)
-          ? folderNfo.title!
-          : entry.name;
-
-      items.add(
-        ScannedItemNode(
-          mediaType: MediaType.video,
-          subType: MediaSubType.videoCollection,
-          title: collectionTitle,
-          relativePath: entry.relativePath,
-          fileSize: totalSize,
-          fileModifiedAt: latestMod,
-          unitCount: episodes.length,
-          localArtworkPath: folderArt?.relativePath,
-          localArtworkModifiedMs: folderArt?.modifiedAt.millisecondsSinceEpoch,
-          nfo: folderNfo,
-          chapters: episodes,
+      ],
+    ]);
+    final folderTitle = cleanSubfolderSeasonLabel(
+      p.posix.basename(dir.relPath),
+    );
+    final cleanedFileTitle = cleanVideoTitleForScrape(base).query;
+    final title = movie && !_genericMovieFilename.hasMatch(cleanedFileTitle)
+        ? cleanedFileTitle
+        : _genericSpinoff.hasMatch(folderTitle) &&
+              !_explicitEpisodeMarkerPattern.hasMatch(cleanedFileTitle) &&
+              !_genericMovieFilename.hasMatch(cleanedFileTitle)
+        ? cleanedFileTitle
+        : folderTitle;
+    final chapters = <ScannedChapterNode>[];
+    final workSlots = groups.length == 1 && work.role == VideoSeriesRole.main
+        ? slots
+        : _videoSlots(work.path, files);
+    var size = 0;
+    var modified = work.role == VideoSeriesRole.main
+        ? root.modifiedAt
+        : files.first.file.modifiedAt;
+    for (var i = 0; i < files.length; i++) {
+      final v = files[i];
+      final stem = p.posix.basenameWithoutExtension(v.file.name);
+      final slot = workSlots[i];
+      chapters.add(
+        ScannedChapterNode(
+          title: stem,
+          relativePath: v.file.relativePath,
+          containerType: ChapterContainerType.videoFile,
+          sortIndex: i,
+          fileSize: v.file.size,
+          fileModifiedAt: v.file.modifiedAt,
+          localArtworkPath: v.dir.findImage([
+            '$stem-thumb',
+            '$stem-poster',
+            stem,
+          ])?.relativePath,
+          seasonNumber: movie ? null : slot.season,
+          episodeNumber: movie ? null : slot.episode,
+          seasonName: movie ? null : slot.seasonName,
         ),
       );
+      size += v.file.size;
+      if (modified.isBefore(v.file.modifiedAt)) modified = v.file.modifiedAt;
     }
+    final related = groups.length > 1 || work.role != VideoSeriesRole.main;
+    items.add(
+      ScannedItemNode(
+        mediaType: MediaType.video,
+        subType: movie
+            ? MediaSubType.videoSingle
+            : MediaSubType.videoCollection,
+        title:
+            nfo?.title ??
+            (work.role == VideoSeriesRole.main ? root.name : title),
+        relativePath: work.path,
+        fileSize: size,
+        fileModifiedAt: modified,
+        unitCount: chapters.length,
+        chapters: chapters,
+        nfo: nfo,
+        localArtworkPath: art?.relativePath,
+        localArtworkModifiedMs: art?.modifiedAt.millisecondsSinceEpoch,
+        videoSeriesPath: related ? root.relativePath : null,
+        videoSeriesRole: related ? work.role : null,
+      ),
+    );
   }
   return items;
 }
@@ -2393,7 +2503,7 @@ class MediaLibraryScanner implements LibraryScanService {
                 source.rootPath,
                 source.mediaType,
                 source.excludedSubdirs,
-                source.excludedItems,
+                source.mediaType == MediaType.video ? const [] : source.excludedItems,
                 source.isSingleFileSource,
                 source.includedFiles,
               ),
@@ -2403,7 +2513,7 @@ class MediaLibraryScanner implements LibraryScanService {
                 _fileSource,
                 source.rootPath,
                 source.excludedSubdirs,
-                excludedItems: source.excludedItems,
+                excludedItems: source.mediaType == MediaType.video ? const [] : source.excludedItems,
                 isSingleFileSource: source.isSingleFileSource,
                 includedFiles: source.includedFiles,
               ),
@@ -2785,16 +2895,33 @@ class MediaLibraryScanner implements LibraryScanService {
           ..where((t) => t.sourceUuid.equals(source.uuid)))
         .get();
 
-    final nonExcludedDiscovered = source.excludedItems.isEmpty
-        ? walk.items
-        : [
-            for (final node in walk.items)
-              if (!isExactExcludedItemPath(
-                node.relativePath,
-                source.excludedItems,
-              ))
-                node,
-          ];
+    // A partial tree can make a surviving spin-off look like the main series.
+    // Reconcile these families only after their full directory can be read.
+    final incompleteSeries = source.mediaType == MediaType.video
+        ? walk.failedDirs
+              .map((dir) => dir.split('/').first.toLowerCase())
+              .toSet()
+        : const <String>{};
+    final excludedLegacySeries = [
+      for (final item in initialExisting)
+        if (item.subType == MediaSubType.videoCollection.value &&
+            item.videoSeriesRole == null &&
+            isExactExcludedItemPath(item.relativePath, source.excludedItems))
+          item.relativePath,
+    ];
+    final nonExcludedDiscovered = [
+      for (final node in walk.items)
+        if (!incompleteSeries.contains(
+              node.relativePath.split('/').first.toLowerCase(),
+            ) &&
+            !isExactExcludedItemPath(node.relativePath, source.excludedItems) &&
+            (node.videoSeriesPath == null ||
+                !isExactExcludedItemPath(
+                  node.videoSeriesPath!,
+                  excludedLegacySeries,
+                )))
+          node,
+    ];
 
     final dedup = await _deduplicateAndRehomeAcrossSources(
       source: source,
@@ -2808,7 +2935,7 @@ class MediaLibraryScanner implements LibraryScanService {
     final plan = planSourceScan(
       existing: existingItems,
       discovered: dedup.filteredItems,
-      failedDirs: walk.failedDirs,
+      failedDirs: [...walk.failedDirs, ...incompleteSeries],
     );
 
     // Preload all chapters belonging to existing items of this source in one query.
@@ -2836,10 +2963,21 @@ class MediaLibraryScanner implements LibraryScanService {
     final chaptersToSoftDelete = <String>[];
     final autoCollectionGroups = <String, List<String>>{};
 
+    final itemIds = {
+      for (final item in plan.items)
+        item.node: item.existing?.uuid ?? _uuid.v4(),
+    };
+    final split = planVideoSeriesMigration(
+      plan.items,
+      itemIds,
+      existingItems,
+      chaptersByItem,
+    );
+
     for (final planned in plan.items) {
       final node = planned.node;
       final existing = planned.existing;
-      final itemUuid = existing?.uuid ?? _uuid.v4();
+      final itemUuid = itemIds[node]!;
       final modMs = node.fileModifiedAt.millisecondsSinceEpoch;
       final nfo = node.nfo;
 
@@ -2869,6 +3007,9 @@ class MediaLibraryScanner implements LibraryScanService {
             fileSize: Value(node.fileSize),
             fileModifiedAt: modMs,
             unitCount: Value(node.unitCount),
+            videoSeriesPath: Value(node.videoSeriesPath),
+            videoSeriesRole: Value(node.videoSeriesRole?.name),
+            shelfStatus: Value(split.inheritedStatus[itemUuid] ?? 'unread'),
             year: Value(nfo?.year),
             rating: Value(nfo?.rating),
             summary: Value(nfo?.plot),
@@ -2920,6 +3061,8 @@ class MediaLibraryScanner implements LibraryScanService {
 
         final unchanged = !existing.isDeleted &&
             existing.subType == node.subType.value &&
+            existing.videoSeriesPath == node.videoSeriesPath &&
+            existing.videoSeriesRole == node.videoSeriesRole?.name &&
             existing.title == effectiveTitle &&
             existing.relativePath == node.relativePath &&
             existing.fileSize == node.fileSize &&
@@ -2943,6 +3086,8 @@ class MediaLibraryScanner implements LibraryScanService {
               fileSize: Value(node.fileSize),
               fileModifiedAt: Value(modMs),
               unitCount: Value(preservedUnitCount),
+              videoSeriesPath: Value(node.videoSeriesPath),
+              videoSeriesRole: Value(node.videoSeriesRole?.name),
               year: Value(effectiveYear),
               rating: Value(effectiveRating),
               summary: Value(effectiveSummary),
@@ -3003,7 +3148,8 @@ class MediaLibraryScanner implements LibraryScanService {
           } else {
             final targetPageCount =
                 chNode.pageCount > 0 ? chNode.pageCount : exCh.pageCount;
-            final hasCustomSeasonName =
+            final reparented = exCh.mediaItemUuid != itemUuid;
+            final hasCustomSeasonName = !reparented &&
                 exCh.seasonName != null && exCh.seasonName!.trim().isNotEmpty;
             final hasScrapedEpisodeMeta =
                 chNode.containerType == ChapterContainerType.videoFile &&
@@ -3018,21 +3164,21 @@ class MediaLibraryScanner implements LibraryScanService {
                 hasScrapedEpisodeMeta ? exCh.title : chNode.title;
             final effectiveSeasonName =
                 hasCustomSeasonName ? exCh.seasonName : chNode.seasonName;
-            final effectiveSeason = hasCustomSeasonName
+            final effectiveSeason = reparented ? chNode.seasonNumber : hasCustomSeasonName
                 ? exCh.seasonNumber
                 : (effectiveSeasonName != null
                     ? null
                     : (hasScrapedEpisodeMeta
                         ? (exCh.seasonNumber ?? chNode.seasonNumber)
                         : (chNode.seasonNumber ?? exCh.seasonNumber)));
-            final effectiveEpisode = hasScrapedEpisodeMeta
+            final effectiveEpisode = !reparented && hasScrapedEpisodeMeta
                 ? (exCh.episodeNumber ?? chNode.episodeNumber)
                 : (chNode.episodeNumber ?? exCh.episodeNumber);
             final effectiveChSummary =
                 chNode.containerType == ChapterContainerType.audioFile
                     ? (chNode.summary ?? exCh.summary)
                     : exCh.summary;
-            final chUnchanged = !exCh.isDeleted &&
+            final chUnchanged = !reparented && !exCh.isDeleted &&
                 exCh.title == effectiveChTitle &&
                 exCh.relativePath == chNode.relativePath &&
                 exCh.containerType == chNode.containerType.value &&
@@ -3049,6 +3195,7 @@ class MediaLibraryScanner implements LibraryScanService {
               chaptersToUpdate.add((
                 chUuid,
                 MediaChaptersTableCompanion(
+                  mediaItemUuid: Value(itemUuid),
                   title: Value(effectiveChTitle),
                   relativePath: Value(chNode.relativePath),
                   containerType: Value(chNode.containerType.value),
@@ -3091,6 +3238,7 @@ class MediaLibraryScanner implements LibraryScanService {
 
     if (hasDbWrites) {
       await _db.transaction(() async {
+        await split.captureWorkProgress(_db);
         await _db.batch((batch) {
           if (itemsToInsert.isNotEmpty) {
             batch.insertAll(_db.mediaItemsTable, itemsToInsert);
@@ -3135,6 +3283,7 @@ class MediaLibraryScanner implements LibraryScanService {
             ),
           );
         }
+        await split.moveProgress(_db, nowMs);
       });
     }
 

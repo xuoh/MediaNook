@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_nook/application/library/library_controller.dart';
+import 'package:media_nook/application/library/home_dashboard_provider.dart';
 import 'package:media_nook/application/library/video_scraper_controller.dart';
 import 'package:media_nook/application/providers/app_providers.dart';
 import 'package:media_nook/core/l10n/app_localizations.dart';
@@ -282,6 +283,44 @@ void main() {
   });
 
   group('Movie Series Auto-Split & Multi-Season Scanning / Scraping', () {
+    test('opens an existing v14 library with series fields ready for its next scan', () async {
+      final temp = await Directory.systemTemp.createTemp(
+        'video_series_upgrade',
+      );
+      addTearDown(() => temp.delete(recursive: true));
+      final path = p.join(temp.path, 'library.sqlite');
+      final before = AppDatabase.openFile(path);
+      await before
+          .into(before.mediaItemsTable)
+          .insert(
+            MediaItemsTableCompanion.insert(
+              uuid: 'legacy',
+              sourceUuid: 'src',
+              mediaType: 'video',
+              subType: 'video_collection',
+              title: 'Example',
+              relativePath: 'Example',
+              fileModifiedAt: 1,
+              createdAt: 1,
+              updatedAt: 1,
+            ),
+          );
+      await before.customStatement(
+        'ALTER TABLE media_items DROP COLUMN video_series_path',
+      );
+      await before.customStatement(
+        'ALTER TABLE media_items DROP COLUMN video_series_role',
+      );
+      await before.customStatement('PRAGMA user_version = 14');
+      await before.close();
+      final after = AppDatabase.openFile(path);
+      addTearDown(after.close);
+      final row = await after.select(after.mediaItemsTable).getSingle();
+      expect(row.uuid, 'legacy');
+      expect(row.videoSeriesPath, isNull);
+      expect(row.videoSeriesRole, isNull);
+    });
+
     test('detects multi-film anthology folder and rejects TV series', () {
       expect(
         isMovieSeriesFolder([
@@ -409,6 +448,102 @@ void main() {
 
   group('Unified Cinema VideoCollectionPage Widget & Re-Match Tests', () {
     testWidgets(
+      'related works open each other from details even with a filtered library',
+      (tester) async {
+        tester.view.physicalSize = const Size(1400, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final now = DateTime.utc(2026);
+        MediaItemWithProgress work(
+          String title,
+          VideoSeriesRole role, {
+          String source = 'videos',
+        }) => MediaItemWithProgress(
+          sourceRootPath: 'E:/Videos',
+          item: MediaItem(
+            uuid: title,
+            sourceUuid: source,
+            mediaType: MediaType.video,
+            subType: role == VideoSeriesRole.movie
+                ? MediaSubType.videoSingle
+                : MediaSubType.videoCollection,
+            title: title,
+            relativePath: title,
+            fileSize: 10,
+            fileModifiedAt: now,
+            videoSeriesPath: 'Example',
+            videoSeriesRole: role,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        final main = work('Principal', VideoSeriesRole.main);
+        final side = work('Companion', VideoSeriesRole.spinoff);
+        final film = work('Feature', VideoSeriesRole.movie);
+        final foreign = work(
+          'Different source',
+          VideoSeriesRole.main,
+          source: 'other',
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              allLibraryVideosProvider.overrideWith(
+                (_) => Stream.value([main, side, film, foreign]),
+              ),
+              libraryItemsProvider(MediaType.video)
+                  .overrideWith((_) => Stream.value([side])),
+              itemChaptersProvider.overrideWith((ref, id) async => []),
+              coverStorageProvider.overrideWithValue(_MemCovers()),
+            ],
+            child: FluentApp(
+              locale: const Locale('zh'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: VideoCollectionPage(entry: side),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final shelf = find.byKey(const Key('video_related_works'));
+        await tester.ensureVisible(shelf);
+        expect(
+          find.descendant(of: shelf, matching: find.text('Different source')),
+          findsNothing,
+        );
+        await tester.tap(
+          find.descendant(of: shelf, matching: find.text('Feature')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<VideoCollectionPage>(find.byType(VideoCollectionPage))
+              .entry
+              .item
+              .uuid,
+          film.item.uuid,
+        );
+        await tester.ensureVisible(shelf);
+        await tester.tap(
+          find.descendant(of: shelf, matching: find.text('Principal')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<VideoCollectionPage>(find.byType(VideoCollectionPage))
+              .entry
+              .item
+              .uuid,
+          main.item.uuid,
+        );
+        expect(
+          find.descendant(of: shelf, matching: find.text('Companion')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
         'self-heals stale S00 完结篇 episodes into Season 4 and switches between Story Cards and Compact Matrix',
         (tester) async {
       tester.view.physicalSize = const Size(1440, 900);
@@ -488,7 +623,7 @@ void main() {
         ProviderScope(
           overrides: [
             coverStorageProvider.overrideWithValue(_MemCovers()),
-            libraryItemsProvider(MediaType.video).overrideWith(
+            allLibraryVideosProvider.overrideWith(
               (ref) => Stream.value([seriesEntry]),
             ),
             itemChaptersProvider('series-uuid').overrideWith(

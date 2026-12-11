@@ -1181,6 +1181,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get singleVideo => 'Single Video';
 
   @override
+  String get videoRelatedWorks => 'Series works';
+
+  @override
+  String get videoMainWork => 'Main series';
+
+  @override
+  String get videoSpinoffWork => 'Spin-off';
+
+  @override
+  String get videoMovieWork => 'Theatrical film';
+
+  @override
   String get videoSeries => 'Video Series';
 
   @override

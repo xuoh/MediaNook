@@ -93,7 +93,7 @@ final _partWord = RegExp(r'\bpart\s*(\d{1,2})\b', caseSensitive: false);
 // Theatrical movie markers — separated from OVA/Specials so movies get their
 // own `剧场版` tab instead of polluting Season 1/2 or OVA.
 final _moviePattern = RegExp(
-  r'(?:剧场版|劇場版|电影版|電影版|gekijouban|(?:^|[\s._\-\[\(【（\u4e00-\u9fff])(?:the\s+movie|movie|film)(?:$|[\s._\-\]\)】）\d\u4e00-\u9fff]))',
+  r'(?:剧场版|劇場版|电影版|電影版|gekijouban|(?:^|[\s._\-\[\(【（\u4e00-\u9fff])(?:the\s+movie|movies?|films?)(?:$|[\s._\-\]\)】）\d\u4e00-\u9fff]))',
   caseSensitive: false,
 );
 

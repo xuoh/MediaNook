@@ -2285,6 +2285,30 @@ abstract class AppLocalizations {
   /// **'独立视频'**
   String get singleVideo;
 
+  /// No description provided for @videoRelatedWorks.
+  ///
+  /// In zh, this message translates to:
+  /// **'系列作品'**
+  String get videoRelatedWorks;
+
+  /// No description provided for @videoMainWork.
+  ///
+  /// In zh, this message translates to:
+  /// **'正篇'**
+  String get videoMainWork;
+
+  /// No description provided for @videoSpinoffWork.
+  ///
+  /// In zh, this message translates to:
+  /// **'外传'**
+  String get videoSpinoffWork;
+
+  /// No description provided for @videoMovieWork.
+  ///
+  /// In zh, this message translates to:
+  /// **'剧场版'**
+  String get videoMovieWork;
+
   /// No description provided for @videoSeries.
   ///
   /// In zh, this message translates to:
