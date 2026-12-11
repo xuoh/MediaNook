@@ -220,6 +220,17 @@ class LibraryViewNotifier extends Notifier<Map<MediaType, LibraryViewState>> {
     };
   }
 
+  void resetSearchAndFilters(MediaType type) {
+    final current = stateFor(type);
+    state = {
+      ...state,
+      type: LibraryViewState(
+        sortBy: current.sortBy,
+        viewMode: current.viewMode,
+      ),
+    };
+  }
+
   void clearFilters(MediaType type) {
     final cur = stateFor(type);
     state = {

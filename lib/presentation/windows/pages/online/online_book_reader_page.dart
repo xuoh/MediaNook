@@ -12,11 +12,13 @@ class OnlineBookReaderPage extends StatelessWidget {
     required this.detail,
     this.initialChapterIndex = 0,
     this.initialScrollFraction = 0.0,
+    this.initialLocatorJson,
   });
 
   final OnlineWorkDetail detail;
   final int initialChapterIndex;
   final double initialScrollFraction;
+  final String? initialLocatorJson;
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +26,7 @@ class OnlineBookReaderPage extends StatelessWidget {
       detail: detail,
       initialChapterIndex: initialChapterIndex,
       initialScrollFraction: initialScrollFraction,
+      initialLocatorJson: initialLocatorJson,
     );
   }
 }

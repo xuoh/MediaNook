@@ -260,6 +260,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get emptyLibraryTitle => 'Your library is empty';
 
   @override
+  String get libraryNoResultsTitle => 'No matching items';
+
+  @override
+  String get libraryNoResultsHint =>
+      'Try a different search or clear the filters to see your library.';
+
+  @override
+  String get libraryResetSearch => 'Clear search and filters';
+
+  @override
   String get emptyLibrarySubtitle =>
       'Add local folders under Media Sources and scan to start organizing and reading.';
 
@@ -1658,6 +1668,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeContinueResume => 'Resume';
+
+  @override
+  String get homeContinueOnlineUnavailable =>
+      'The saved chapter or its source is unavailable.';
 
   @override
   String get homeRecentBooks => 'Recent Books';
@@ -4409,6 +4423,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get odOfflineCacheBtn => 'Cache Offline';
+
+  @override
+  String odOfflineCacheFailedCount(int count) {
+    return '$count failed to cache';
+  }
+
+  @override
+  String get odOfflineCacheShowFailures => 'View failed items';
+
+  @override
+  String get odOfflineCacheRetryFailed => 'Retry failed items';
+
+  @override
+  String odOfflineCachePartialResult(int done, int failed) {
+    return 'Cached $done. $failed failed.';
+  }
 
   @override
   String odOfflineCachedCount(int cached, int total) {

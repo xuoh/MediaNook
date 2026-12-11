@@ -10,6 +10,7 @@ import '../../../../application/sources/sources_controller.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../domain/entities/media_enums.dart';
 import '../../../../domain/entities/media_item.dart';
+import '../../../../domain/entities/online_reading_progress.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/desktop_horizontal_scroll.dart';
@@ -17,6 +18,7 @@ import '../../widgets/empty_state_view.dart';
 import '../../widgets/media_item_context_menu.dart';
 import '../../widgets/media_poster_card.dart';
 import '../../widgets/modern_ui.dart';
+import '../online/online_cover_image.dart';
 
 /// Content-first v2.0 Home Dashboard:
 /// - Editorial greeting + compact refresh & segmented grid/list switcher
@@ -34,6 +36,8 @@ class HomePage extends ConsumerWidget {
     this.onNavigateToRecentAdded,
     required this.onNavigateToSources,
     required this.onOpenItem,
+    this.onContinueItem,
+    this.onContinueOnlineItem,
   });
 
   final VoidCallback onNavigateToBooks;
@@ -44,6 +48,8 @@ class HomePage extends ConsumerWidget {
   final VoidCallback? onNavigateToRecentAdded;
   final VoidCallback onNavigateToSources;
   final ValueChanged<MediaItemWithProgress> onOpenItem;
+  final ValueChanged<MediaItemWithProgress>? onContinueItem;
+  final ValueChanged<OnlineReadingProgress>? onContinueOnlineItem;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,6 +60,51 @@ class HomePage extends ConsumerWidget {
     final scanState = ref.watch(scanControllerProvider);
 
     final data = dashboardAsync.asData?.value;
+    final openLocal = onContinueItem ?? onOpenItem;
+    final openOnline = onContinueOnlineItem;
+    final onlineHistory = openOnline == null
+        ? const <OnlineReadingProgress>[]
+        : ref.watch(onlineRecentHistoryStreamProvider(null)).asData?.value ??
+              const <OnlineReadingProgress>[];
+    final cards = [
+      for (final entry in data?.recentlyRead ?? const <MediaItemWithProgress>[])
+        (
+          date:
+              entry.progress?.lastReadAt ??
+              entry.item.lastOpenedAt ??
+              entry.item.createdAt,
+          card: _ContinueHeroCard(
+            key: ValueKey('home_continue_local_${entry.item.uuid}'),
+            title: entry.item.title,
+            mediaType: entry.item.mediaType,
+            progressRatio: entry.progress?.progressRatio ?? 0,
+            coverCacheKey: entry.item.coverCacheKey,
+            onTap: () => openLocal(entry),
+            onSecondaryTapUp: (details) => showMediaItemContextMenu(
+              context: context,
+              ref: ref,
+              entry: entry,
+              globalPosition: details.globalPosition,
+              onOpen: () => onOpenItem(entry),
+            ),
+          ),
+        ),
+      if (openOnline != null)
+        for (final entry in onlineHistory.take(18))
+          (
+            date: entry.lastReadAt,
+            card: _ContinueHeroCard(
+              key: ValueKey('home_continue_online_${entry.uuid}'),
+              title: entry.workTitle.isEmpty ? entry.workKey : entry.workTitle,
+              mediaType: entry.mediaType,
+              progressRatio: entry.progressRatio,
+              onlineCoverUrl: entry.coverUrl,
+              chapterTitle: entry.chapterTitle,
+              onTap: () => openOnline(entry),
+            ),
+          ),
+    ]..sort((a, b) => b.date.compareTo(a.date));
+    final continueCards = [for (final entry in cards.take(12)) entry.card];
 
     return CustomScrollView(
       slivers: [
@@ -185,13 +236,13 @@ class HomePage extends ConsumerWidget {
         ),
 
         // ---- Hero "Continue" Shelf (when recently read items exist) ----
-        if (data != null && data.recentlyRead.isNotEmpty) ...[
+        if (continueCards.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(32, 0, 32, 14),
               child: ModernSectionHeader(
                 title: l10n.homeContinueSection,
-                count: data.recentlyRead.length,
+                count: continueCards.length,
                 trailing: onNavigateToRecent != null
                     ? ModernPillButton(
                         key: const Key('home_continue_view_more'),
@@ -210,17 +261,7 @@ class HomePage extends ConsumerWidget {
             ),
           ),
           SliverToBoxAdapter(
-            child: _ContinueCarouselStrip(
-              items: data.recentlyRead.take(12).toList(),
-              onOpenItem: onOpenItem,
-              onSecondaryTapUp: (entry, details) => showMediaItemContextMenu(
-                context: context,
-                ref: ref,
-                entry: entry,
-                globalPosition: details.globalPosition,
-                onOpen: () => onOpenItem(entry),
-              ),
-            ),
+            child: _ContinueCarouselStrip(items: continueCards),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 28)),
         ],
@@ -449,12 +490,23 @@ class _CategoryStatPillState extends State<_CategoryStatPill> {
 
 class _ContinueHeroCard extends ConsumerStatefulWidget {
   const _ContinueHeroCard({
-    required this.entry,
+    super.key,
+    required this.title,
+    required this.mediaType,
+    required this.progressRatio,
     required this.onTap,
+    this.coverCacheKey,
+    this.onlineCoverUrl,
+    this.chapterTitle,
     this.onSecondaryTapUp,
   });
 
-  final MediaItemWithProgress entry;
+  final String title;
+  final MediaType mediaType;
+  final double progressRatio;
+  final String? coverCacheKey;
+  final String? onlineCoverUrl;
+  final String? chapterTitle;
   final VoidCallback onTap;
   final GestureTapUpCallback? onSecondaryTapUp;
 
@@ -468,32 +520,29 @@ class _ContinueHeroCardState extends ConsumerState<_ContinueHeroCard> {
   @override
   Widget build(BuildContext context) {
     final pal = context.palette;
-    final item = widget.entry.item;
-    final progress = widget.entry.progress;
-    final ratio = (progress?.progressRatio ?? 0.0).clamp(0.0, 1.0);
+    final l10n = AppLocalizations.of(context);
+    final ratio = widget.progressRatio.clamp(0.0, 1.0);
     final pct = (ratio * 100).round();
 
-    final coverBytes = item.coverCacheKey != null
-        ? ref.watch(coverBytesProvider(item.coverCacheKey!)).asData?.value
+    final coverBytes = widget.coverCacheKey != null
+        ? ref.watch(coverBytesProvider(widget.coverCacheKey!)).asData?.value
         : null;
 
-    final (IconData typeIcon, Color accentTint) = switch (item.mediaType) {
+    final (IconData typeIcon, Color accentTint) = switch (widget.mediaType) {
       MediaType.book => (AppIcons.bookFilled, const Color(0xFF3B82F6)),
       MediaType.comic => (AppIcons.comicFilled, const Color(0xFF8B5CF6)),
       MediaType.video => (AppIcons.videoFilled, const Color(0xFFF59E0B)),
       MediaType.audio => (AppIcons.audioFilled, const Color(0xFF10B981)),
     };
 
-    final metaLabel = switch (item.mediaType) {
-      MediaType.book =>
-        '${item.subType.value.toUpperCase()}${pct > 0 ? ' · $pct%' : ''}',
-      MediaType.comic =>
-        pct > 0 ? '$pct%' : (item.unitCount > 0 ? '${item.unitCount}' : 'COMIC'),
-      MediaType.video =>
-        pct > 0 ? '$pct%' : (item.year?.toString() ?? 'VIDEO'),
-      MediaType.audio =>
-        pct > 0 ? '$pct%' : (item.author ?? 'AUDIO'),
-    };
+    final chapter = widget.chapterTitle?.trim();
+    final metaLabel = [
+      if (chapter != null && chapter.isNotEmpty) chapter,
+      if (pct > 0) '$pct%',
+    ].join(' · ');
+    final resumeLabel = metaLabel.isEmpty
+        ? l10n.homeContinueResume
+        : '${l10n.homeContinueResume} · $metaLabel';
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -567,6 +616,8 @@ class _ContinueHeroCardState extends ConsumerState<_ContinueHeroCard> {
                         // Cover thumbnail
                         _ContinueThumb(
                           bytes: coverBytes,
+                          onlineUrl: widget.onlineCoverUrl,
+                          mediaType: widget.mediaType,
                           fallbackIcon: typeIcon,
                           tint: accentTint,
                         ),
@@ -577,7 +628,7 @@ class _ContinueHeroCardState extends ConsumerState<_ContinueHeroCard> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
-                                item.title,
+                                widget.title,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -590,7 +641,7 @@ class _ContinueHeroCardState extends ConsumerState<_ContinueHeroCard> {
                               ),
                               const SizedBox(height: 5),
                               Text(
-                                metaLabel,
+                                resumeLabel,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -614,7 +665,7 @@ class _ContinueHeroCardState extends ConsumerState<_ContinueHeroCard> {
                                       ),
                                       FractionallySizedBox(
                                         alignment: Alignment.centerLeft,
-                                        widthFactor: ratio > 0 ? ratio : 0.06,
+                                        widthFactor: ratio,
                                         child: Container(
                                           decoration: BoxDecoration(
                                             color: pal.accent,
@@ -664,11 +715,15 @@ class _ContinueHeroCardState extends ConsumerState<_ContinueHeroCard> {
 class _ContinueThumb extends StatelessWidget {
   const _ContinueThumb({
     required this.bytes,
+    required this.onlineUrl,
+    required this.mediaType,
     required this.fallbackIcon,
     required this.tint,
   });
 
   final Uint8List? bytes;
+  final String? onlineUrl;
+  final MediaType mediaType;
   final IconData fallbackIcon;
   final Color tint;
 
@@ -697,6 +752,8 @@ class _ContinueThumb extends StatelessWidget {
                 gaplessPlayback: true,
                 cacheWidth: 160,
               )
+            : onlineUrl?.isNotEmpty == true
+            ? OnlineCoverImage(url: onlineUrl, mediaType: mediaType)
             : Container(
                 color: tint.withValues(alpha: pal.isDark ? 0.22 : 0.14),
                 alignment: Alignment.center,
@@ -708,16 +765,9 @@ class _ContinueThumb extends StatelessWidget {
 }
 
 class _ContinueCarouselStrip extends StatelessWidget {
-  const _ContinueCarouselStrip({
-    required this.items,
-    required this.onOpenItem,
-    required this.onSecondaryTapUp,
-  });
+  const _ContinueCarouselStrip({required this.items});
 
-  final List<MediaItemWithProgress> items;
-  final ValueChanged<MediaItemWithProgress> onOpenItem;
-  final void Function(MediaItemWithProgress entry, TapUpDetails details)
-      onSecondaryTapUp;
+  final List<_ContinueHeroCard> items;
 
   @override
   Widget build(BuildContext context) {
@@ -730,14 +780,7 @@ class _ContinueCarouselStrip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 2),
       itemCount: items.length,
       separatorBuilder: (_, _) => const SizedBox(width: 16),
-      itemBuilder: (context, index) {
-        final entry = items[index];
-        return _ContinueHeroCard(
-          entry: entry,
-          onTap: () => onOpenItem(entry),
-          onSecondaryTapUp: (details) => onSecondaryTapUp(entry, details),
-        );
-      },
+      itemBuilder: (_, index) => items[index],
     );
   }
 }

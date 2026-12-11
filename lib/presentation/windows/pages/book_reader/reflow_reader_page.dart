@@ -120,6 +120,7 @@ class ReflowReaderPage extends ConsumerStatefulWidget {
     this.onlineDetail,
     this.initialOnlineChapterIndex = 0,
     this.initialOnlineScrollFraction = 0.0,
+    this.initialOnlineLocatorJson,
     this.initialTxtEncoding,
   });
 
@@ -130,6 +131,7 @@ class ReflowReaderPage extends ConsumerStatefulWidget {
     required OnlineWorkDetail detail,
     int initialChapterIndex = 0,
     double initialScrollFraction = 0.0,
+    String? initialLocatorJson,
     BookBookmark? initialBookmark,
   }) {
     return ReflowReaderPage(
@@ -138,6 +140,7 @@ class ReflowReaderPage extends ConsumerStatefulWidget {
       onlineDetail: detail,
       initialOnlineChapterIndex: initialChapterIndex,
       initialOnlineScrollFraction: initialScrollFraction,
+      initialOnlineLocatorJson: initialLocatorJson,
       initialBookmark: initialBookmark,
     );
   }
@@ -149,6 +152,7 @@ class ReflowReaderPage extends ConsumerStatefulWidget {
   final OnlineWorkDetail? onlineDetail;
   final int initialOnlineChapterIndex;
   final double initialOnlineScrollFraction;
+  final String? initialOnlineLocatorJson;
   final TextEncoding? initialTxtEncoding;
 
   @override
@@ -388,9 +392,20 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
         if (bookmark != null) {
           await _loadBookmark(bookmark, chapter: initChapter);
         } else {
+          final locator = ReflowBookLocator.fromSaved(
+            locatorJson: widget.initialOnlineLocatorJson,
+            fallbackChapter: initChapter,
+          );
+          _cumulativeReadSeconds = locator.readSeconds;
           await _loadChapter(
             initChapter,
-            fallbackScrollFraction: widget.initialOnlineScrollFraction > 0
+            targetBlock: locator.blockIndex,
+            targetOffset: locator.charOffset,
+            legacySubPage: locator.legacySubPage,
+            fallbackScrollFraction:
+                locator.blockIndex == 0 &&
+                    locator.charOffset == 0 &&
+                    widget.initialOnlineScrollFraction > 0
                 ? widget.initialOnlineScrollFraction
                 : null,
           );

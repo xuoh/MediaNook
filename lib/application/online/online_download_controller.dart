@@ -18,6 +18,7 @@ class OnlineOfflineDownloadProgress {
     this.completedCount = 0,
     this.skippedAlreadyCached = 0,
     this.failedCount = 0,
+    this.failedChapters = const [],
     this.totalCount = 0,
     this.isRunning = false,
     this.isCancelled = false,
@@ -33,6 +34,7 @@ class OnlineOfflineDownloadProgress {
   final int completedCount;
   final int skippedAlreadyCached;
   final int failedCount;
+  final List<OnlineChapter> failedChapters;
   final int totalCount;
   final bool isRunning;
   final bool isCancelled;
@@ -48,6 +50,7 @@ class OnlineOfflineDownloadProgress {
     int? completedCount,
     int? skippedAlreadyCached,
     int? failedCount,
+    List<OnlineChapter>? failedChapters,
     int? totalCount,
     bool? isRunning,
     bool? isCancelled,
@@ -62,6 +65,7 @@ class OnlineOfflineDownloadProgress {
     completedCount: completedCount ?? this.completedCount,
     skippedAlreadyCached: skippedAlreadyCached ?? this.skippedAlreadyCached,
     failedCount: failedCount ?? this.failedCount,
+    failedChapters: failedChapters ?? this.failedChapters,
     totalCount: totalCount ?? this.totalCount,
     isRunning: isRunning ?? this.isRunning,
     isCancelled: isCancelled ?? this.isCancelled,
@@ -150,33 +154,44 @@ class OnlineOfflineDownloadController
         settings?.onlineSourceSettings.preferredAudioQuality ??
             OnlineAudioQuality.auto;
 
+    final remainingFailures = {
+      for (final chapter in existing?.failedChapters ?? const <OnlineChapter>[])
+        chapter.url: chapter,
+    };
     var progress = OnlineOfflineDownloadProgress(
       workKey: key,
       workTitle: detail.title,
       isComic: isComic,
       mediaType: mediaType,
       totalCount: uniqueChapters.length,
+      failedChapters: List.unmodifiable(remainingFailures.values),
       isRunning: true,
     );
     _putState(key, progress);
 
     final urls = [for (final c in uniqueChapters) c.url];
-    final alreadyCached = switch (mediaType) {
-      MediaType.book => await diskCache.listCachedBookChapterUrls(
-          sourceUuid: detail.source.uuid,
-          candidateUrls: urls,
-        ),
-      MediaType.comic => await diskCache.listCachedComicChapterUrls(
-          sourceUuid: detail.source.uuid,
-          candidateUrls: urls,
-        ),
-      MediaType.video || MediaType.audio =>
-        await diskCache.listCachedMediaStreamUrls(
-          sourceUuid: detail.source.uuid,
-          mediaType: mediaType,
-          candidateUrls: urls,
-        ),
-    };
+    Set<String> alreadyCached;
+    try {
+      alreadyCached = switch (mediaType) {
+        MediaType.book => await diskCache.listCachedBookChapterUrls(
+            sourceUuid: detail.source.uuid,
+            candidateUrls: urls,
+          ),
+        MediaType.comic => await diskCache.listCachedComicChapterUrls(
+            sourceUuid: detail.source.uuid,
+            candidateUrls: urls,
+          ),
+        MediaType.video || MediaType.audio =>
+          await diskCache.listCachedMediaStreamUrls(
+            sourceUuid: detail.source.uuid,
+            mediaType: mediaType,
+            candidateUrls: urls,
+          ),
+      };
+    } catch (_) {
+      // Still try each chapter when reading the cache index fails.
+      alreadyCached = const {};
+    }
 
     var completed = 0;
     var skipped = 0;
@@ -187,6 +202,7 @@ class OnlineOfflineDownloadController
       if (alreadyCached.contains(ch.url)) {
         completed++;
         skipped++;
+        remainingFailures.remove(ch.url);
       } else {
         pending.add(ch);
       }
@@ -196,6 +212,7 @@ class OnlineOfflineDownloadController
       progress = progress.copyWith(
         completedCount: completed,
         skippedAlreadyCached: skipped,
+        failedChapters: List.unmodifiable(remainingFailures.values),
       );
       _putState(key, progress);
     }
@@ -221,6 +238,7 @@ class OnlineOfflineDownloadController
         );
         _putState(key, progress);
 
+        var success = false;
         try {
           switch (mediaType) {
             case MediaType.book:
@@ -230,16 +248,14 @@ class OnlineOfflineDownloadController
                 httpProxy: httpProxy,
               );
               if (flag.cancelled) break;
-              if (content.paragraphs.isEmpty) {
-                failed++;
-              } else {
+              if (content.paragraphs.isNotEmpty) {
                 await diskCache.writeBookChapter(
                   sourceUuid: detail.source.uuid,
                   chapterUrl: ch.url,
                   content: content,
                 );
                 memCache.seedBookChapter(detail.source.uuid, ch.url, content);
-                completed++;
+                success = true;
               }
 
             case MediaType.comic:
@@ -249,9 +265,7 @@ class OnlineOfflineDownloadController
                 httpProxy: httpProxy,
               );
               if (flag.cancelled) break;
-              if (pages.imageUrls.isEmpty) {
-                failed++;
-              } else {
+              if (pages.imageUrls.isNotEmpty) {
                 await diskCache.writeComicChapter(
                   sourceUuid: detail.source.uuid,
                   chapterUrl: ch.url,
@@ -303,9 +317,7 @@ class OnlineOfflineDownloadController
                 if (flag.cancelled) break;
                 if (imgOk == pages.imageUrls.length) {
                   memCache.seedComicChapter(detail.source.uuid, ch.url, pages);
-                  completed++;
-                } else {
-                  failed++;
+                  success = true;
                 }
               }
 
@@ -318,9 +330,7 @@ class OnlineOfflineDownloadController
                 httpProxy: httpProxy,
               );
               if (flag.cancelled) break;
-              if (stream.streamUrl.trim().isEmpty) {
-                failed++;
-              } else {
+              if (stream.streamUrl.trim().isNotEmpty) {
                 await diskCache.downloadAndCacheMediaStream(
                   sourceUuid: detail.source.uuid,
                   chapterUrl: ch.url,
@@ -332,22 +342,26 @@ class OnlineOfflineDownloadController
                   followSystemProxy: followProxy,
                   isCancelled: () => flag.cancelled || !ref.mounted,
                 );
-                if (!flag.cancelled) {
-                  completed++;
-                }
+                success = true;
               }
           }
         } catch (_) {
-          if (!flag.cancelled) {
-            failed++;
-          }
+          // Leave the chapter available for a retry.
         }
 
-        if (flag.cancelled) break;
+        if (flag.cancelled || !ref.mounted) break;
+        if (success) {
+          completed++;
+          remainingFailures.remove(ch.url);
+        } else {
+          failed++;
+          remainingFailures[ch.url] = ch;
+        }
         progress = progress.copyWith(
           completedCount: completed,
           skippedAlreadyCached: skipped,
           failedCount: failed,
+          failedChapters: List.unmodifiable(remainingFailures.values),
         );
         _putState(key, progress);
       }
@@ -357,18 +371,16 @@ class OnlineOfflineDownloadController
       for (var i = 0; i < concurrency; i++) worker(),
     ]);
 
-    if (identical(_cancelFlags[key], flag)) {
-      _cancelFlags.remove(key);
-    }
     final finished = progress.copyWith(
       completedCount: completed,
       skippedAlreadyCached: skipped,
       failedCount: failed,
+      failedChapters: List.unmodifiable(remainingFailures.values),
       isRunning: false,
       isCancelled: flag.cancelled,
     );
-    // Do not clobber a newer download started after this run was cancelled.
-    if (!flag.cancelled || !_cancelFlags.containsKey(key)) {
+    if (identical(_cancelFlags[key], flag)) {
+      _cancelFlags.remove(key);
       _putState(key, finished);
     }
     return finished;

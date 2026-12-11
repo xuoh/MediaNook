@@ -260,6 +260,18 @@ void main() {
               mediaType: MediaType.book,
             ),
           );
+      await container
+          .read(onlineReadingProgressRepositoryProvider)
+          .saveProgress(
+            sourceUuid: 'test-src',
+            workKey: 'https://example.invalid/book::1',
+            mediaType: MediaType.book,
+            workTitle: '示例在线图书',
+            chapterKey: 'ch::end',
+            chapterTitle: '归航',
+            chapterIndex: 0,
+            locatorJson: '{"chapterIndex":0,"block":1,"offset":2}',
+          );
       final repo = container.read(bookmarkRepositoryProvider);
       const work = 'online::test-src::https://example.invalid/book::1';
       await repo.addBookmark(
@@ -281,6 +293,24 @@ void main() {
       expect(await repo.searchBookmarks('100Xy'), isEmpty);
       await tester.pumpWidget(_wrapApp(container, const MainShell()));
       await tester.pumpAndSettle();
+      final progress = await container
+          .read(onlineReadingProgressRepositoryProvider)
+          .getProgress(
+            sourceUuid: 'test-src',
+            workKey: 'https://example.invalid/book::1',
+          );
+      await tester.tap(
+        find.byKey(Key('home_continue_online_${progress!.uuid}')),
+      );
+      await tester.pumpAndSettle();
+      final resumed = tester.widget<OnlineBookReaderPage>(
+        find.byType(OnlineBookReaderPage),
+      );
+      expect(resumed.initialChapterIndex, 1);
+      expect(resumed.initialLocatorJson, contains('"block":1'));
+      Navigator.of(tester.element(find.byType(OnlineBookReaderPage))).pop();
+      await tester.pumpAndSettle();
+
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);

@@ -252,6 +252,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get emptyLibraryTitle => '媒体库暂无内容';
 
   @override
+  String get libraryNoResultsTitle => '没有符合条件的作品';
+
+  @override
+  String get libraryNoResultsHint => '试试其他关键词，或清除筛选后查看媒体库。';
+
+  @override
+  String get libraryResetSearch => '清除搜索和筛选';
+
+  @override
   String get emptyLibrarySubtitle => '前往“媒体源”添加本地文件夹并扫描，即可开始管理与阅读。';
 
   @override
@@ -1628,6 +1637,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get homeContinueResume => '继续';
+
+  @override
+  String get homeContinueOnlineUnavailable => '上次打开的章节或其来源已不可用。';
 
   @override
   String get homeRecentBooks => '最近图书';
@@ -4304,6 +4316,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get odOfflineCacheBtn => '离线缓存';
+
+  @override
+  String odOfflineCacheFailedCount(int count) {
+    return '$count 项缓存失败';
+  }
+
+  @override
+  String get odOfflineCacheShowFailures => '查看失败项';
+
+  @override
+  String get odOfflineCacheRetryFailed => '重试失败项';
+
+  @override
+  String odOfflineCachePartialResult(int done, int failed) {
+    return '已缓存 $done 项，失败 $failed 项。';
+  }
 
   @override
   String odOfflineCachedCount(int cached, int total) {

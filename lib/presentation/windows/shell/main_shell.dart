@@ -30,6 +30,7 @@ import '../../../domain/entities/media_item.dart';
 import '../../../domain/entities/reader_settings.dart';
 import '../../../domain/entities/reading_progress.dart';
 import '../../../domain/entities/online_source_entities.dart';
+import '../../../domain/entities/online_reading_progress.dart';
 import '../pages/audio_player/audio_mini_player_bar.dart';
 import '../pages/book_reader/pdf_reader_page.dart';
 import '../pages/book_reader/reflow_reader_page.dart';
@@ -44,6 +45,7 @@ import '../pages/library/media_library_page.dart';
 import '../pages/library/sources_page.dart';
 import '../pages/library/video_collection_page.dart';
 import '../pages/online/online_discover_page.dart';
+import '../pages/online/online_detail_page.dart';
 import '../pages/settings/settings_page.dart';
 import '../pages/video_player/video_player_page.dart';
 import '../theme/app_icons.dart';
@@ -118,6 +120,7 @@ class MainShellState extends ConsumerState<MainShell> {
   StreamSubscription<DesktopTrayAction>? _trayActionSub;
   bool _showingDropDialog = false;
   bool _showingCommandPalette = false;
+  bool _openingContinueItem = false;
   bool _ranAutoWebDavSync = false;
   bool _handledInitialLaunchArgs = false;
   bool _forceExiting = false;
@@ -1256,19 +1259,105 @@ class MainShellState extends ConsumerState<MainShell> {
     }
   }
 
+  Future<void> _continueLocalItem(MediaItemWithProgress entry) async {
+    if (_openingContinueItem) return;
+    _openingContinueItem = true;
+    try {
+      await _openMediaItem(entry, resume: true);
+    } catch (error) {
+      if (!mounted) return;
+      showModernToast(
+        context,
+        title: AppLocalizations.of(context).homeContinueResume,
+        message: '$error',
+        severity: ModernToastSeverity.warning,
+      );
+    } finally {
+      _openingContinueItem = false;
+    }
+  }
+
+  Future<void> _continueOnlineItem(OnlineReadingProgress progress) async {
+    if (_openingContinueItem) return;
+    _openingContinueItem = true;
+    final l10n = AppLocalizations.of(context);
+    try {
+      final source = await ref
+          .read(onlineSourceRepositoryProvider)
+          .getByUuid(progress.sourceUuid);
+      if (!mounted) return;
+      if (source == null || !source.enabled) {
+        throw StateError(l10n.homeContinueOnlineUnavailable);
+      }
+      final item = progress.toSearchResult(sourceName: source.name);
+      final detail = await ref
+          .read(onlineSourceServiceProvider)
+          .fetchDetailAndToc(
+            source: source,
+            item: item,
+            httpProxy: ref
+                .read(appSettingsProvider)
+                .asData
+                ?.value
+                .videoScraperSettings
+                .httpProxy,
+          );
+      if (!mounted ||
+          _activeTab != _NavTab.home ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      final chapter = onlineResumeChapterIndex(
+        detail,
+        progress,
+        allowStaleIndex: false,
+      );
+      if (chapter == null) throw StateError(l10n.homeContinueOnlineUnavailable);
+      await openOnlineChapter(
+        context: context,
+        ref: ref,
+        detail: detail,
+        item: item,
+        index: chapter,
+        progress: progress,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showModernToast(
+        context,
+        title: l10n.homeContinueResume,
+        message: error is StateError &&
+                error.message == l10n.homeContinueOnlineUnavailable
+            ? l10n.homeContinueOnlineUnavailable
+            : l10n.odDetailLoadFailed('$error'),
+        severity: ModernToastSeverity.warning,
+      );
+    } finally {
+      _openingContinueItem = false;
+    }
+  }
+
   Future<void> _openMediaItem(
     MediaItemWithProgress entry, {
     BookBookmark? bookmark,
+    bool resume = false,
   }) async {
     final item = entry.item;
     switch (item.mediaType) {
       case MediaType.comic:
         final chapters = await ref.read(itemChaptersProvider(item.uuid).future);
         if (!mounted) return;
-        if (chapters.length <= 1 || bookmark != null) {
-          final chapter = bookmark?.chapterUuid == null
+        if (chapters.length <= 1 || bookmark != null || resume) {
+          final progress = resume
+              ? await ref
+                    .read(readingProgressRepositoryProvider)
+                    .getProgress(item.uuid)
+              : null;
+          if (!mounted) return;
+          final chapterUuid = bookmark?.chapterUuid ?? progress?.chapterUuid;
+          final chapter = chapterUuid == null
               ? 0
-              : chapters.indexWhere((c) => c.uuid == bookmark!.chapterUuid);
+              : chapters.indexWhere((c) => c.uuid == chapterUuid);
           if (bookmark != null &&
               (chapter < 0 ||
                   chapters.isEmpty ||
@@ -1280,7 +1369,7 @@ class MainShellState extends ConsumerState<MainShell> {
               builder: (_) => ComicReaderPage(
                 entry: entry,
                 chapters: chapters,
-                initialChapterIndex: chapter,
+                initialChapterIndex: chapter < 0 ? 0 : chapter,
                 bookmarkPage: bookmark?.pageIndex,
               ),
             ),
@@ -1311,6 +1400,10 @@ class MainShellState extends ConsumerState<MainShell> {
         }
 
       case MediaType.video:
+        if (resume) {
+          await VideoCollectionPage.resume(context, ref, entry);
+          return;
+        }
         await Navigator.of(context).push(
           FluentPageRoute<void>(
             builder: (_) => VideoCollectionPage(entry: entry),
@@ -1318,14 +1411,16 @@ class MainShellState extends ConsumerState<MainShell> {
         );
 
       case MediaType.audio:
-        if (item.subType == MediaSubType.audioAlbum) {
+        if (!resume && item.subType == MediaSubType.audioAlbum) {
           await Navigator.of(context).push(
             FluentPageRoute<void>(
               builder: (_) => AudioAlbumPage(entry: entry),
             ),
           );
         } else {
-          await ref.read(audioPlaybackProvider.notifier).playItem(entry);
+          await ref
+              .read(audioPlaybackProvider.notifier)
+              .playItem(entry, forceResume: resume);
         }
     }
   }
@@ -1976,6 +2071,8 @@ class MainShellState extends ConsumerState<MainShell> {
               _openRecentTab(RecentPageScope.recentlyAdded),
           onNavigateToSources: () => _selectTab(_NavTab.sources),
           onOpenItem: _openMediaItem,
+          onContinueItem: _continueLocalItem,
+          onContinueOnlineItem: _continueOnlineItem,
         ),
       _NavTab.books => MediaLibraryPage(
           mediaType: MediaType.book,

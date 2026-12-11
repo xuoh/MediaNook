@@ -551,6 +551,24 @@ abstract class AppLocalizations {
   /// **'媒体库暂无内容'**
   String get emptyLibraryTitle;
 
+  /// No description provided for @libraryNoResultsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有符合条件的作品'**
+  String get libraryNoResultsTitle;
+
+  /// No description provided for @libraryNoResultsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'试试其他关键词，或清除筛选后查看媒体库。'**
+  String get libraryNoResultsHint;
+
+  /// No description provided for @libraryResetSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除搜索和筛选'**
+  String get libraryResetSearch;
+
   /// No description provided for @emptyLibrarySubtitle.
   ///
   /// In zh, this message translates to:
@@ -3052,6 +3070,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'继续'**
   String get homeContinueResume;
+
+  /// No description provided for @homeContinueOnlineUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次打开的章节或其来源已不可用。'**
+  String get homeContinueOnlineUnavailable;
 
   /// No description provided for @homeRecentBooks.
   ///
@@ -7642,6 +7666,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'离线缓存'**
   String get odOfflineCacheBtn;
+
+  /// No description provided for @odOfflineCacheFailedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 项缓存失败'**
+  String odOfflineCacheFailedCount(int count);
+
+  /// No description provided for @odOfflineCacheShowFailures.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看失败项'**
+  String get odOfflineCacheShowFailures;
+
+  /// No description provided for @odOfflineCacheRetryFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试失败项'**
+  String get odOfflineCacheRetryFailed;
+
+  /// No description provided for @odOfflineCachePartialResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'已缓存 {done} 项，失败 {failed} 项。'**
+  String odOfflineCachePartialResult(int done, int failed);
 
   /// No description provided for @odOfflineCachedCount.
   ///

@@ -39,6 +39,11 @@ MediaType _effectiveCollectionMediaType(BookCollectionWithItems col) =>
         ? col.items.first.item.mediaType
         : col.collection.mediaType;
 
+final libraryHasItemsProvider = Provider.family<bool, MediaType>((ref, type) {
+  final items = ref.watch(_allItemsRawByTypeProvider(type)).asData?.value;
+  return items?.isNotEmpty ?? false;
+});
+
 /// Active collections filtered strictly by their effective [MediaType]
 /// so Books, Comics, and Videos never collide even when collections share a title.
 final collectionsByTypeProvider =

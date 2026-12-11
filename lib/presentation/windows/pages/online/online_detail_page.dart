@@ -28,6 +28,205 @@ import 'online_comic_reader_page.dart';
 import 'online_cover_image.dart';
 import 'online_source_manager_dialog.dart';
 
+int? onlineResumeChapterIndex(
+  OnlineWorkDetail detail,
+  OnlineReadingProgress? p, {
+  bool allowStaleIndex = true,
+}) {
+  if (p == null) return null;
+  if (p.chapterKey.isNotEmpty) {
+    final idx = detail.chapters.indexWhere((c) => c.url == p.chapterKey);
+    if (idx >= 0) return idx;
+    if (!allowStaleIndex) return null;
+  }
+  if (p.chapterIndex >= 0 && p.chapterIndex < detail.chapters.length) {
+    return p.chapterIndex;
+  }
+  return null;
+}
+
+Future<void> _recordInitialOnlineVisit(
+  WidgetRef ref,
+  OnlineWorkDetail detail,
+  OnlineSearchResult item,
+  int safeIdx,
+  OnlineReadingProgress? prev,
+) async {
+  final ch = detail.chapters[safeIdx];
+  try {
+    await ref
+        .read(onlineReadingProgressRepositoryProvider)
+        .saveProgress(
+          sourceUuid: detail.source.uuid,
+          workKey: detail.detailUrl,
+          mediaType: detail.source.mediaType,
+          workTitle: detail.title,
+          coverUrl: detail.coverUrl ?? item.coverUrl,
+          author: detail.author ?? item.author,
+          chapterKey: ch.url,
+          chapterTitle: ch.title,
+          chapterIndex: safeIdx,
+          pageIndex: prev?.pageIndex ?? 0,
+          totalPages: detail.chapters.length,
+          scrollFraction: prev?.scrollFraction ?? 0.0,
+          progressRatio:
+              prev?.progressRatio ??
+              (safeIdx / detail.chapters.length).clamp(0.0, 1.0),
+          positionMs: prev?.positionMs ?? 0,
+          durationMs: prev?.durationMs ?? 0,
+          locatorJson: prev?.locatorJson,
+        );
+  } catch (_) {}
+}
+
+Future<void> openOnlineChapter({
+  required BuildContext context,
+  required WidgetRef ref,
+  required OnlineWorkDetail detail,
+  required OnlineSearchResult item,
+  required int index,
+  OnlineReadingProgress? progress,
+  List<OnlineResultPair> alternativeSources = const [],
+}) async {
+  if (detail.chapters.isEmpty) return;
+  final safeIdx = index.clamp(0, detail.chapters.length - 1);
+  final chapter = detail.chapters[safeIdx];
+  final saved =
+      progress != null &&
+          (progress.chapterKey.isEmpty
+              ? progress.chapterIndex == safeIdx
+              : progress.chapterKey == chapter.url)
+      ? progress
+      : null;
+
+  switch (detail.source.mediaType) {
+    case MediaType.book:
+      await Navigator.of(context).push(
+        FluentPageRoute<void>(
+          builder: (_) => OnlineBookReaderPage(
+            detail: detail,
+            initialChapterIndex: safeIdx,
+            initialScrollFraction: saved?.scrollFraction ?? 0,
+            initialLocatorJson: saved?.locatorJson,
+          ),
+        ),
+      );
+
+    case MediaType.comic:
+      await Navigator.of(context).push(
+        FluentPageRoute<void>(
+          builder: (_) => OnlineComicReaderPage(
+            detail: detail,
+            initialChapterIndex: safeIdx,
+            initialPageIndex: saved?.pageIndex ?? 0,
+            initialScrollFraction: saved?.scrollFraction ?? 0,
+          ),
+        ),
+      );
+
+    case MediaType.video:
+      await _recordInitialOnlineVisit(ref, detail, item, safeIdx, saved);
+      if (!context.mounted) return;
+      final now = DateTime.now();
+      final virtualEntry = MediaItemWithProgress(
+        item: MediaItem(
+          uuid:
+              'online-video::${detail.source.uuid}::${detail.detailUrl.hashCode}',
+          sourceUuid: detail.source.uuid,
+          mediaType: MediaType.video,
+          subType: detail.chapters.length > 1
+              ? MediaSubType.videoCollection
+              : MediaSubType.videoSingle,
+          title: detail.title,
+          relativePath: detail.detailUrl,
+          author: detail.author,
+          summary: detail.summary,
+          fileSize: 0,
+          fileModifiedAt: now,
+          unitCount: detail.chapters.length,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        sourceRootPath: '',
+      );
+      final playlist = [
+        for (final ch in detail.chapters)
+          VideoPlaylistItem(
+            title: ch.title,
+            relativePath: '',
+            badge: '${ch.index + 1}',
+            onlineSource: detail.source,
+            onlineChapter: ch,
+            onlineCoverUrl: detail.coverUrl ?? item.coverUrl,
+          ),
+      ];
+      await Navigator.of(context).push(
+        FluentPageRoute<void>(
+          builder: (_) => VideoPlayerPage(
+            entry: virtualEntry,
+            playlist: playlist,
+            initialIndex: safeIdx,
+            onlineAlternativeSources: alternativeSources,
+            activeOnlineSource: (source: detail.source, item: item),
+          ),
+        ),
+      );
+
+    case MediaType.audio:
+      await _recordInitialOnlineVisit(ref, detail, item, safeIdx, saved);
+      if (!context.mounted) return;
+      final virtualItemUuid =
+          'online-audio::${detail.source.uuid}::${detail.detailUrl.hashCode}';
+      final tracks = [
+        for (final ch in detail.chapters)
+          AudioQueueTrack(
+            mediaItemUuid: virtualItemUuid,
+            sourceRootPath: '',
+            relativePath: '',
+            title: ch.title,
+            artist: detail.author ?? detail.source.name,
+            albumTitle: detail.title,
+            coverUrl: detail.coverUrl ?? item.coverUrl,
+            trackNumber: ch.index + 1,
+            isLongAudio: true,
+            httpHeaders: {
+              'Referer': detail.source.normalizedBaseUrl,
+              ...detail.source.headers,
+              ...detail.source.contentRule.mediaHeaders,
+            },
+            onlineSourceUuid: detail.source.uuid,
+            onlineChapterUrl: ch.url,
+            onlineWorkKey: detail.detailUrl,
+          ),
+      ];
+      await ref
+          .read(audioPlaybackProvider.notifier)
+          .playTrackList(
+            tracks,
+            initialIndex: safeIdx,
+            autoResume: true,
+          );
+      if (!context.mounted) return;
+      final l10n = AppLocalizations.of(context);
+      final playbackErr = ref.read(audioPlaybackProvider).errorMessage;
+      if (playbackErr != null && playbackErr.trim().isNotEmpty) {
+        showModernToast(
+          context,
+          title: l10n.odAudioPlayToastTitle,
+          message: playbackErr,
+          severity: ModernToastSeverity.error,
+        );
+      } else {
+        showModernToast(
+          context,
+          title: l10n.odAudioPlayToastTitle,
+          message: '${detail.title} · ${detail.chapters[safeIdx].title}',
+          severity: ModernToastSeverity.success,
+        );
+      }
+  }
+}
+
 /// Unified detail & TOC page for any online work (Book, Comic, Video, Audio),
 /// directly launching the appropriate built-in online reader or stream player
 /// and supporting instant cross-source switching.
@@ -200,7 +399,7 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
             candidateUrls: urls,
           ),
       };
-      if (mounted) {
+      if (mounted && identical(_detail, detail)) {
         setState(() => _cachedChapterUrls = cached);
       }
     } catch (_) {}
@@ -225,21 +424,72 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
         );
     if (!mounted) return;
     await _refreshCachedChapterSet(detail);
-    if (!mounted) return;
+    if (!mounted || res.isCancelled || !identical(_detail, detail)) return;
     final l10n = AppLocalizations.of(context);
-    final failedPart =
-        res.failedCount > 0 ? ' (${res.failedCount} failed)' : '';
     showModernToast(
       context,
       title: l10n.odOfflineCacheDialogTitle,
-      message: [
-        l10n.odOfflineCacheDoneToast(res.completedCount, failedPart),
-        if (res.totalPages > 0 && res.cachedPages < res.totalPages)
-          '${res.currentChapterTitle} · ${l10n.pdfPageOfTotal(res.cachedPages, res.totalPages)}',
-      ].join(' · '),
+      message: res.failedCount > 0
+          ? l10n.odOfflineCachePartialResult(
+              res.completedCount,
+              res.failedCount,
+            )
+          : l10n.odOfflineCacheDoneToast(res.completedCount, ''),
       severity: res.failedCount > 0
           ? ModernToastSeverity.warning
           : ModernToastSeverity.success,
+    );
+  }
+
+  void _showFailedDownloads(
+    OnlineWorkDetail detail,
+    List<OnlineChapter> failures,
+  ) {
+    final l10n = AppLocalizations.of(context);
+    showModernModalDialog<void>(
+      context: context,
+      builder: (dialogContext) => ModernModalDialog(
+        title: l10n.odOfflineCacheFailedCount(failures.length),
+        icon: AppIcons.download,
+        maxWidth: 480,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 300),
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: failures.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 4),
+            itemBuilder: (_, index) {
+              final chapter = failures[index];
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  chapter.title.isEmpty
+                      ? l10n.readerChapterNumber(chapter.index + 1)
+                      : chapter.title,
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          ModernPillButton(
+            label: l10n.close,
+            variant: ModernButtonVariant.subtle,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+          ),
+          ModernPillButton(
+            label: l10n.odOfflineCacheRetryFailed,
+            icon: AppIcons.refresh,
+            variant: ModernButtonVariant.primary,
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              unawaited(
+                _startOfflineDownload(detail: detail, targets: failures),
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 
@@ -1136,41 +1386,6 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
     } catch (_) {}
   }
 
-  int _resumePageForChapter(OnlineWorkDetail detail, int chapterIndex) {
-    final p = _resumeProgress;
-    if (p == null) return 0;
-    final ch = chapterIndex >= 0 && chapterIndex < detail.chapters.length
-        ? detail.chapters[chapterIndex]
-        : null;
-    if (ch != null && p.chapterKey == ch.url) return p.pageIndex;
-    if (p.chapterIndex == chapterIndex) return p.pageIndex;
-    return 0;
-  }
-
-  double _resumeFractionForChapter(OnlineWorkDetail detail, int chapterIndex) {
-    final p = _resumeProgress;
-    if (p == null) return 0;
-    final ch = chapterIndex >= 0 && chapterIndex < detail.chapters.length
-        ? detail.chapters[chapterIndex]
-        : null;
-    if (ch != null && p.chapterKey == ch.url) return p.scrollFraction;
-    if (p.chapterIndex == chapterIndex) return p.scrollFraction;
-    return 0;
-  }
-
-  int? _resumeChapterIndex(OnlineWorkDetail detail) {
-    final p = _resumeProgress;
-    if (p == null) return null;
-    if (p.chapterKey.isNotEmpty) {
-      final idx = detail.chapters.indexWhere((c) => c.url == p.chapterKey);
-      if (idx >= 0) return idx;
-    }
-    if (p.chapterIndex >= 0 && p.chapterIndex < detail.chapters.length) {
-      return p.chapterIndex;
-    }
-    return null;
-  }
-
   Future<void> _toggleFavorite({
     required String workKey,
     required String title,
@@ -1205,167 +1420,20 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
     );
   }
 
-  Future<void> _recordInitialOnlineVisit(
-    OnlineWorkDetail detail,
-    int safeIdx,
-  ) async {
-    final ch = detail.chapters[safeIdx];
-    final prev = _resumeProgress;
-    final sameChapter = prev != null &&
-        (prev.chapterKey == ch.url || prev.chapterIndex == safeIdx);
-    try {
-      await ref.read(onlineReadingProgressRepositoryProvider).saveProgress(
-            sourceUuid: _activeSource.uuid,
-            workKey: detail.detailUrl,
-            mediaType: _activeSource.mediaType,
-            workTitle: detail.title,
-            coverUrl: detail.coverUrl ?? _activeItem.coverUrl,
-            author: detail.author ?? _activeItem.author,
-            chapterKey: ch.url,
-            chapterTitle: ch.title,
-            chapterIndex: safeIdx,
-            pageIndex: sameChapter ? prev.pageIndex : 0,
-            totalPages: detail.chapters.length,
-            scrollFraction: sameChapter ? prev.scrollFraction : 0.0,
-            progressRatio: sameChapter
-                ? prev.progressRatio
-                : (safeIdx / detail.chapters.length).clamp(0.0, 1.0),
-            positionMs: sameChapter ? prev.positionMs : 0,
-            durationMs: sameChapter ? prev.durationMs : 0,
-            locatorJson: sameChapter ? prev.locatorJson : null,
-          );
-    } catch (_) {}
-  }
-
-  Future<void> _openChapterAt(int originalIndex) async {
+  Future<void> _openChapterAt(int index) async {
     final detail = _detail;
     if (detail == null || detail.chapters.isEmpty) return;
-    final safeIdx = originalIndex.clamp(0, detail.chapters.length - 1);
-
-    switch (_activeSource.mediaType) {
-      case MediaType.book:
-        await Navigator.of(context).push(
-          FluentPageRoute<void>(
-            builder: (_) => OnlineBookReaderPage(
-              detail: detail,
-              initialChapterIndex: safeIdx,
-              initialScrollFraction: _resumeFractionForChapter(detail, safeIdx),
-            ),
-          ),
-        );
-        if (mounted) await _reloadResume(detail.detailUrl);
-
-      case MediaType.comic:
-        await Navigator.of(context).push(
-          FluentPageRoute<void>(
-            builder: (_) => OnlineComicReaderPage(
-              detail: detail,
-              initialChapterIndex: safeIdx,
-              initialPageIndex: _resumePageForChapter(detail, safeIdx),
-              initialScrollFraction: _resumeFractionForChapter(detail, safeIdx),
-            ),
-          ),
-        );
-        if (mounted) await _reloadResume(detail.detailUrl);
-
-      case MediaType.video:
-        await _recordInitialOnlineVisit(detail, safeIdx);
-        if (!mounted) return;
-        final now = DateTime.now();
-        final virtualEntry = MediaItemWithProgress(
-          item: MediaItem(
-            uuid: 'online-video::${_activeSource.uuid}::${detail.detailUrl.hashCode}',
-            sourceUuid: _activeSource.uuid,
-            mediaType: MediaType.video,
-            subType: detail.chapters.length > 1
-                ? MediaSubType.videoCollection
-                : MediaSubType.videoSingle,
-            title: detail.title,
-            relativePath: detail.detailUrl,
-            author: detail.author,
-            summary: detail.summary,
-            fileSize: 0,
-            fileModifiedAt: now,
-            unitCount: detail.chapters.length,
-            createdAt: now,
-            updatedAt: now,
-          ),
-          sourceRootPath: '',
-        );
-        final playlist = [
-          for (final ch in detail.chapters)
-            VideoPlaylistItem(
-              title: ch.title,
-              relativePath: '',
-              badge: '${ch.index + 1}',
-              onlineSource: _activeSource,
-              onlineChapter: ch,
-              onlineCoverUrl: detail.coverUrl ?? _activeItem.coverUrl,
-            ),
-        ];
-        await Navigator.of(context).push(
-          FluentPageRoute<void>(
-            builder: (_) => VideoPlayerPage(
-              entry: virtualEntry,
-              playlist: playlist,
-              initialIndex: safeIdx,
-              onlineAlternativeSources: _availableSources,
-              activeOnlineSource: (source: _activeSource, item: _activeItem),
-            ),
-          ),
-        );
-        if (mounted) await _reloadResume(detail.detailUrl);
-
-      case MediaType.audio:
-        await _recordInitialOnlineVisit(detail, safeIdx);
-        final virtualItemUuid =
-            'online-audio::${_activeSource.uuid}::${detail.detailUrl.hashCode}';
-        final tracks = [
-          for (final ch in detail.chapters)
-            AudioQueueTrack(
-              mediaItemUuid: virtualItemUuid,
-              sourceRootPath: '',
-              relativePath: '',
-              title: ch.title,
-              artist: detail.author ?? _activeSource.name,
-              albumTitle: detail.title,
-              coverUrl: detail.coverUrl ?? _activeItem.coverUrl,
-              trackNumber: ch.index + 1,
-              isLongAudio: true,
-              httpHeaders: {
-                'Referer': _activeSource.normalizedBaseUrl,
-                ..._activeSource.headers,
-                ..._activeSource.contentRule.mediaHeaders,
-              },
-              onlineSourceUuid: _activeSource.uuid,
-              onlineChapterUrl: ch.url,
-              onlineWorkKey: detail.detailUrl,
-            ),
-        ];
-        await ref.read(audioPlaybackProvider.notifier).playTrackList(
-              tracks,
-              initialIndex: safeIdx,
-              autoResume: true,
-            );
-        if (mounted) await _reloadResume(detail.detailUrl);
-        if (!mounted) return;
-        final l10n = AppLocalizations.of(context);
-        final playbackErr = ref.read(audioPlaybackProvider).errorMessage;
-        if (playbackErr != null && playbackErr.trim().isNotEmpty) {
-          showModernToast(
-            context,
-            title: l10n.odAudioPlayToastTitle,
-            message: playbackErr,
-            severity: ModernToastSeverity.error,
-          );
-        } else {
-          showModernToast(
-            context,
-            title: l10n.odAudioPlayToastTitle,
-            message: '${detail.title} · ${detail.chapters[safeIdx].title}',
-            severity: ModernToastSeverity.success,
-          );
-        }
+    await openOnlineChapter(
+      context: context,
+      ref: ref,
+      detail: detail,
+      item: _activeItem,
+      index: index,
+      progress: _resumeProgress,
+      alternativeSources: _availableSources,
+    );
+    if (mounted && identical(_detail, detail)) {
+      await _reloadResume(detail.detailUrl);
     }
   }
 
@@ -1375,6 +1443,14 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
     final pal = context.palette;
     final detail = _detail;
     final workKey = detail?.detailUrl ?? _activeItem.detailUrl;
+    final downloadKey = OnlineOfflineDownloadController.workKeyFor(
+      _activeSource.uuid,
+      workKey,
+    );
+    final download = ref.watch(
+      onlineOfflineDownloadProvider.select((jobs) => jobs[downloadKey]),
+    );
+    final failedChapters = download?.failedChapters ?? const <OnlineChapter>[];
     final title = detail?.title ?? _activeItem.title;
     final author = detail?.author ?? _activeItem.author;
     final directCoverUrl = detail?.coverUrl?.trim().isNotEmpty == true
@@ -1406,7 +1482,9 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
             ?.value ??
         false;
 
-    final resumeIdx = detail == null ? null : _resumeChapterIndex(detail);
+    final resumeIdx = detail == null
+        ? null
+        : onlineResumeChapterIndex(detail, _resumeProgress);
     final hasResume = resumeIdx != null;
     final primaryActionLabel = hasResume
         ? switch (_activeSource.mediaType) {
@@ -1627,67 +1705,65 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
                                         ),
                                         if (_detail != null &&
                                             allChapters.isNotEmpty) ...[
-                                          Builder(
-                                            builder: (ctx) {
-                                              final dlKey =
-                                                  OnlineOfflineDownloadController
-                                                      .workKeyFor(
-                                                _detail!.source.uuid,
-                                                _detail!.detailUrl,
-                                              );
-                                              final dlState = ref.watch(
-                                                onlineOfflineDownloadProvider
-                                                    .select((m) => m[dlKey]),
-                                              );
-                                              if (dlState != null &&
-                                                  dlState.isRunning) {
-                                                return ModernPillButton(
-                                                  key: const Key(
-                                                    'online_detail_offline_cancel_btn',
+                                          if (download != null &&
+                                              download.isRunning) ...[
+                                            Text(
+                                              [
+                                                l10n.odOfflineCacheProgress(
+                                                  download.processedCount,
+                                                  download.totalCount,
+                                                ),
+                                                if (download.totalPages > 0)
+                                                  l10n.pdfPageOfTotal(
+                                                    download.cachedPages,
+                                                    download.totalPages,
                                                   ),
-                                                  icon: AppIcons.close,
-                                                  label:
-                                                      '${l10n.odOfflineCacheProgress(dlState.processedCount, dlState.totalCount)}${dlState.totalPages > 0 ? ' · ${l10n.pdfPageOfTotal(dlState.cachedPages, dlState.totalPages)}' : ''} · ${l10n.odOfflineCacheCancelBtn}',
-                                                  variant: ModernButtonVariant
-                                                      .subtle,
-                                                  onPressed: () {
-                                                    ref
-                                                        .read(
-                                                          onlineOfflineDownloadProvider
-                                                              .notifier,
-                                                        )
-                                                        .cancel(dlKey);
-                                                    unawaited(
-                                                      _refreshCachedChapterSet(
-                                                        _detail!,
-                                                      ),
-                                                    );
-                                                  },
+                                              ].join(' · '),
+                                            ),
+                                            ModernPillButton(
+                                              key: const Key(
+                                                'online_detail_offline_cancel_btn',
+                                              ),
+                                              icon: AppIcons.close,
+                                              label:
+                                                  l10n.odOfflineCacheCancelBtn,
+                                              variant:
+                                                  ModernButtonVariant.subtle,
+                                              onPressed: () {
+                                                ref
+                                                    .read(
+                                                      onlineOfflineDownloadProvider
+                                                          .notifier,
+                                                    )
+                                                    .cancel(downloadKey);
+                                                unawaited(
+                                                  _refreshCachedChapterSet(
+                                                    detail!,
+                                                  ),
                                                 );
-                                              }
-                                              final cachedN =
-                                                  _cachedChapterUrls.length;
-                                              return ModernPillButton(
-                                                key: const Key(
-                                                  'online_detail_offline_cache_btn',
-                                                ),
-                                                icon: AppIcons.download,
-                                                label: cachedN > 0
-                                                    ? l10n.odOfflineCachedCount(
-                                                        cachedN,
-                                                        allChapters.length,
-                                                      )
-                                                    : l10n.odOfflineCacheBtn,
-                                                variant:
-                                                    ModernButtonVariant.subtle,
-                                                onPressed: () =>
-                                                    _showOfflineCacheDialog(
-                                                  _detail!,
-                                                  resumeIdx ?? 0,
-                                                ),
-                                              );
-                                            },
-                                          ),
+                                              },
+                                            ),
+                                          ] else
+                                            ModernPillButton(
+                                              key: const Key(
+                                                'online_detail_offline_cache_btn',
+                                              ),
+                                              icon: AppIcons.download,
+                                              label:
+                                                  _cachedChapterUrls.isNotEmpty
+                                                  ? l10n.odOfflineCachedCount(
+                                                      _cachedChapterUrls.length,
+                                                      allChapters.length,
+                                                    )
+                                                  : l10n.odOfflineCacheBtn,
+                                              variant:
+                                                  ModernButtonVariant.subtle,
+                                              onPressed: () =>
+                                                  _showOfflineCacheDialog(
+                                                    detail!,
+                                                    resumeIdx ?? 0,
+                                                  ),
+                                            ),
                                         ],
                                         ModernPillButton(
                                           key: const Key(
@@ -1817,6 +1893,29 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
                   ],
 
                   const SizedBox(height: 24),
+
+                  if (detail != null &&
+                      failedChapters.isNotEmpty &&
+                      download?.isRunning != true) ...[
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          l10n.odOfflineCacheFailedCount(failedChapters.length),
+                        ),
+                        ModernPillButton(
+                          key: const Key('online_detail_offline_failed_btn'),
+                          label: l10n.odOfflineCacheShowFailures,
+                          variant: ModernButtonVariant.subtle,
+                          onPressed: () =>
+                              _showFailedDownloads(detail, failedChapters),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                  ],
 
                   // ---- Chapters / Episodes / Tracks Header ----
                   Row(

@@ -14,6 +14,7 @@ import 'package:media_nook/domain/datasources/online_source_service.dart';
 import 'package:media_nook/domain/entities/media_enums.dart';
 import 'package:media_nook/domain/entities/online_source_entities.dart';
 import 'package:media_nook/presentation/windows/pages/online/online_detail_page.dart';
+import 'package:media_nook/presentation/windows/widgets/modern_ui.dart';
 
 class _DirectHttpOverrides extends HttpOverrides {
   @override
@@ -25,6 +26,7 @@ class _FakeVideoOnlineService implements OnlineSourceService {
   _FakeVideoOnlineService(this.baseUrl);
   final String baseUrl;
   final List<String> resolvedChapterUrls = [];
+  final Set<String> failedChapterUrls = {};
 
   @override
   Future<OnlineWorkDetail> fetchDetailAndToc({
@@ -51,6 +53,7 @@ class _FakeVideoOnlineService implements OnlineSourceService {
     String? httpProxy,
   }) async {
     resolvedChapterUrls.add(chapter.url);
+    if (failedChapterUrls.contains(chapter.url)) throw StateError('No stream');
     return OnlineResolvedStream(
       streamUrl: chapter.url,
       isHlsStream: chapter.url.endsWith('.m3u8'),
@@ -263,10 +266,13 @@ void main() {
       await tester.tap(cacheBtn);
       await tester.pump(const Duration(milliseconds: 250));
 
-      // Pick ONLY episode #1 (index 0) inside the custom chapter/episode selector
+      fakeService.failedChapterUrls.add('$baseUrl/ep3.mp4');
+      // Download two episodes so the failure list can distinguish their results.
       await tester.tap(find.byKey(const Key('offline_chapter_pick_0')));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('缓存所选 (1)'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('offline_chapter_pick_2')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('缓存所选 (2)'), findsOneWidget);
 
       await tester.runAsync(() async {
         await HttpOverrides.runWithHttpOverrides(() async {
@@ -276,7 +282,24 @@ void main() {
       });
       await tester.pump(const Duration(milliseconds: 250));
 
-      expect(fakeService.resolvedChapterUrls, ['$baseUrl/ep1.mp4']);
+      expect(fakeService.resolvedChapterUrls, ['$baseUrl/ep1.mp4', '$baseUrl/ep3.mp4']);
+      final failedBtn = find.byKey(const Key('online_detail_offline_failed_btn'));
+      await tester.ensureVisible(failedBtn);
+      await tester.tap(failedBtn);
+      await tester.pumpAndSettle();
+      final failedDialog = find.byType(ModernModalDialog);
+      expect(find.descendant(of: failedDialog, matching: find.text('第3集')), findsOneWidget);
+      expect(find.descendant(of: failedDialog, matching: find.text('第1集')), findsNothing);
+      fakeService.failedChapterUrls.clear();
+      await tester.runAsync(() async {
+        await HttpOverrides.runWithHttpOverrides(() async {
+          await tester.tap(find.text('重试失败项'));
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }, _DirectHttpOverrides());
+      });
+      await tester.pumpAndSettle();
+      expect(fakeService.resolvedChapterUrls, ['$baseUrl/ep1.mp4', '$baseUrl/ep3.mp4', '$baseUrl/ep3.mp4']);
+      expect(failedBtn, findsNothing);
       final cached = await tester.runAsync(
         () => diskCache.listCachedMediaStreamUrls(
           sourceUuid: 'vid-src-1',

@@ -493,6 +493,9 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
 
     final unifiedEntriesAsync =
         ref.watch(mediaLibraryEntriesProvider(widget.mediaType));
+    final visibleEntriesAsync = unifiedEntriesAsync.whenData(
+      (entries) => _applyAllFiltersToEntries(entries, viewState),
+    );
     final allRawItems =
         ref.watch(libraryItemsProvider(widget.mediaType)).asData?.value ??
             const <MediaItemWithProgress>[];
@@ -504,10 +507,9 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
         const <MediaTag>[];
     final visibleAudioItems = isAudioLibrary
         ? <MediaItemWithProgress>[
-            for (final entry in _applyAllFiltersToEntries(
-              unifiedEntriesAsync.asData?.value ?? const <BookLibraryEntry>[],
-              viewState,
-            ))
+            for (final entry
+                in visibleEntriesAsync.asData?.value ??
+                    const <BookLibraryEntry>[])
               ...switch (entry) {
                 StandaloneBookEntry(:final book) => [book],
                 CollectionBookEntry(:final collectionWithItems) =>
@@ -530,7 +532,7 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
         ? ref.watch(libraryAuthorsProvider(widget.mediaType))
         : const <({String author, int count})>[];
 
-    final int? itemCount = unifiedEntriesAsync.asData?.value.length;
+    final int? itemCount = visibleEntriesAsync.asData?.value.length;
 
     final pal = context.palette;
     final activeQuery = _searchController.text.trim().toLowerCase();
@@ -1172,8 +1174,9 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
           ),
         Expanded(
           child: _buildUnifiedEntriesContent(
-            unifiedEntriesAsync,
+            visibleEntriesAsync,
             viewState,
+            unifiedEntriesAsync.asData?.value.isNotEmpty ?? false,
             bookSelection,
             l10n,
           ),
@@ -1182,9 +1185,18 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
     );
   }
 
+  void _resetSearchAndFilters() {
+    _searchController.clear();
+    ref
+        .read(libraryViewProvider.notifier)
+        .resetSearchAndFilters(widget.mediaType);
+    setState(() => _videoFilter = _VideoLibraryFilter.all);
+  }
+
   Widget _buildUnifiedEntriesContent(
     AsyncValue<List<BookLibraryEntry>> entriesAsync,
     LibraryViewState viewState,
+    bool hasUnfilteredEntries,
     BookSelectionState selection,
     AppLocalizations l10n,
   ) {
@@ -1192,18 +1204,21 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
       loading: () => const ModernPosterGridSkeleton(count: 10),
       error: (err, _) =>
           Center(child: Text(l10n.errorLoadContent(err.toString()))),
-      data: (rawEntries) {
-        final entries = _applyAllFiltersToEntries(
-          rawEntries,
-          viewState,
-        );
+      data: (entries) {
         if (entries.isEmpty) {
+          final hasItems =
+              hasUnfilteredEntries ||
+              ref.watch(libraryHasItemsProvider(widget.mediaType));
           return EmptyStateView(
-            icon: _pageIcon(),
-            title: l10n.emptyLibraryTitle,
-            subtitle: l10n.emptyLibrarySubtitle,
-            actionLabel: viewState.searchQuery.isEmpty ? l10n.goToSources : null,
-            onAction: viewState.searchQuery.isEmpty ? widget.onGoToSources : null,
+            icon: hasItems ? AppIcons.search : _pageIcon(),
+            title: hasItems
+                ? l10n.libraryNoResultsTitle
+                : l10n.emptyLibraryTitle,
+            subtitle: hasItems
+                ? l10n.libraryNoResultsHint
+                : l10n.emptyLibrarySubtitle,
+            actionLabel: hasItems ? l10n.libraryResetSearch : l10n.goToSources,
+            onAction: hasItems ? _resetSearchAndFilters : widget.onGoToSources,
           );
         }
 

@@ -31,6 +31,7 @@ import 'package:media_nook/presentation/windows/pages/library/media_library_page
 import 'package:media_nook/presentation/windows/pages/library/sources_page.dart';
 import 'package:media_nook/presentation/windows/pages/settings/settings_page.dart';
 import 'package:media_nook/presentation/windows/shell/main_shell.dart';
+import 'package:media_nook/presentation/windows/pages/video_player/video_player_page.dart';
 import 'package:media_nook/presentation/windows/theme/app_icons.dart';
 import 'package:media_nook/presentation/windows/widgets/media_poster_card.dart';
 import 'package:media_nook/presentation/windows/widgets/reader_workbench_shell.dart';
@@ -144,6 +145,162 @@ Widget _wrapFluent(Widget child, _FakeStorage storage) {
 }
 
 void main() {
+  testWidgets(
+    'Library distinguishes an empty library from a search with no matches',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 820);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      final container = ProviderContainer(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+      );
+      addTearDown(container.dispose);
+      final source = await container
+          .read(mediaSourceRepositoryProvider)
+          .addSource(
+            name: '示例书架',
+            rootPath: 'C:/Books',
+            mediaType: MediaType.book,
+          );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: FluentApp(
+            locale: const Locale('zh'),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: MediaLibraryPage(
+              mediaType: MediaType.book,
+              onGoToSources: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('媒体库暂无内容'), findsOneWidget);
+      expect(find.text('前往添加媒体源'), findsOneWidget);
+
+      await db
+          .into(db.mediaItemsTable)
+          .insert(
+            MediaItemsTableCompanion.insert(
+              uuid: 'book-a',
+              sourceUuid: source.uuid,
+              mediaType: 'book',
+              subType: 'txt',
+              title: '示例图书',
+              relativePath: 'book.txt',
+              fileModifiedAt: 1,
+              createdAt: 1,
+              updatedAt: 1,
+            ),
+          );
+      await tester.enterText(find.byType(AutoSuggestBox<String>), '不存在的关键词');
+      await tester.pumpAndSettle();
+      expect(find.text('没有符合条件的作品'), findsOneWidget);
+      expect(find.text('前往添加媒体源'), findsNothing);
+
+      await tester.tap(find.text('清除搜索和筛选'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaPosterCard), findsOneWidget);
+      expect(
+        container.read(libraryViewProvider)[MediaType.book]?.searchQuery,
+        isEmpty,
+      );
+      expect(
+        tester
+            .widget<AutoSuggestBox<String>>(find.byType(AutoSuggestBox<String>))
+            .controller
+            ?.text,
+        isEmpty,
+      );
+    },
+  );
+
+  testWidgets('Home Continue opens the saved video episode and timestamp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase.inMemory();
+    addTearDown(db.close);
+    final container = ProviderContainer(
+      overrides: [appDatabaseProvider.overrideWithValue(db)],
+    );
+    addTearDown(container.dispose);
+    final source = await container
+        .read(mediaSourceRepositoryProvider)
+        .addSource(
+          name: '示例剧集库',
+          rootPath: 'C:/Library',
+          mediaType: MediaType.video,
+        );
+    await db
+        .into(db.mediaItemsTable)
+        .insert(
+          MediaItemsTableCompanion.insert(
+            uuid: 'series-a',
+            sourceUuid: source.uuid,
+            mediaType: 'video',
+            subType: 'video_collection',
+            title: '示例系列',
+            relativePath: 'Series',
+            fileModifiedAt: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        );
+    for (var episode = 1; episode <= 2; episode++) {
+      await db
+          .into(db.mediaChaptersTable)
+          .insert(
+            MediaChaptersTableCompanion.insert(
+              uuid: 'ep-$episode',
+              mediaItemUuid: 'series-a',
+              title: '第 $episode 集',
+              relativePath: 'Series/Episode $episode.mp4',
+              containerType: 'video_file',
+              fileModifiedAt: 1,
+              createdAt: 1,
+              updatedAt: 1,
+            ),
+          );
+    }
+    await container
+        .read(readingProgressRepositoryProvider)
+        .saveProgress(
+          mediaItemUuid: 'series-a',
+          chapterUuid: 'ep-2',
+          pageIndex: 0,
+          totalPages: 2,
+          scrollFraction: 0,
+          progressRatio: .25,
+          locatorJson: '{"positionMs":42000,"durationMs":160000}',
+        );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const FluentApp(
+          locale: Locale('zh'),
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: MainShell(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home_continue_local_series-a')));
+    await tester.pumpAndSettle();
+    final player = tester.widget<VideoPlayerPage>(find.byType(VideoPlayerPage));
+    expect(player.playlist[player.initialIndex].chapterUuid, 'ep-2');
+    expect(player.initialPosition, const Duration(seconds: 42));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('Ctrl+K opens a local excerpt at its saved paragraph ahead of resume progress', (tester) async {
     tester.view.physicalSize = const Size(1280, 820);
     tester.view.devicePixelRatio = 1;

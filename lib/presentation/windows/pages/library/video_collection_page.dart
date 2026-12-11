@@ -108,6 +108,28 @@ class VideoCollectionPage extends ConsumerStatefulWidget {
 
   final MediaItemWithProgress entry;
 
+  static Future<void> resume(
+    BuildContext context,
+    WidgetRef ref,
+    MediaItemWithProgress entry,
+  ) async {
+    final episodes = entry.item.subType == MediaSubType.videoCollection
+        ? await ref.read(itemChaptersProvider(entry.item.uuid).future)
+        : const <MediaChapter>[];
+    if (!context.mounted) return;
+    final groups = _VideoCollectionPageState._buildSeasonGroups(
+      entry.item,
+      episodes,
+      AppLocalizations.of(context),
+    );
+    await _VideoCollectionPageState._playVideo(
+      context: context,
+      ref: ref,
+      liveEntry: entry,
+      orderedEpisodes: [for (final group in groups) ...group.episodes],
+    );
+  }
+
   @override
   ConsumerState<VideoCollectionPage> createState() =>
       _VideoCollectionPageState();
@@ -118,8 +140,9 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
   String? _selectedSeasonKey;
   _EpisodeViewMode _episodeViewMode = _EpisodeViewMode.cards;
 
-  Future<void> _playExternalPath(
+  static Future<void> _playExternalPath(
     BuildContext context,
+    WidgetRef ref,
     String sourceRoot,
     String relativePath,
   ) async {
@@ -139,8 +162,9 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
     }
   }
 
-  Future<void> _playVideo({
+  static Future<void> _playVideo({
     required BuildContext context,
+    required WidgetRef ref,
     required MediaItemWithProgress liveEntry,
     required List<_DisplayEpisode> orderedEpisodes,
     String? targetRelativePath,
@@ -191,6 +215,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
       if (!context.mounted) return;
       await _playExternalPath(
         context,
+        ref,
         liveEntry.sourceRootPath,
         playlist[startIndex].relativePath,
       );
@@ -231,7 +256,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
   /// - `完结篇` was previously tagged `season = 0` (OVA), or
   /// - theatrical movies / distinct spin-off subfolders were previously lumped
   ///   into Season 1 / Season 2 before named groups existed.
-  List<_SeasonGroup> _buildSeasonGroups(
+  static List<_SeasonGroup> _buildSeasonGroups(
     MediaItem item,
     List<MediaChapter> chapters,
     AppLocalizations l10n,
@@ -649,6 +674,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                       onPlayPrimary: primaryPlayPath == null
                           ? null
                           : () => _playVideo(
+                                ref: ref,
                                 context: context,
                                 liveEntry: liveEntry,
                                 orderedEpisodes: allDisplayEpisodes,
@@ -657,6 +683,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                               !playerSettings.useBuiltInPlayer
                           ? null
                           : () => _playVideo(
+                                ref: ref,
                                 context: context,
                                 liveEntry: liveEntry,
                                 orderedEpisodes: allDisplayEpisodes,
@@ -725,6 +752,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                                 return _CinemaEpisodeStoryCard(
                                   episode: ep,
                                   onPlay: () => _playVideo(
+                                    ref: ref,
                                     context: context,
                                     liveEntry: liveEntry,
                                     orderedEpisodes: allDisplayEpisodes,
@@ -757,6 +785,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                                 return _CinemaEpisodeCompactTile(
                                   episode: ep,
                                   onPlay: () => _playVideo(
+                                    ref: ref,
                                     context: context,
                                     liveEntry: liveEntry,
                                     orderedEpisodes: allDisplayEpisodes,
