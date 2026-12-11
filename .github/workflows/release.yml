@@ -28,10 +28,24 @@ jobs:
           ref: ${{ env.RELEASE_TAG != '' && format('refs/tags/{0}', env.RELEASE_TAG) || github.ref }}
           fetch-depth: 0
 
+      - name: Provision Windows packaging tools
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip.exe -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $innoCompiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not ((Get-Command iscc.exe -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath $innoCompiler))) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.2'
           cache: true
 
       - name: Install dependencies & verify
