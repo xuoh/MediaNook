@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/constants/app_info.dart';
 import '../../core/utils/natural_sort.dart';
 import '../../core/utils/path_exclusion.dart';
+import '../../core/utils/video_episode_fractions.dart';
 import '../../domain/entities/book_collection.dart';
 import '../../domain/entities/library_organization.dart';
 import '../../domain/entities/media_chapter.dart';
@@ -1028,6 +1029,34 @@ class DriftReadingProgressRepository implements ReadingProgressRepository {
       }
     }
   });
+
+  @override
+  Future<Map<String, double>> videoChapterFractions(
+    String mediaItemUuid,
+  ) async {
+    final chapters = _db.chapterReadingProgressTable;
+    final rows =
+        await (_db.select(chapters)..where(
+              (row) =>
+                  row.mediaItemUuid.equals(mediaItemUuid) &
+                  row.isDeleted.equals(false),
+            ))
+            .get();
+    final work = await getProgress(mediaItemUuid);
+    final result = {
+      for (final row in rows) row.chapterUuid: row.scrollFraction,
+    };
+    if (work != null && work.chapterUuid != null) {
+      final checkpoint = rows
+          .where((r) => r.chapterUuid == work.chapterUuid)
+          .firstOrNull;
+      if (checkpoint == null ||
+          checkpoint.updatedAt < work.updatedAt.millisecondsSinceEpoch) {
+        result[work.chapterUuid!] = work.scrollFraction;
+      }
+    }
+    return result;
+  }
 
   @override
   Future<ReadingProgress?> getChapterProgress(
@@ -2182,7 +2211,17 @@ class DriftOnlineReadingProgressRepository
       progressRatio: Value(progressRatio.clamp(0.0, 1.0)),
       positionMs: Value(positionMs < 0 ? 0 : positionMs),
       durationMs: Value(durationMs < 0 ? 0 : durationMs),
-      locatorJson: Value(locatorJson),
+      locatorJson: Value(
+        mediaType == MediaType.video
+            ? VideoEpisodeFractions.merge(
+                previous: existing?.isDeleted == false ? existing?.locatorJson : null,
+                locator: locatorJson,
+                chapter: chapterKey,
+                positionMs: positionMs,
+                durationMs: durationMs,
+              )
+            : locatorJson,
+      ),
       lastReadAt: Value(nowMs),
       updatedAt: Value(nowMs),
       isDeleted: const Value(false),

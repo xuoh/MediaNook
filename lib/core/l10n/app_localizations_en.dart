@@ -5680,4 +5680,73 @@ class AppLocalizationsEn extends AppLocalizations {
   String downloadStatusCode(String code) {
     return 'Server returned HTTP $code';
   }
+
+  @override
+  String get vpEpisodeSearch => 'Find by episode or title';
+
+  @override
+  String get vpLocateCurrent => 'Show current episode';
+
+  @override
+  String get vpHoldBoost => 'Hold Space or the video for 3×';
+
+  @override
+  String get vpStepKeys => '1 second, hold to repeat';
+
+  @override
+  String get vpFastStep => '30 seconds';
+
+  @override
+  String vpCountdown(int seconds) {
+    return 'Up next in ${seconds}s';
+  }
+
+  @override
+  String get vpPlayNow => 'Play now';
+
+  @override
+  String get vpCancelNext => 'Cancel autoplay once';
+
+  @override
+  String get vpNextCancelled => 'Autoplay canceled for this episode';
+
+  @override
+  String get vpErrorDetails => 'Show error details';
+
+  @override
+  String get vpCollapseError => 'Hide details';
+
+  @override
+  String get vpOpenFailed =>
+      'Could not play this file. Check the file and codec support.';
+
+  @override
+  String get vpRemoteFailed =>
+      'Playback interrupted. Retry or select another available route.';
+
+  @override
+  String get vpBoostActive => '3× · Release to restore';
+
+  @override
+  String vpSeekNotice(String delta, String time) {
+    return '${delta}s  ·  $time';
+  }
+
+  @override
+  String get vpNoEpisodeMatches => 'No matching episodes';
+
+  @override
+  String get vpSeen => 'Watched';
+
+  @override
+  String get vpPlayingNow => 'Now playing';
+
+  @override
+  String vpMissingEpisodes(String range) {
+    return 'Missing · $range';
+  }
+
+  @override
+  String get vpOpenFolderFailed =>
+      'Could not open the folder. Check the drive connection.';
 }

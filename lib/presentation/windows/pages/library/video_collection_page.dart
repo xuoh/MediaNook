@@ -231,6 +231,10 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                 relativePath: ep.chapter.relativePath,
                 chapterUuid: ep.chapter.uuid,
                 badge: ep.codeBadge,
+                season: ep.isSpecial ? 0 : ep.seasonNumber,
+                seasonName: ep.seasonName,
+                episode: ep.episodeNumber,
+                stillKey: ep.chapter.coverCacheKey,
               ),
           ]
         : [

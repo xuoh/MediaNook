@@ -358,6 +358,24 @@ VideoSkipTrigger evaluateVideoSkipTiming({
   return VideoSkipTrigger.none;
 }
 
+/// Countdown is tied to media time, including an enabled outro boundary.
+int? episodeCountdown({
+  required VideoSkipConfig config,
+  required Duration position,
+  required Duration duration,
+}) {
+  if (duration.inSeconds < 2 || position <= Duration.zero) return null;
+  final skipOutro = config.hasOutro &&
+      duration.inSeconds > 20 &&
+      duration.inSeconds > config.introSeconds + config.outroSeconds + 15;
+  final end = skipOutro
+      ? Duration(seconds: duration.inSeconds - config.outroSeconds)
+      : duration;
+  final ms = (end - position).inMilliseconds;
+  if (ms > 10000 || ms < -1500) return null;
+  return ms <= 0 ? 0 : (ms / 1000).ceil();
+}
+
 /// Persistent preferences for the built-in `media_kit` video player, danmaku
 /// engine, custom speeds, hardware decode, per-work skip intro/outro, and
 /// online subtitle search.

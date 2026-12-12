@@ -3743,5 +3743,49 @@
         "type": "String"
       }
     }
-  }
+  },
+  "vpEpisodeSearch": "搜索集号或标题",
+  "vpLocateCurrent": "定位当前集",
+  "vpHoldBoost": "长按空格或画面临时 3 倍速",
+  "vpStepKeys": "每次 1 秒，长按连续跳转",
+  "vpFastStep": "每次 30 秒",
+  "vpCountdown": "{seconds} 秒后播放",
+  "@vpCountdown": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "vpPlayNow": "立即播放",
+  "vpCancelNext": "取消本次连播",
+  "vpNextCancelled": "已取消本次连播",
+  "vpErrorDetails": "查看错误详情",
+  "vpCollapseError": "收起详情",
+  "vpOpenFailed": "打开失败，请检查文件或解码支持。",
+  "vpRemoteFailed": "播放中断，请重试或选择其他可用线路。",
+  "vpBoostActive": "临时 3 倍速 · 松开恢复",
+  "vpSeekNotice": "{delta} 秒  ·  {time}",
+  "@vpSeekNotice": {
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vpNoEpisodeMatches": "未找到符合条件的分集",
+  "vpSeen": "已看完",
+  "vpPlayingNow": "正在播放",
+  "vpMissingEpisodes": "缺集 · {range}",
+  "@vpMissingEpisodes": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOpenFolderFailed": "无法打开所在目录，请检查磁盘连接。"
 }

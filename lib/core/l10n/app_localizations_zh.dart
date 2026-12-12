@@ -5525,4 +5525,70 @@ class AppLocalizationsZh extends AppLocalizations {
   String downloadStatusCode(String code) {
     return '服务器返回 HTTP $code';
   }
+
+  @override
+  String get vpEpisodeSearch => '搜索集号或标题';
+
+  @override
+  String get vpLocateCurrent => '定位当前集';
+
+  @override
+  String get vpHoldBoost => '长按空格或画面临时 3 倍速';
+
+  @override
+  String get vpStepKeys => '每次 1 秒，长按连续跳转';
+
+  @override
+  String get vpFastStep => '每次 30 秒';
+
+  @override
+  String vpCountdown(int seconds) {
+    return '$seconds 秒后播放';
+  }
+
+  @override
+  String get vpPlayNow => '立即播放';
+
+  @override
+  String get vpCancelNext => '取消本次连播';
+
+  @override
+  String get vpNextCancelled => '已取消本次连播';
+
+  @override
+  String get vpErrorDetails => '查看错误详情';
+
+  @override
+  String get vpCollapseError => '收起详情';
+
+  @override
+  String get vpOpenFailed => '打开失败，请检查文件或解码支持。';
+
+  @override
+  String get vpRemoteFailed => '播放中断，请重试或选择其他可用线路。';
+
+  @override
+  String get vpBoostActive => '临时 3 倍速 · 松开恢复';
+
+  @override
+  String vpSeekNotice(String delta, String time) {
+    return '$delta 秒  ·  $time';
+  }
+
+  @override
+  String get vpNoEpisodeMatches => '未找到符合条件的分集';
+
+  @override
+  String get vpSeen => '已看完';
+
+  @override
+  String get vpPlayingNow => '正在播放';
+
+  @override
+  String vpMissingEpisodes(String range) {
+    return '缺集 · $range';
+  }
+
+  @override
+  String get vpOpenFolderFailed => '无法打开所在目录，请检查磁盘连接。';
 }

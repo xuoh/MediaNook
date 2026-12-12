@@ -166,6 +166,8 @@ abstract interface class MediaLibraryRepository {
 }
 
 abstract interface class ReadingProgressRepository {
+  Future<Map<String, double>> videoChapterFractions(String mediaItemUuid);
+
   Future<ReadingProgress?> getProgress(String mediaItemUuid);
   Future<void> saveProgress({
     required String mediaItemUuid,

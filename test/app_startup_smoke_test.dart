@@ -906,6 +906,10 @@ class _FakeProgressRepo implements ReadingProgressRepository {
   }) async {}
 
   @override
+  Future<Map<String, double>> videoChapterFractions(String mediaItemUuid) async =>
+      const {};
+
+  @override
   Future<ReadingProgress?> getChapterProgress(
     String mediaItemUuid,
     String chapterUuid,

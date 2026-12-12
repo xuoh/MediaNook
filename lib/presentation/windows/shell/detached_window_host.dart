@@ -220,6 +220,10 @@ class _DetachedWindowHostState extends ConsumerState<DetachedWindowHost> {
                     title: ch.title,
                     relativePath: ch.relativePath,
                     chapterUuid: ch.uuid,
+                    season: ch.seasonNumber,
+                    seasonName: ch.seasonName,
+                    episode: ch.episodeNumber,
+                    stillKey: ch.coverCacheKey,
                     badge: ch.episodeNumber != null
                         ? 'E${ch.episodeNumber}'
                         : '${ch.sortIndex + 1}',

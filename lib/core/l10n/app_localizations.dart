@@ -9838,6 +9838,126 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'服务器返回 HTTP {code}'**
   String downloadStatusCode(String code);
+
+  /// No description provided for @vpEpisodeSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索集号或标题'**
+  String get vpEpisodeSearch;
+
+  /// No description provided for @vpLocateCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'定位当前集'**
+  String get vpLocateCurrent;
+
+  /// No description provided for @vpHoldBoost.
+  ///
+  /// In zh, this message translates to:
+  /// **'长按空格或画面临时 3 倍速'**
+  String get vpHoldBoost;
+
+  /// No description provided for @vpStepKeys.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次 1 秒，长按连续跳转'**
+  String get vpStepKeys;
+
+  /// No description provided for @vpFastStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次 30 秒'**
+  String get vpFastStep;
+
+  /// No description provided for @vpCountdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'{seconds} 秒后播放'**
+  String vpCountdown(int seconds);
+
+  /// No description provided for @vpPlayNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即播放'**
+  String get vpPlayNow;
+
+  /// No description provided for @vpCancelNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消本次连播'**
+  String get vpCancelNext;
+
+  /// No description provided for @vpNextCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消本次连播'**
+  String get vpNextCancelled;
+
+  /// No description provided for @vpErrorDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看错误详情'**
+  String get vpErrorDetails;
+
+  /// No description provided for @vpCollapseError.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起详情'**
+  String get vpCollapseError;
+
+  /// No description provided for @vpOpenFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开失败，请检查文件或解码支持。'**
+  String get vpOpenFailed;
+
+  /// No description provided for @vpRemoteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放中断，请重试或选择其他可用线路。'**
+  String get vpRemoteFailed;
+
+  /// No description provided for @vpBoostActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'临时 3 倍速 · 松开恢复'**
+  String get vpBoostActive;
+
+  /// No description provided for @vpSeekNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'{delta} 秒  ·  {time}'**
+  String vpSeekNotice(String delta, String time);
+
+  /// No description provided for @vpNoEpisodeMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到符合条件的分集'**
+  String get vpNoEpisodeMatches;
+
+  /// No description provided for @vpSeen.
+  ///
+  /// In zh, this message translates to:
+  /// **'已看完'**
+  String get vpSeen;
+
+  /// No description provided for @vpPlayingNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在播放'**
+  String get vpPlayingNow;
+
+  /// No description provided for @vpMissingEpisodes.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺集 · {range}'**
+  String vpMissingEpisodes(String range);
+
+  /// No description provided for @vpOpenFolderFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法打开所在目录，请检查磁盘连接。'**
+  String get vpOpenFolderFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -462,6 +462,10 @@ void main() {
         expect(find.byType(FilledButton), findsNothing);
         expect(find.byType(Button), findsNothing);
         expect(find.byKey(const Key('video_playback_retry_btn')), findsOneWidget);
+        expect(find.byKey(const Key('vp_failure_folder')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('vp_failure_details')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('vp_diagnostic_text')), findsOneWidget);
         expect(_findStrayChineseTexts(tester), isEmpty);
 
         // 4. CommandPaletteDialog in English -> zero stray Chinese.

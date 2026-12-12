@@ -3625,5 +3625,49 @@
         "type": "String"
       }
     }
-  }
+  },
+  "vpEpisodeSearch": "Find by episode or title",
+  "vpLocateCurrent": "Show current episode",
+  "vpHoldBoost": "Hold Space or the video for 3×",
+  "vpStepKeys": "1 second, hold to repeat",
+  "vpFastStep": "30 seconds",
+  "vpCountdown": "Up next in {seconds}s",
+  "@vpCountdown": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "vpPlayNow": "Play now",
+  "vpCancelNext": "Cancel autoplay once",
+  "vpNextCancelled": "Autoplay canceled for this episode",
+  "vpErrorDetails": "Show error details",
+  "vpCollapseError": "Hide details",
+  "vpOpenFailed": "Could not play this file. Check the file and codec support.",
+  "vpRemoteFailed": "Playback interrupted. Retry or select another available route.",
+  "vpBoostActive": "3× · Release to restore",
+  "vpSeekNotice": "{delta}s  ·  {time}",
+  "@vpSeekNotice": {
+    "placeholders": {
+      "delta": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "vpNoEpisodeMatches": "No matching episodes",
+  "vpSeen": "Watched",
+  "vpPlayingNow": "Now playing",
+  "vpMissingEpisodes": "Missing · {range}",
+  "@vpMissingEpisodes": {
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
+  "vpOpenFolderFailed": "Could not open the folder. Check the drive connection."
 }
