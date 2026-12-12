@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
+import 'package:image/image.dart' as img;
 import 'package:win32/win32.dart';
 
 import 'package:path/path.dart' as p;
@@ -91,16 +93,17 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     required String sourceUuid,
     required String chapterUrl,
   }) async {
-    final file = _bookFile(sourceUuid, chapterUrl);
-    if (!await file.exists()) return null;
+    return _readBook(_bookFile(sourceUuid, chapterUrl));
+  }
+
+  Future<OnlineBookChapterContent?> _readBook(File file) async {
     try {
       final decoded = jsonDecode(await file.readAsString(encoding: utf8));
       if (decoded is! Map<String, dynamic>) return null;
       final rawParas = decoded['paragraphs'];
-      final paragraphs = rawParas is List
-          ? rawParas.whereType<String>().toList(growable: false)
-          : const <String>[];
-      if (paragraphs.isEmpty) return null;
+      if (rawParas is! List || rawParas.any((p) => p is! String)) return null;
+      final paragraphs = rawParas.cast<String>();
+      if (!paragraphs.any((p) => p.trim().isNotEmpty)) return null;
       return OnlineBookChapterContent(
         title: decoded['title'] as String? ?? '',
         paragraphs: paragraphs,
@@ -116,7 +119,9 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     required String chapterUrl,
     required OnlineBookChapterContent content,
   }) async {
-    if (content.paragraphs.isEmpty) return;
+    if (!content.paragraphs.any((p) => p.trim().isNotEmpty)) {
+      throw const FormatException('Missing book content');
+    }
     final payload = jsonEncode({
       'title': content.title,
       'paragraphs': content.paragraphs,
@@ -136,7 +141,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     if (!await dir.exists()) return const {};
     final out = <String>{};
     for (final url in candidateUrls) {
-      if (await _bookFile(sourceUuid, url).exists()) {
+      if (await _readBook(_bookFile(sourceUuid, url)) != null) {
         out.add(url);
       }
     }
@@ -154,10 +159,12 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
       final decoded = jsonDecode(await file.readAsString(encoding: utf8));
       if (decoded is! Map<String, dynamic>) return null;
       final rawUrls = decoded['imageUrls'];
-      final urls = rawUrls is List
-          ? rawUrls.whereType<String>().toList(growable: false)
-          : const <String>[];
-      if (urls.isEmpty) return null;
+      if (rawUrls is! List ||
+          rawUrls.isEmpty ||
+          rawUrls.any((u) => u is! String || u.trim().isEmpty)) {
+        return null;
+      }
+      final urls = rawUrls.cast<String>();
       final headers = <String, String>{};
       final rawHeaders = decoded['headers'];
       if (rawHeaders is Map) {
@@ -193,13 +200,43 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     );
   }
 
+  // Decode off the UI isolate and reuse a successful check while the same
+  // file remains unchanged. An HTML error response can be non-empty too.
+  final _verified = <String, (int, DateTime)>{};
+
+  static Future<bool> _decodable(Uint8List bytes) async {
+    if (bytes.isEmpty) return false;
+    return Isolate.run(() {
+      try {
+        return img.decodeImage(bytes, frame: 0) != null;
+      } catch (_) {
+        return false;
+      }
+    });
+  }
+
+  Future<bool> _validImage(File file, [Uint8List? bytes]) async {
+    try {
+      final stat = await file.stat();
+      if (stat.type != FileSystemEntityType.file || stat.size <= 0) {
+        return false;
+      }
+      final stamp = (stat.size, stat.modified);
+      if (_verified[file.path] == stamp) return true;
+      if (!await _decodable(bytes ?? await file.readAsBytes())) return false;
+      _verified[file.path] = stamp;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   Future<Uint8List?> readComicImage(String imageUrl) async {
     final file = _imageFile(imageUrl);
-    if (!await file.exists()) return null;
     try {
       final bytes = await file.readAsBytes();
-      return bytes.isEmpty ? null : bytes;
+      return await _validImage(file, bytes) ? bytes : null;
     } catch (_) {
       return null;
     }
@@ -207,18 +244,20 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
 
   @override
   Future<void> writeComicImage(String imageUrl, Uint8List bytes) async {
-    if (bytes.isEmpty) return;
-    await _atomicWriteBytes(_imageFile(imageUrl), bytes);
+    if (!await _decodable(bytes)) {
+      throw const FormatException('Invalid comic image');
+    }
+    final file = _imageFile(imageUrl);
+    await _atomicWriteBytes(file, bytes);
+    final stat = await file.stat();
+    _verified[file.path] = (stat.size, stat.modified);
   }
 
   Future<bool> _comicIsComplete(File manifest) async {
     final pages = await _readComicManifest(manifest);
     if (pages == null) return false;
     for (final url in pages.imageUrls.toSet()) {
-      final stat = await _imageFile(url).stat();
-      if (stat.type != FileSystemEntityType.file || stat.size <= 0) {
-        return false;
-      }
+      if (!await _validImage(_imageFile(url))) return false;
     }
     return true;
   }
@@ -793,6 +832,12 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     final marker = File(p.join(_failures(detail).path, _hashKey(chapter.url)));
     if (failed) {
       await marker.create(recursive: true);
+      await File(
+        p.join(
+          _failures(detail).path,
+          '.type-${detail.source.mediaType.value}',
+        ),
+      ).create();
     } else if (await marker.exists()) {
       await marker.delete();
     }
@@ -876,7 +921,12 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
       await for (final entity in dir.list(followLinks: false)) {
         if (entity is! File) continue;
         if (entity.path.endsWith('.tmp')) continue;
-        if (path != _comicsDir || await _comicIsComplete(entity)) count++;
+        final valid = path == _comicsDir
+            ? await _comicIsComplete(entity)
+            : path == _booksDir
+            ? await _readBook(entity) != null
+            : await _validImage(entity);
+        if (valid) count++;
         try {
           totalBytes += (await entity.stat()).size;
         } catch (_) {}
@@ -904,11 +954,20 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     }
 
     final books = await scanFlatDir(_booksDir);
+    final bookBytes = totalBytes;
     final comics = await scanFlatDir(_comicsDir);
     final images = await scanFlatDir(_imagesDir);
+    final comicBytes = totalBytes - bookBytes;
     final videos = await scanMediaStreamRoot(_videosDir);
+    final videoBytes = totalBytes - bookBytes - comicBytes;
     final audios = await scanMediaStreamRoot(_audiosDir);
     return OnlineOfflineCacheStats(
+      bytesByType: {
+        MediaType.book: bookBytes,
+        MediaType.comic: comicBytes,
+        MediaType.video: videoBytes,
+        MediaType.audio: totalBytes - bookBytes - comicBytes - videoBytes,
+      },
       cachedBookChapters: books,
       cachedComicChapters: comics,
       cachedComicImages: images,
@@ -990,12 +1049,50 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
       );
 
   @override
+  Future<void> clearTypes(Set<MediaType> types) async {
+    if (types.isEmpty) return;
+    if (types.containsAll(MediaType.values)) return clearAll();
+    final tasks = await loadTasks();
+    final folders = [
+      if (types.contains(MediaType.book)) _booksDir,
+      if (types.contains(MediaType.comic)) ...[_comicsDir, _imagesDir],
+      if (types.contains(MediaType.video)) _videosDir,
+      if (types.contains(MediaType.audio)) _audiosDir,
+    ];
+    for (final path in folders) {
+      final dir = Directory(path);
+      if (await dir.exists()) await dir.delete(recursive: true);
+    }
+    if (types.contains(MediaType.comic)) _verified.clear();
+    for (final task in tasks.where((t) => types.contains(t.mediaType))) {
+      final dir = Directory(
+        p.join(
+          _rootDirPath,
+          'failures',
+          _hashKey(jsonEncode([task.sourceUuid, task.detailUrl])),
+        ),
+      );
+      if (await dir.exists()) await dir.delete(recursive: true);
+      await removeTask(task.key);
+    }
+    final failures = Directory(p.join(_rootDirPath, 'failures'));
+    if (await failures.exists()) {
+      await for (final child in failures.list(followLinks: false)) {
+        if (child is! Directory) continue;
+        for (final type in types) {
+          if (await File(p.join(child.path, '.type-${type.value}')).exists()) {
+            await child.delete(recursive: true);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  @override
   Future<void> clearAll() async {
     final root = Directory(_rootDirPath);
-    if (await root.exists()) {
-      try {
-        await root.delete(recursive: true);
-      } catch (_) {}
-    }
+    if (await root.exists()) await root.delete(recursive: true);
+    _verified.clear();
   }
 }

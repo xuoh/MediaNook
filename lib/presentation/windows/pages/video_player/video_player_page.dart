@@ -22,6 +22,7 @@ import '../../../../application/online/online_work_aggregator.dart';
 import '../../../../application/providers/app_providers.dart';
 import '../../../../application/stats/media_activity_tracker.dart';
 import '../../../../core/l10n/app_localizations.dart';
+import '../../../../core/utils/episode_number_parser.dart';
 import '../../../../domain/datasources/system_media_control_service.dart';
 import '../../../../domain/entities/media_enums.dart';
 import '../../../../domain/entities/media_item.dart';
@@ -81,6 +82,7 @@ class VideoPlaylistItem {
     this.onlineSource,
     this.onlineChapter,
     this.onlineCoverUrl,
+    this.offlineTotalChapters,
   });
 
   final String title;
@@ -92,6 +94,7 @@ class VideoPlaylistItem {
   final OnlineRuleSource? onlineSource;
   final OnlineChapter? onlineChapter;
   final String? onlineCoverUrl;
+  final int? offlineTotalChapters;
 
   bool get isOnline =>
       (streamUrl != null && streamUrl!.trim().isNotEmpty) ||
@@ -1055,12 +1058,16 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
           resolvedHeaders = const {};
           resolvedIsHls = false;
         } else {
-          final stream =
-              await ref.read(onlineSourceServiceProvider).resolveStream(
-                    source: ep.onlineSource!,
-                    chapter: ep.onlineChapter!,
-                    httpProxy: proxy,
-                  );
+          if (ep.offlineTotalChapters != null || !ep.onlineSource!.enabled) {
+            throw StateError('Offline video unavailable');
+          }
+          final stream = await ref
+              .read(onlineSourceServiceProvider)
+              .resolveStream(
+                source: ep.onlineSource!,
+                chapter: ep.onlineChapter!,
+                httpProxy: proxy,
+              );
           resolvedUrl = stream.streamUrl;
           resolvedHeaders = {...resolvedHeaders, ...stream.headers};
           resolvedIsHls = stream.isHlsStream;
@@ -1164,6 +1171,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       setState(() => _isBuffering = false);
     }
 
+    if (ep.offlineTotalChapters != null) return;
     if (danmakuUrl != null && danmakuUrl.trim().isNotEmpty) {
       unawaited(
         _loadOnlineDanmakuUrl(
@@ -1297,7 +1305,9 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   Future<Duration?> _loadOnlineEpisodeResume(VideoPlaylistItem ep) async {
     final repo = _onlineProgressRepo;
     final sourceUuid = ep.onlineSource?.uuid ?? widget.entry.item.sourceUuid;
-    final workKey = widget.entry.item.relativePath.trim();
+    final workKey =
+        (_activeOnlinePair?.item.detailUrl ?? widget.entry.item.relativePath)
+            .trim();
     if (repo == null || sourceUuid.isEmpty || workKey.isEmpty) return null;
     final saved = await repo.getProgress(
       sourceUuid: sourceUuid,
@@ -1513,7 +1523,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       appliedIntroSkip: _appliedIntroSkip,
       appliedOutroSkip: _appliedOutroSkip,
       hasSavedResumeBeyondIntro: hasSavedResumeBeyondIntro,
-      hasNextEpisode: _currentIndex + 1 < _playlist.length,
+      hasNextEpisode: _hasConsecutiveEpisode,
       autoPlayNextEpisode: settings.autoPlayNextEpisode,
     );
 
@@ -1535,6 +1545,13 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     }
   }
 
+  bool get _hasConsecutiveEpisode {
+    if (_currentIndex + 1 >= _playlist.length) return false;
+    if (_currentEpisode.offlineTotalChapters == null) return true;
+    return _playlist[_currentIndex + 1].onlineChapter!.index ==
+        _currentEpisode.onlineChapter!.index + 1;
+  }
+
   Future<void> _onPlaybackCompleted({String? customOsd}) {
     final finished = _currentIndex;
     return _autoAdvance.complete(
@@ -1545,7 +1562,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
           !_switchingSource &&
           _currentIndex == finished &&
           _playerSettings.autoPlayNextEpisode &&
-          finished + 1 < _playlist.length,
+          _hasConsecutiveEpisode,
       showNotice: () => _showOsd(
         customOsd ?? AppLocalizations.of(context).vpOsdAutoNextEpisode,
       ),
@@ -1576,7 +1593,10 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     return _PlaybackProgressSnapshot(
       position: pos,
       duration: dur,
-      episodeIndex: safeIndex,
+      episodeIndex: ep?.offlineTotalChapters == null
+          ? safeIndex
+          : ep!.onlineChapter!.index,
+      offlineTotalChapters: ep?.offlineTotalChapters,
       chapterUuid: ep?.chapterUuid,
       episodeTitle: ep?.title ?? '',
       isOnline: ep?.isOnline ?? false,
@@ -1613,9 +1633,9 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     final ratio = dur.inMilliseconds > 0
         ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
         : 0.0;
-    final overallRatio = _playlist.length > 1
-        ? ((snapshot.episodeIndex + ratio) / _playlist.length)
-            .clamp(0.0, 1.0)
+    final total = snapshot.offlineTotalChapters ?? _playlist.length;
+    final overallRatio = total > 1
+        ? ((snapshot.episodeIndex + ratio) / total).clamp(0.0, 1.0)
         : ratio;
     try {
       await repo.saveProgress(
@@ -1629,7 +1649,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
         chapterTitle: snapshot.episodeTitle,
         chapterIndex: snapshot.episodeIndex,
         pageIndex: snapshot.episodeIndex,
-        totalPages: math.max(1, _playlist.length),
+        totalPages: math.max(1, total),
         scrollFraction: ratio,
         progressRatio: overallRatio,
         positionMs: pos.inMilliseconds,
@@ -2507,29 +2527,6 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     }
   }
 
-  int _matchEpisodeIndexInNewChapters(
-    List<OnlineChapter> chapters,
-    String prevTitle,
-    int prevIndex,
-  ) {
-    if (chapters.isEmpty) return 0;
-    final normPrev = prevTitle.trim().toLowerCase();
-    for (var i = 0; i < chapters.length; i++) {
-      if (chapters[i].title.trim().toLowerCase() == normPrev) return i;
-    }
-    final numMatch = RegExp(r'(\d+)').firstMatch(prevTitle);
-    if (numMatch != null) {
-      final epNum = int.tryParse(numMatch.group(1)!);
-      if (epNum != null && epNum > 0) {
-        for (var i = 0; i < chapters.length; i++) {
-          final m = RegExp(r'(\d+)').firstMatch(chapters[i].title);
-          if (m != null && int.tryParse(m.group(1)!) == epNum) return i;
-        }
-      }
-    }
-    return prevIndex.clamp(0, chapters.length - 1);
-  }
-
   Future<void> _switchOnlineVideoSource(OnlineResultPair target) async {
     if (_switchingSource || _isActiveOnlineSourcePair(target)) return;
     _autoAdvance.cancel();
@@ -2573,8 +2570,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
             onlineCoverUrl: detail.coverUrl ?? target.item.coverUrl,
           ),
       ];
-      final targetIdx = _matchEpisodeIndexInNewChapters(
-        detail.chapters,
+      final targetIdx = matchOnlineEpisode(
+        [for (final ch in detail.chapters) ch.title],
         prevTitle,
         prevIndex,
       );
@@ -3134,9 +3131,12 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                         ),
                       ),
                     ),
-                    if (_isOnlineVideo)
+                    if (_isOnlineVideo &&
+                        _currentEpisode.offlineTotalChapters == null)
                       _CinemaHudButton(
-                        key: const Key('video_playback_error_switch_source_btn'),
+                        key: const Key(
+                          'video_playback_error_switch_source_btn',
+                        ),
                         icon: AppIcons.globe,
                         label: l10n.vpSwitchSameWorkSourceBtn,
                         active: true,
@@ -3568,7 +3568,9 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (_isOnlineVideo) ...[
+                                if (_isOnlineVideo &&
+                                    _currentEpisode.offlineTotalChapters ==
+                                        null) ...[
                                   _CinemaHudButton(
                                     key: const Key(
                                       'video_player_switch_source_btn',
@@ -3767,8 +3769,12 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     };
 
     final tabEntries = <(_PlayerDrawerTab tab, IconData icon, String tip)>[
-      (_PlayerDrawerTab.settings, AppIcons.settings, l10n.vpDrawerSettingsTitle),
-      if (_isOnlineVideo)
+      (
+        _PlayerDrawerTab.settings,
+        AppIcons.settings,
+        l10n.vpDrawerSettingsTitle,
+      ),
+      if (_isOnlineVideo && _currentEpisode.offlineTotalChapters == null)
         (_PlayerDrawerTab.sources, AppIcons.swap, l10n.vpDrawerSourcesTitle),
       (_PlayerDrawerTab.speed, AppIcons.speed, l10n.vpDrawerSpeedTitle),
       (_PlayerDrawerTab.danmaku, AppIcons.danmaku, l10n.vpDrawerDanmakuTabTip),
@@ -6050,6 +6056,7 @@ class _PlaybackProgressSnapshot {
     this.onlineWorkKey,
     this.onlineChapterKey,
     this.onlineCoverUrl,
+    this.offlineTotalChapters,
   });
 
   final Duration position;
@@ -6062,6 +6069,7 @@ class _PlaybackProgressSnapshot {
   final String? onlineWorkKey;
   final String? onlineChapterKey;
   final String? onlineCoverUrl;
+  final int? offlineTotalChapters;
 }
 
 class _SkipOffsetControlRow extends StatelessWidget {

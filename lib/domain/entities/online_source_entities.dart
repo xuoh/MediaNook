@@ -1186,6 +1186,7 @@ class OnlineWorkDetail {
     this.coverUrl,
     this.summary,
     this.category,
+    this.offlineTotalChapters,
   });
 
   final OnlineRuleSource source;
@@ -1196,6 +1197,12 @@ class OnlineWorkDetail {
   final String? coverUrl;
   final String? summary;
   final String? category;
+
+  /// Offline directories contain only the verified subset, with original indices.
+  final int? offlineTotalChapters;
+  bool get isOffline => offlineTotalChapters != null;
+  int get totalChapters => offlineTotalChapters ?? chapters.length;
+  int originalIndex(int index) => isOffline ? chapters[index].index : index;
 }
 
 /// Cleaned chapter paragraphs extracted for an online book chapter.

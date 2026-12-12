@@ -1,5 +1,9 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:crypto/crypto.dart';
+
+import '../../domain/datasources/media_file_source.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/video_grouping_change.dart';
 import '../database/app_database.dart';
@@ -9,6 +13,9 @@ class VideoGrouping {
   VideoGrouping(this.source, this.files);
   final String source;
   final Map<String, VideoAssignment> files;
+  final _samples = <String, String>{};
+  final renamed = <String, String>{};
+  bool dirty = false;
 
   static String key(String source) => 'video.grouping.v1.$source';
 
@@ -17,12 +24,17 @@ class VideoGrouping {
       db.appPreferencesTable,
     )..where((row) => row.key.equals(key(source)))).getSingleOrNull();
     final json = jsonDecode(pref?.valueJson ?? '{}') as Map<String, dynamic>;
-    return VideoGrouping(source, {
+    final grouping = VideoGrouping(source, {
       for (final entry in json.entries)
         entry.key: VideoAssignment.fromJson(
           entry.value as Map<String, dynamic>,
         ),
     });
+    for (final entry in json.entries) {
+      final sample = entry.value['sample'];
+      if (sample is String) grouping._samples[entry.key] = sample;
+    }
+    return grouping;
   }
 
   Future<void> save(AppDatabase db, int now) async {
@@ -31,10 +43,143 @@ class VideoGrouping {
         .insertOnConflictUpdate(
           AppPreferencesTableCompanion.insert(
             key: key(source),
-            valueJson: jsonEncode(files),
+            valueJson: jsonEncode({
+              for (final e in files.entries)
+                e.key: {...e.value.toJson(), 'sample': _samples[e.key]},
+            }),
             updatedAt: now,
           ),
         );
+  }
+
+  static Future<String?> _fingerprint(
+    MediaFileSource fs,
+    String root,
+    String path,
+  ) async {
+    RandomAccessByteSource? input;
+    try {
+      input = await fs.openRandomAccess(root, path);
+      if (input.length <= 0) return null;
+      final size = math.min(input.length, 16384);
+      final end = input.length - size;
+      final data = <int>[];
+      for (final start in {0, end ~/ 2, end}) {
+        final chunk = await input.readRange(start, size);
+        if (chunk.length != size) return null;
+        data.addAll(chunk);
+      }
+      return '${input.length}:${sha256.convert(data)}';
+    } catch (_) {
+      return null;
+    } finally {
+      await input?.close();
+    }
+  }
+
+  /// Only move a lock when both the missing file and its replacement are
+  /// unique. Older locks lack a content sample until the first complete scan.
+  Future<void> reconcilePaths(
+    MediaFileSource fs,
+    String root,
+    List<ScannedItemNode> scanned,
+    Iterable<MediaChaptersTableData> previous,
+  ) async {
+    if (files.isEmpty) return;
+    final current = {
+      for (final work in scanned)
+        for (final ch in work.chapters) ch.relativePath.toLowerCase(): ch,
+    };
+    final old = {
+      for (final ch in previous)
+        if (!ch.isDeleted) ch.relativePath.toLowerCase(): ch,
+    };
+    final fresh = <int, List<ScannedChapterNode>>{};
+    for (final e in current.entries) {
+      if (!old.containsKey(e.key) && !files.containsKey(e.key)) {
+        (fresh[e.value.fileSize] ??= []).add(e.value);
+      }
+    }
+    final samples = <String, String?>{};
+    Future<String?> sample(ScannedChapterNode ch) async {
+      final key = ch.relativePath.toLowerCase();
+      if (!samples.containsKey(key)) {
+        samples[key] = await _fingerprint(fs, root, ch.relativePath);
+      }
+      return samples[key];
+    }
+
+    final missingByStat = <(int, int), int>{};
+    for (final entry in old.entries) {
+      if (current.containsKey(entry.key)) continue;
+      final stat = (entry.value.fileSize, entry.value.fileModifiedAt);
+      missingByStat[stat] = (missingByStat[stat] ?? 0) + 1;
+    }
+    final matches = <String, List<String>>{};
+    for (final key in files.keys) {
+      final ch = current[key];
+      final prior = old[key];
+      if (ch != null) {
+        if (_samples[key] == null ||
+            prior?.fileSize != ch.fileSize ||
+            prior?.fileModifiedAt != ch.fileModifiedAt.millisecondsSinceEpoch) {
+          final value = await sample(ch);
+          if (value != null) {
+            _samples[key] = value;
+            dirty = true;
+          }
+        }
+        continue;
+      }
+      final saved = _samples[key];
+      final size = saved == null
+          ? prior?.fileSize
+          : int.tryParse(saved.split(':').first);
+      if (size == null || size <= 0) continue;
+      for (final candidate in fresh[size] ?? const <ScannedChapterNode>[]) {
+        if (saved != null) {
+          if (await sample(candidate) != saved) continue;
+        } else if (prior == null ||
+            prior.fileModifiedAt <= 0 ||
+            missingByStat[(prior.fileSize, prior.fileModifiedAt)] != 1 ||
+            prior.fileModifiedAt !=
+                candidate.fileModifiedAt.millisecondsSinceEpoch) {
+          continue;
+        }
+        (matches[key] ??= []).add(candidate.relativePath);
+      }
+    }
+    final counts = <String, int>{};
+    for (final path in matches.values.expand((v) => v)) {
+      counts[path] = (counts[path] ?? 0) + 1;
+    }
+    for (final entry in matches.entries) {
+      if (entry.value.length != 1 || counts[entry.value.single] != 1) continue;
+      final path = entry.value.single;
+      renamed[entry.key] = path;
+      final hash =
+          _samples.remove(entry.key) ??
+          await sample(current[path.toLowerCase()]!);
+      if (hash != null) _samples[path.toLowerCase()] = hash;
+    }
+    if (renamed.isEmpty) return;
+    dirty = true;
+    String moved(String path) => renamed[path.toLowerCase()] ?? path;
+    final updated = {
+      for (final e in files.entries)
+        moved(e.key).toLowerCase(): VideoAssignment(
+          owner: moved(e.value.owner),
+          series: moved(e.value.series),
+          title: e.value.title,
+          role: e.value.role,
+          single: e.value.single,
+          season: e.value.season,
+          episode: e.value.episode,
+        ),
+    };
+    files
+      ..clear()
+      ..addAll(updated);
   }
 
   void edit(VideoGroupingChange change, List<ScannedItemNode> scanned) {

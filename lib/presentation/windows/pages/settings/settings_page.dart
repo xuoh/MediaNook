@@ -5,7 +5,6 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../application/online/download_center.dart';
 import '../../../../application/online/online_download_controller.dart';
 import '../../../../application/providers/app_providers.dart';
 import '../../../../core/constants/app_info.dart';
@@ -121,6 +120,113 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   void initState() {
     super.initState();
     unawaited(_refreshOnlineCacheStats());
+  }
+
+  Future<void> _chooseCacheToClear() async {
+    final l = AppLocalizations.of(context);
+    setState(() => _clearingOnlineCache = true);
+    try {
+      final stats = await ref
+          .read(onlineOfflineCacheServiceProvider)
+          .getStats();
+      if (!mounted) return;
+      setState(() {
+        _clearingOnlineCache = false;
+        _onlineCacheStats = stats;
+      });
+      final selected = <MediaType>{};
+      final labels = {
+        MediaType.book: l.navBooks,
+        MediaType.comic: l.navComics,
+        MediaType.video: l.navVideos,
+        MediaType.audio: l.navAudio,
+      };
+      final confirmed = await showModernModalDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, refresh) {
+            final bytes = selected.fold<int>(
+              0,
+              (sum, t) => sum + (stats.bytesByType[t] ?? 0),
+            );
+            return ModernModalDialog(
+              title: l.settingsOnlineCacheClearBtn,
+              subtitle: l.cacheClearEstimate(_formatBytes(bytes)),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l.cacheClearScope),
+                  for (final e in labels.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Checkbox(
+                        key: ValueKey('clear_cache_${e.key.name}'),
+                        checked: selected.contains(e.key),
+                        content: Text(
+                          '${e.value}  ·  ${_formatBytes(stats.bytesByType[e.key] ?? 0)}',
+                        ),
+                        onChanged: (v) => refresh(() {
+                          if (v == true) {
+                            selected.add(e.key);
+                          } else {
+                            selected.remove(e.key);
+                          }
+                        }),
+                      ),
+                    ),
+                ],
+              ),
+              actions: [
+                ModernPillButton(
+                  label: l.cancel,
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                ),
+                ModernPillButton(
+                  key: const Key('confirm_cache_clear'),
+                  label: l.clear,
+                  variant: ModernButtonVariant.danger,
+                  onPressed: selected.isEmpty
+                      ? null
+                      : () => Navigator.of(ctx).pop(true),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      setState(() => _clearingOnlineCache = true);
+      final cleared = await ref
+          .read(onlineOfflineDownloadProvider.notifier)
+          .clearTypes(selected);
+      if (mounted) {
+        showModernToast(
+          context,
+          title: l.settingsOnlineCacheTitle,
+          message: cleared
+              ? l.settingsOnlineCacheClearedMsg
+              : l.cacheClearActive,
+          severity: cleared
+              ? ModernToastSeverity.success
+              : ModernToastSeverity.warning,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        showModernToast(
+          context,
+          title: l.settingsOnlineCacheTitle,
+          message: l.cacheClearError,
+          severity: ModernToastSeverity.error,
+        );
+      }
+    } finally {
+      if (mounted && _clearingOnlineCache) {
+        setState(() => _clearingOnlineCache = false);
+        await _refreshOnlineCacheStats();
+      }
+    }
   }
 
   Future<void> _refreshOnlineCacheStats() async {
@@ -1363,32 +1469,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             compact: true,
             loading: _clearingOnlineCache,
             variant: ModernButtonVariant.subtleDanger,
-            onPressed: _clearingOnlineCache
-                ? null
-                : () async {
-                    setState(() => _clearingOnlineCache = true);
-                    try {
-                      ref.invalidate(onlineOfflineDownloadProvider);
-                      await ref
-                          .read(onlineOfflineCacheServiceProvider)
-                          .clearAll();
-                      if (!mounted) return;
-                      ref.invalidate(downloadCenterProvider);
-                      ref.invalidate(downloadStorageProvider);
-                      await _refreshOnlineCacheStats();
-                      if (!mounted) return;
-                      showModernToast(
-                        context,
-                        title: l10n.settingsOnlineCacheTitle,
-                        message: l10n.settingsOnlineCacheClearedMsg,
-                        severity: ModernToastSeverity.success,
-                      );
-                    } finally {
-                      if (mounted) {
-                        setState(() => _clearingOnlineCache = false);
-                      }
-                    }
-                  },
+            onPressed: _clearingOnlineCache ? null : _chooseCacheToClear,
           ),
         ),
         const _SoftInsetDivider(),

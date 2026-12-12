@@ -639,7 +639,7 @@ class _RecentOnlineCardState extends State<_RecentOnlineCard> {
                   fit: StackFit.expand,
                   children: [
                     OnlineCoverImage(
-                      url: p.coverUrl,
+                      url: src?.enabled == true ? p.coverUrl : null,
                       headers: src == null
                           ? const {}
                           : {

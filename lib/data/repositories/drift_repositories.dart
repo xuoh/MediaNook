@@ -23,6 +23,7 @@ import '../database/app_database.dart';
 import '../database/video_playlist.dart';
 import '../storage/online_rule_secrets.dart';
 import '../storage/secret_cipher.dart';
+import 'continue_history.dart';
 
 MediaSource _mapSource(MediaSourcesTableData row) => MediaSource(
       uuid: row.uuid,
@@ -743,17 +744,7 @@ class DriftMediaLibraryRepository implements MediaLibraryRepository {
   Future<void> updateItemShelfStatus(
     String mediaItemUuid,
     ShelfStatus status,
-  ) async {
-    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    await (_db.update(_db.mediaItemsTable)
-          ..where((t) => t.uuid.equals(mediaItemUuid)))
-        .write(
-      MediaItemsTableCompanion(
-        shelfStatus: Value(status.value),
-        updatedAt: Value(nowMs),
-      ),
-    );
-  }
+  ) => batchUpdateShelfStatus([mediaItemUuid], status);
 
   @override
   Future<void> batchUpdateShelfStatus(
@@ -761,15 +752,21 @@ class DriftMediaLibraryRepository implements MediaLibraryRepository {
     ShelfStatus status,
   ) async {
     if (mediaItemUuids.isEmpty) return;
-    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    await (_db.update(_db.mediaItemsTable)
-          ..where((t) => t.uuid.isIn(mediaItemUuids)))
-        .write(
-      MediaItemsTableCompanion(
-        shelfStatus: Value(status.value),
-        updatedAt: Value(nowMs),
-      ),
-    );
+    final now = DateTime.now().toUtc();
+    await _db.transaction(() async {
+      for (final ids in mediaItemUuids.slices(500)) {
+        await (_db.update(
+          _db.mediaItemsTable,
+        )..where((t) => t.uuid.isIn(ids))).write(
+          MediaItemsTableCompanion(
+            shelfStatus: Value(status.value),
+            updatedAt: Value(now.millisecondsSinceEpoch),
+          ),
+        );
+        await ContinueHistory(_db)
+            .markCompleted(ids, status == ShelfStatus.completed, now);
+      }
+    });
   }
 
   @override

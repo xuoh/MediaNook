@@ -7790,7 +7790,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsOnlineCacheTitle.
   ///
   /// In zh, this message translates to:
-  /// **'在线图书 / 漫画离线缓存'**
+  /// **'在线媒体离线缓存与下载任务'**
   String get settingsOnlineCacheTitle;
 
   /// No description provided for @settingsOnlineCacheSummary.
@@ -7808,7 +7808,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsOnlineCacheClearedMsg.
   ///
   /// In zh, this message translates to:
-  /// **'已清空所有在线图书与漫画离线缓存'**
+  /// **'已清理所选类型的缓存和下载任务'**
   String get settingsOnlineCacheClearedMsg;
 
   /// No description provided for @webDavSectionTitle.
@@ -9502,6 +9502,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'季集编号与现有分集重复，请修改季号或起始集号。'**
   String get organizeOverlap;
+
+  /// No description provided for @cacheClearScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'将删除所选类型的离线文件和下载任务，保留收藏和进度。清理后需重新下载。'**
+  String get cacheClearScope;
+
+  /// No description provided for @cacheClearEstimate.
+  ///
+  /// In zh, this message translates to:
+  /// **'预计释放 {size}'**
+  String cacheClearEstimate(String size);
+
+  /// No description provided for @cacheClearActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选类型仍有下载任务正在运行，请先暂停。'**
+  String get cacheClearActive;
+
+  /// No description provided for @cacheClearError.
+  ///
+  /// In zh, this message translates to:
+  /// **'部分文件未能清理，请关闭正在使用的文件后重试。'**
+  String get cacheClearError;
+
+  /// No description provided for @dlOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'离线打开'**
+  String get dlOpen;
+
+  /// No description provided for @dlUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此内容未完整下载，请联网后重试。'**
+  String get dlUnavailable;
+
+  /// No description provided for @dlOfflineOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前仅显示已下载的内容'**
+  String get dlOfflineOnly;
 }
 
 class _AppLocalizationsDelegate

@@ -4500,7 +4500,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Offline cache cleared for this title';
 
   @override
-  String get settingsOnlineCacheTitle => 'Online Book & Comic Offline Cache';
+  String get settingsOnlineCacheTitle => 'Offline media and download tasks';
 
   @override
   String settingsOnlineCacheSummary(int books, int comics, String size) {
@@ -4512,7 +4512,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsOnlineCacheClearedMsg =>
-      'Cleared all offline online book & comic caches';
+      'Cleared cached files and download tasks for the selected media types.';
 
   @override
   String get webDavSectionTitle => 'WebDAV Cloud Sync';
@@ -5476,4 +5476,31 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get organizeOverlap =>
       'These episode numbers are already in use. Change the season or the starting episode.';
+
+  @override
+  String get cacheClearScope =>
+      'Delete offline files and download tasks for the selected types. Favorites and progress will be kept. Files will need to be downloaded again.';
+
+  @override
+  String cacheClearEstimate(String size) {
+    return 'Estimated space to free: $size';
+  }
+
+  @override
+  String get cacheClearActive =>
+      'Pause active downloads of the selected types first.';
+
+  @override
+  String get cacheClearError =>
+      'Some files could not be cleared. Close any files in use and try again.';
+
+  @override
+  String get dlOpen => 'Open offline';
+
+  @override
+  String get dlUnavailable =>
+      'This item is not fully downloaded. Reconnect to retry.';
+
+  @override
+  String get dlOfflineOnly => 'Showing downloaded chapters only';
 }

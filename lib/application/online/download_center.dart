@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +7,7 @@ import '../../domain/datasources/online_offline_cache_service.dart';
 import '../../domain/entities/download_task.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/online_source_entities.dart';
+import '../../domain/entities/online_reading_progress.dart';
 import '../providers/app_providers.dart';
 
 typedef DownloadRecord = ({DownloadTask task, Set<String> cached});
@@ -26,6 +28,7 @@ final downloadStorageProvider = FutureProvider.autoDispose((ref) async {
 class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
   final _writes = <String, Future<void>>{};
   final _changed = <String>{};
+  final _unrequested = <String, ({Set<String> urls, DownloadStatus status})>{};
   late OnlineOfflineCacheService cache;
 
   @override
@@ -58,12 +61,86 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
     }
   }
 
+  /// Build a local-only directory without retaining source credentials. Old
+  /// downloads may have only a reading checkpoint and no selection journal.
+  Future<OnlineWorkDetail?> offlineDetail({
+    required String sourceUuid,
+    required String detailUrl,
+    required MediaType mediaType,
+    OnlineReadingProgress? progress,
+  }) async {
+    final key = '$sourceUuid::$detailUrl';
+    final saved = state[key]?.task ?? await cache.loadTask(key);
+    if (!ref.mounted) return null;
+    if (saved != null && saved.mediaType != mediaType) return null;
+    final chapters = {
+      for (final c in saved?.chapters ?? const <OnlineChapter>[]) c.url: c,
+    };
+    if (progress != null &&
+        progress.chapterKey.isNotEmpty &&
+        progress.workKey == detailUrl &&
+        progress.sourceUuid == sourceUuid &&
+        progress.mediaType == mediaType &&
+        progress.chapterIndex >= 0) {
+      chapters.putIfAbsent(
+        progress.chapterKey,
+        () => OnlineChapter(
+          index: progress.chapterIndex,
+          url: progress.chapterKey,
+          title: progress.chapterTitle,
+        ),
+      );
+    }
+    if (chapters.isEmpty) return null;
+    final task = DownloadTask(
+      sourceUuid: sourceUuid,
+      detailUrl: detailUrl,
+      mediaType: mediaType,
+      title: saved?.title ?? progress!.workTitle,
+      chapters: chapters.values.toList(),
+      status: DownloadStatus.completed,
+    );
+    final valid = await _cached(task);
+    final available =
+        task.chapters
+            .where((c) => c.index >= 0 && valid.contains(c.url))
+            .toList()
+          ..sort((a, b) => a.index.compareTo(b.index));
+    if (available.isEmpty) return null;
+    // Comic totalPages is the number of images in one chapter.
+    final previousCount = mediaType == MediaType.comic
+        ? 0
+        : progress?.totalPages ?? 0;
+    final total = task.chapters.fold<int>(
+      math.max(saved?.totalChapters ?? 0, previousCount),
+      (n, c) => math.max(n, c.index + 1),
+    );
+    return OnlineWorkDetail(
+      source: OnlineRuleSource(
+        uuid: sourceUuid,
+        name: sourceUuid,
+        mediaType: mediaType,
+        baseUrl: '',
+        enabled: false,
+      ),
+      title: task.title,
+      detailUrl: detailUrl,
+      chapters: available,
+      offlineTotalChapters: total,
+    );
+  }
+
+  int _restoreGeneration = 0;
+
   Future<void> restore() async {
+    final generation = ++_restoreGeneration;
     final records = await cache.loadTasks();
     for (final task in records) {
-      if (!ref.mounted || _changed.contains(task.key)) continue;
+      if (!ref.mounted || generation != _restoreGeneration) return;
+      if (_changed.contains(task.key)) continue;
       final valid = await _cached(task);
-      if (!ref.mounted || _changed.contains(task.key)) continue;
+      if (!ref.mounted || generation != _restoreGeneration) return;
+      if (_changed.contains(task.key)) continue;
       _publish(task, valid);
     }
   }
@@ -105,6 +182,19 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
     await _serialize(key, () async {
       final old = state[key]?.task ?? await cache.loadTask(key);
       if (!ref.mounted) return;
+      final pending = old?.status;
+      if (old != null &&
+          (pending == DownloadStatus.paused ||
+              pending == DownloadStatus.stopped ||
+              pending == DownloadStatus.active)) {
+        _unrequested[key] = (
+          urls: old.chapters.map((c) => c.url).toSet()
+            ..removeAll(requested.map((c) => c.url)),
+          status: pending == DownloadStatus.stopped
+              ? DownloadStatus.stopped
+              : DownloadStatus.paused,
+        );
+      }
       final selection = {
         for (final c in old?.chapters ?? const <OnlineChapter>[]) c.url: c,
         for (final c in requested) c.url: c,
@@ -115,6 +205,10 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
         title: detail.title,
         mediaType: detail.source.mediaType,
         chapters: selection.values.toList(),
+        totalChapters: selection.values.fold<int>(
+          math.max(old?.totalChapters ?? 0, detail.totalChapters),
+          (n, c) => math.max(n, c.index + 1),
+        ),
         status: DownloadStatus.active,
       );
       state = {
@@ -130,10 +224,20 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
         if (!ref.mounted) return;
         final old = state[key];
         if (old == null) return;
-        final task = old.task.withStatus(status);
-        final valid = await _cached(task);
+        final valid = await _cached(old.task);
         if (!ref.mounted) return;
-        _publish(task, valid);
+        final pending = _unrequested.remove(key);
+        // A successful subset does not make the remaining paused chapters fail.
+        final keepPending =
+            status == DownloadStatus.completed &&
+            pending != null &&
+            old.task.chapters.every(
+              (c) => valid.contains(c.url) || pending.urls.contains(c.url),
+            );
+        _publish(
+          old.task.withStatus(keepPending ? pending.status : status),
+          valid,
+        );
         ref.invalidate(downloadStorageProvider);
         await cache.saveTask(state[key]!.task);
       });
@@ -148,6 +252,24 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
       return null;
     }
     return source;
+  }
+
+  Future<void> clearTypes(Set<MediaType> types) async {
+    await Future.wait(_writes.values.toList());
+    if (!ref.mounted) return;
+    await cache.clearTypes(types);
+    if (!ref.mounted) return;
+    ++_restoreGeneration;
+    final kept = Map.of(state);
+    kept.removeWhere((key, record) {
+      if (!types.contains(record.task.mediaType)) return false;
+      _changed.add(key);
+      _unrequested.remove(key);
+      return true;
+    });
+    state = kept;
+    ref.invalidate(downloadStorageProvider);
+    ref.invalidate(restoreDownloadsProvider);
   }
 
   Future<void> remove(String key, {Set<String>? only}) {
@@ -167,6 +289,7 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
             title: current.title,
             mediaType: current.mediaType,
             chapters: remaining,
+            totalChapters: current.totalChapters,
             status: current.status,
           );
           final valid = await _cached(next);

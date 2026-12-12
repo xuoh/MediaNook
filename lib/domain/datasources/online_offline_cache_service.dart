@@ -33,6 +33,7 @@ class OnlineOfflineCacheStats {
     this.cachedVideoEpisodes = 0,
     this.cachedAudioTracks = 0,
     this.totalBytes = 0,
+    this.bytesByType = const {},
   });
 
   final int cachedBookChapters;
@@ -41,6 +42,7 @@ class OnlineOfflineCacheStats {
   final int cachedVideoEpisodes;
   final int cachedAudioTracks;
   final int totalBytes;
+  final Map<MediaType, int> bytesByType;
 
   int get totalCachedUnits =>
       cachedBookChapters +
@@ -150,5 +152,6 @@ abstract interface class OnlineOfflineCacheService {
     required bool isComic,
   });
 
+  Future<void> clearTypes(Set<MediaType> types);
   Future<void> clearAll();
 }

@@ -131,6 +131,7 @@ class AudioQueueTrack {
     this.onlineSourceUuid,
     this.onlineChapterUrl,
     this.onlineWorkKey,
+    this.offlineTotalChapters,
   });
 
   final String mediaItemUuid;
@@ -163,6 +164,7 @@ class AudioQueueTrack {
   /// Stable work identity (typically the online detail URL) used to persist
   /// independent online playback progress.
   final String? onlineWorkKey;
+  final int? offlineTotalChapters;
 
   bool get isOnline =>
       (streamUrl != null && streamUrl!.trim().isNotEmpty) ||

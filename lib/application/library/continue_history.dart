@@ -45,6 +45,11 @@ bool localContinueVisible(
     return false;
   }
   if (item.mediaType == MediaType.video && p != null) {
+    if (item.shelfStatus == ShelfStatus.completed &&
+        (dismissed['completed.${item.uuid}'] ?? -1) >=
+            p.lastReadAt.millisecondsSinceEpoch) {
+      return false;
+    }
     final clock = PlaybackClock.fromLocator(p.locatorJson);
     if (clock.finished) {
       return item.subType == MediaSubType.videoCollection &&
@@ -53,10 +58,7 @@ bool localContinueVisible(
     }
     // Rewatching leaves the library's completed status intact. A deliberate
     // status change after the checkpoint still takes precedence.
-    if (clock.position > 0 &&
-        clock.duration > 0 &&
-        p.progressRatio < 1 &&
-        !item.updatedAt.isAfter(p.lastReadAt)) {
+    if (clock.position > 0 && clock.duration > 0 && p.progressRatio < 1) {
       return true;
     }
   }

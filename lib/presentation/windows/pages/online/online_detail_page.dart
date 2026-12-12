@@ -6,6 +6,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../application/audio_player/audio_playback_controller.dart';
+import '../../../../application/online/download_center.dart';
 import '../../../../application/online/online_download_controller.dart';
 import '../../../../application/online/online_work_aggregator.dart';
 import '../../../../application/providers/app_providers.dart';
@@ -37,7 +38,11 @@ int? onlineResumeChapterIndex(
   if (p.chapterKey.isNotEmpty) {
     final idx = detail.chapters.indexWhere((c) => c.url == p.chapterKey);
     if (idx >= 0) return idx;
-    if (!allowStaleIndex) return null;
+    if (!allowStaleIndex || detail.isOffline) return null;
+  }
+  if (detail.isOffline) {
+    final idx = detail.chapters.indexWhere((c) => c.index == p.chapterIndex);
+    return idx < 0 ? null : idx;
   }
   if (p.chapterIndex >= 0 && p.chapterIndex < detail.chapters.length) {
     return p.chapterIndex;
@@ -61,17 +66,20 @@ Future<void> _recordInitialOnlineVisit(
           workKey: detail.detailUrl,
           mediaType: detail.source.mediaType,
           workTitle: detail.title,
-          coverUrl: detail.coverUrl ?? item.coverUrl,
+          coverUrl: detail.isOffline ? null : detail.coverUrl ?? item.coverUrl,
           author: detail.author ?? item.author,
           chapterKey: ch.url,
           chapterTitle: ch.title,
-          chapterIndex: safeIdx,
+          chapterIndex: detail.originalIndex(safeIdx),
           pageIndex: prev?.pageIndex ?? 0,
-          totalPages: detail.chapters.length,
+          totalPages: detail.totalChapters,
           scrollFraction: prev?.scrollFraction ?? 0.0,
           progressRatio:
               prev?.progressRatio ??
-              (safeIdx / detail.chapters.length).clamp(0.0, 1.0),
+              (detail.originalIndex(safeIdx) / detail.totalChapters).clamp(
+                0.0,
+                1.0,
+              ),
           positionMs: prev?.positionMs ?? 0,
           durationMs: prev?.durationMs ?? 0,
           locatorJson: prev?.locatorJson,
@@ -94,7 +102,7 @@ Future<void> openOnlineChapter({
   final saved =
       progress != null &&
           (progress.chapterKey.isEmpty
-              ? progress.chapterIndex == safeIdx
+              ? progress.chapterIndex == detail.originalIndex(safeIdx)
               : progress.chapterKey == chapter.url)
       ? progress
       : null;
@@ -157,7 +165,10 @@ Future<void> openOnlineChapter({
             badge: '${ch.index + 1}',
             onlineSource: detail.source,
             onlineChapter: ch,
-            onlineCoverUrl: detail.coverUrl ?? item.coverUrl,
+            offlineTotalChapters: detail.offlineTotalChapters,
+            onlineCoverUrl: detail.isOffline
+                ? null
+                : detail.coverUrl ?? item.coverUrl,
           ),
       ];
       await Navigator.of(context).push(
@@ -184,9 +195,13 @@ Future<void> openOnlineChapter({
             sourceRootPath: '',
             relativePath: '',
             title: ch.title,
-            artist: detail.author ?? detail.source.name,
+            artist:
+                detail.author ??
+                (detail.isOffline ? item.author ?? '' : detail.source.name),
             albumTitle: detail.title,
-            coverUrl: detail.coverUrl ?? item.coverUrl,
+            coverUrl: detail.isOffline
+                ? null
+                : detail.coverUrl ?? item.coverUrl,
             trackNumber: ch.index + 1,
             isLongAudio: true,
             httpHeaders: {
@@ -197,6 +212,7 @@ Future<void> openOnlineChapter({
             onlineSourceUuid: detail.source.uuid,
             onlineChapterUrl: ch.url,
             onlineWorkKey: detail.detailUrl,
+            offlineTotalChapters: detail.offlineTotalChapters,
           ),
       ];
       await ref
@@ -280,7 +296,7 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
     final seen = <String>{};
     void add(OnlineResultPair p) {
       final key = '${p.source.uuid}::${p.item.detailUrl}';
-      if (seen.add(key)) out.add(p);
+      if (p.source.enabled && seen.add(key)) out.add(p);
     }
 
     add((source: widget.source, item: widget.item));
@@ -318,47 +334,72 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
         .videoScraperSettings
         .httpProxy;
     try {
-      final fetched = await ref
-          .read(onlineSourceServiceProvider)
-          .fetchDetailAndToc(
-            source: src,
-            item: item,
-            httpProxy: proxy,
-          );
+      OnlineWorkDetail? remote;
+      Object? failure;
+      if (src.enabled) {
+        try {
+          remote = await ref
+              .read(onlineSourceServiceProvider)
+              .fetchDetailAndToc(source: src, item: item, httpProxy: proxy);
+        } catch (error) {
+          failure = error;
+        }
+      }
       if (gen != _loadGen || !mounted) return;
+      final workKey = remote?.detailUrl ?? item.detailUrl;
       OnlineReadingProgress? resume;
       try {
-        final progRepo = ref.read(onlineReadingProgressRepositoryProvider);
-        resume = await progRepo.getProgress(
-          sourceUuid: src.uuid,
-          workKey: fetched.detailUrl,
-        );
-        if (resume != null) {
-          final missingCover =
-              resume.coverUrl == null || resume.coverUrl!.trim().isEmpty;
-          final missingAuthor =
-              resume.author == null || resume.author!.trim().isEmpty;
-          if ((missingCover && (fetched.coverUrl?.trim().isNotEmpty ?? false)) ||
-              (missingAuthor && (fetched.author?.trim().isNotEmpty ?? false))) {
+        final repo = ref.read(onlineReadingProgressRepositoryProvider);
+        resume = await repo.getProgress(sourceUuid: src.uuid, workKey: workKey);
+        if (gen != _loadGen || !mounted) return;
+        if (resume != null && remote != null) {
+          final missingCover = resume.coverUrl?.trim().isEmpty ?? true;
+          final missingAuthor = resume.author?.trim().isEmpty ?? true;
+          if ((missingCover && (remote.coverUrl?.trim().isNotEmpty ?? false)) ||
+              (missingAuthor && (remote.author?.trim().isNotEmpty ?? false))) {
             unawaited(
-              progRepo.backfillMetadata(
+              repo.backfillMetadata(
                 sourceUuid: src.uuid,
-                workKey: fetched.detailUrl,
-                coverUrl: fetched.coverUrl,
-                author: fetched.author,
+                workKey: workKey,
+                coverUrl: remote.coverUrl,
+                author: remote.author,
               ),
             );
           }
         }
       } catch (_) {
-        resume = null;
+        // A missing checkpoint should not block an otherwise readable work.
       }
       if (gen != _loadGen || !mounted) return;
+      OnlineWorkDetail? local;
+      if (remote == null || remote.chapters.isEmpty) {
+        try {
+          local = await ref
+              .read(downloadCenterProvider.notifier)
+              .offlineDetail(
+                sourceUuid: src.uuid,
+                detailUrl: workKey,
+                mediaType: src.mediaType,
+                progress: resume,
+              );
+        } catch (_) {
+          // No readable local directory. Retain the original source error.
+        }
+      }
+      if (gen != _loadGen || !mounted) return;
+      final fetched = local ?? remote;
+      if (fetched == null) {
+        throw failure ?? AppLocalizations.of(context).dlUnavailable;
+      }
       setState(() {
         _detail = fetched;
+        _cachedChapterUrls = fetched.isOffline
+            ? fetched.chapters.map((c) => c.url).toSet()
+            : const {};
         _resumeProgress = resume;
         _loading = false;
       });
+      if (fetched.isOffline) return;
       unawaited(_refreshCachedChapterSet(fetched));
       unawaited(
         ref.read(onlineOfflineDownloadProvider.notifier).restoreFailures(fetched),
@@ -1433,7 +1474,7 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
       item: _activeItem,
       index: index,
       progress: _resumeProgress,
-      alternativeSources: _availableSources,
+      alternativeSources: detail.isOffline ? const [] : _availableSources,
     );
     if (mounted && identical(_detail, detail)) {
       await _reloadResume(detail.detailUrl);
@@ -1459,11 +1500,12 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
     final directCoverUrl = detail?.coverUrl?.trim().isNotEmpty == true
         ? detail!.coverUrl!.trim()
         : (_activeItem.coverUrl?.trim().isNotEmpty == true
-            ? _activeItem.coverUrl!.trim()
-            : null);
+              ? _activeItem.coverUrl!.trim()
+              : null);
     OnlineRuleSource coverHeaderSource = _activeSource;
-    String? coverUrl = directCoverUrl;
-    if (coverUrl == null) {
+    final offline = detail?.isOffline == true || !_activeSource.enabled;
+    String? coverUrl = offline ? null : directCoverUrl;
+    if (!offline && coverUrl == null) {
       for (final alt in _availableSources) {
         final altCover = alt.item.coverUrl?.trim();
         if (altCover != null && altCover.isNotEmpty) {
@@ -1706,7 +1748,8 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
                                             category: category,
                                           ),
                                         ),
-                                        if (_detail != null &&
+                                        if (!offline &&
+                                            _detail != null &&
                                             allChapters.isNotEmpty) ...[
                                           if (download != null &&
                                               download.isRunning) ...[
@@ -1768,7 +1811,7 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
                                                   ),
                                             ),
                                         ],
-                                        ModernPillButton(
+                                        if (!offline) ModernPillButton(
                                           key: const Key(
                                             'online_detail_switch_source_btn',
                                           ),
@@ -1799,7 +1842,7 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
                   ),
 
                   // ---- Quick Inline Multi-Source Switcher Strip ----
-                  if (_availableSources.length > 1) ...[
+                  if (!offline && _availableSources.length > 1) ...[
                     const SizedBox(height: 16),
                     Container(
                       key: const Key('online_detail_source_strip'),
@@ -1897,7 +1940,16 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
 
                   const SizedBox(height: 24),
 
-                  if (detail != null &&
+                  if (detail?.isOffline == true)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        l10n.dlOfflineOnly,
+                        style: TextStyle(color: pal.textSecondary),
+                      ),
+                    ),
+                  if (!offline &&
+                      detail != null &&
                       failedChapters.isNotEmpty &&
                       download?.isRunning != true) ...[
                     Wrap(
@@ -2096,8 +2148,8 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
                           chapter: ch,
                           isCached: isCached,
                           cacheTooltip: l10n.odOfflineCacheThisTooltip,
-                          onTap: () => _openChapterAt(ch.index),
-                          onCacheOne: _detail == null
+                          onTap: () => _openChapterAt(allChapters.indexOf(ch)),
+                          onCacheOne: offline || _detail == null
                               ? null
                               : () => unawaited(
                                     _startOfflineDownload(

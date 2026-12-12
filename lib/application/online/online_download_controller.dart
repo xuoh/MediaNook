@@ -91,6 +91,7 @@ class OnlineOfflineDownloadController
     extends Notifier<Map<String, OnlineOfflineDownloadProgress>> {
   final Map<String, _CancelFlag> _cancelFlags = {};
   final _transferring = <_CancelFlag>{};
+  final _clearing = <MediaType>{};
 
   // "Resume all" must not start an unbounded number of requests. Each
   // admitted work also limits its own chapter and image workers.
@@ -200,6 +201,15 @@ class OnlineOfflineDownloadController
 
     final mediaType = detail.source.mediaType;
     final isComic = mediaType == MediaType.comic;
+    if (_clearing.contains(mediaType)) {
+      return OnlineOfflineDownloadProgress(
+        workKey: key,
+        workTitle: detail.title,
+        mediaType: mediaType,
+        isComic: isComic,
+        isCancelled: true,
+      );
+    }
     final flag = _CancelFlag();
     final diskCache = ref.read(onlineOfflineCacheServiceProvider);
     final memCache = ref.read(onlineChapterCacheProvider);
@@ -489,6 +499,27 @@ class OnlineOfflineDownloadController
       }
     }
     return finished;
+  }
+
+  Future<bool> clearTypes(Set<MediaType> types) async {
+    if (_clearing.isNotEmpty ||
+        state.values.any(
+          (job) => job.isRunning && types.contains(job.mediaType),
+        )) {
+      return false;
+    }
+    _clearing.addAll(types);
+    try {
+      await ref.read(downloadCenterProvider.notifier).clearTypes(types);
+      if (ref.mounted) {
+        state = Map.of(state)
+          ..removeWhere((_, j) => types.contains(j.mediaType));
+        ref.invalidate(onlineChapterCacheProvider);
+      }
+      return true;
+    } finally {
+      _clearing.clear();
+    }
   }
 
   Future<void> clearSelectedChapters({

@@ -3105,7 +3105,7 @@
     }
   },
   "odOfflineCacheClearedToast": "已清除该作品的离线缓存",
-  "settingsOnlineCacheTitle": "在线图书 / 漫画离线缓存",
+  "settingsOnlineCacheTitle": "在线媒体离线缓存与下载任务",
   "settingsOnlineCacheSummary": "已缓存 {books} 章图书 · {comics} 话漫画（{size}）",
   "@settingsOnlineCacheSummary": {
     "placeholders": {
@@ -3115,7 +3115,7 @@
     }
   },
   "settingsOnlineCacheClearBtn": "清理在线缓存",
-  "settingsOnlineCacheClearedMsg": "已清空所有在线图书与漫画离线缓存",
+  "settingsOnlineCacheClearedMsg": "已清理所选类型的缓存和下载任务",
   "webDavSectionTitle": "WebDAV 云同步",
   "webDavSectionSubtitle": "通过坚果云、Nextcloud、Alist 等标准 WebDAV 自动合并阅读进度、书签高亮与在线收藏（密码经 DPAPI 加密，不上传任何密钥）",
   "webDavEnableLabel": "启用 WebDAV 同步",
@@ -3594,5 +3594,19 @@
   "dlWaiting": "等待中",
   "dlStop": "停止",
   "dlOffline": "当前无法读取任务，请检查缓存目录。",
-  "organizeOverlap": "季集编号与现有分集重复，请修改季号或起始集号。"
+  "organizeOverlap": "季集编号与现有分集重复，请修改季号或起始集号。",
+  "cacheClearScope": "将删除所选类型的离线文件和下载任务，保留收藏和进度。清理后需重新下载。",
+  "cacheClearEstimate": "预计释放 {size}",
+  "cacheClearActive": "所选类型仍有下载任务正在运行，请先暂停。",
+  "cacheClearError": "部分文件未能清理，请关闭正在使用的文件后重试。",
+  "dlOpen": "离线打开",
+  "dlUnavailable": "此内容未完整下载，请联网后重试。",
+  "dlOfflineOnly": "当前仅显示已下载的内容",
+  "@cacheClearEstimate": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  }
 }

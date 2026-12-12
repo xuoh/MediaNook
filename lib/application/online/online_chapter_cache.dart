@@ -102,6 +102,7 @@ class OnlineChapterPrefetchCache {
           return onDisk;
         }
       }
+      if (!source.enabled) throw StateError('Offline chapter unavailable');
       final content = await service.fetchBookChapter(
         source: source,
         chapter: chapter,
@@ -185,6 +186,7 @@ class OnlineChapterPrefetchCache {
           return onDisk;
         }
       }
+      if (!source.enabled) throw StateError('Offline chapter unavailable');
       final pages = await service.fetchComicPages(
         source: source,
         chapter: chapter,
@@ -215,6 +217,7 @@ class OnlineChapterPrefetchCache {
         chapter: chapter,
         httpProxy: httpProxy,
       );
+      if (!source.enabled) return pages;
       final count = warmOpeningImages < pages.imageUrls.length
           ? warmOpeningImages
           : pages.imageUrls.length;
@@ -246,6 +249,7 @@ class OnlineChapterPrefetchCache {
     required Map<String, String> headers,
     String? httpProxy,
     bool forceRefresh = false,
+    bool offlineOnly = false,
   }) async {
     if (!forceRefresh) {
       final cached = _imageCache.remove(url);
@@ -267,6 +271,7 @@ class OnlineChapterPrefetchCache {
           return onDisk;
         }
       }
+      if (offlineOnly) return null;
       try {
         final bytes = await service.fetchImageBytes(
           url: url,

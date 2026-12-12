@@ -2928,7 +2928,30 @@ class MediaLibraryScanner implements LibraryScanService {
         for (final entry in grouping!.files.entries)
           if (entry.value.series == change.series) entry.key,
     };
+    // Preload all chapters belonging to existing items of this source in one query.
+
+    final chaptersByItem = <String, List<MediaChaptersTableData>>{};
+    Future<void> loadChapters(List<String> existingItemIds) async {
+      for (final slice in existingItemIds.slices(500)) {
+        final chRows = await (_db.select(
+          _db.mediaChaptersTable,
+        )..where((t) => t.mediaItemUuid.isIn(slice))).get();
+        for (final ch in chRows) {
+          chaptersByItem.putIfAbsent(ch.mediaItemUuid, () => []).add(ch);
+        }
+      }
+    }
+
+    await loadChapters([for (final r in initialExisting) r.uuid]);
     if (change != null) grouping!.edit(change, walk.items);
+    if (grouping != null && walk.failedDirs.isEmpty && change?.lock != false) {
+      await grouping.reconcilePaths(
+        _fileSource,
+        source.rootPath,
+        walk.items,
+        chaptersByItem.values.expand((v) => v),
+      );
+    }
     final grouped = grouping?.apply(walk.items) ?? walk.items;
     final nonExcludedDiscovered = [
       for (final node in grouped)
@@ -2957,21 +2980,10 @@ class MediaLibraryScanner implements LibraryScanService {
       existing: existingItems,
       discovered: dedup.filteredItems,
       failedDirs: [...walk.failedDirs, ...incompleteSeries],
+      renamed: grouping?.renamed ?? const {},
     );
 
-    // Preload all chapters belonging to existing items of this source in one query.
-    final existingItemIds = [for (final r in existingItems) r.uuid];
-    final chaptersByItem = <String, List<MediaChaptersTableData>>{};
-    if (existingItemIds.isNotEmpty) {
-      for (final slice in existingItemIds.slices(500)) {
-        final chRows = await (_db.select(_db.mediaChaptersTable)
-              ..where((t) => t.mediaItemUuid.isIn(slice)))
-            .get();
-        for (final ch in chRows) {
-          chaptersByItem.putIfAbsent(ch.mediaItemUuid, () => []).add(ch);
-        }
-      }
-    }
+    await loadChapters([for (final r in dedup.rehomedRows) r.uuid]);
 
     var updatedCount = 0;
     final coverQueue = <_CoverWorkItem>[];
@@ -3136,6 +3148,7 @@ class MediaLibraryScanner implements LibraryScanService {
         final chPlan = planChapterScan(
           existing: chaptersByItem[itemUuid] ?? const [],
           discovered: node.chapters,
+          renamed: grouping?.renamed ?? const {},
           failedDirs: walk.failedDirs,
         );
         chaptersToSoftDelete.addAll(chPlan.softDeleteChapterUuids);
@@ -3276,7 +3289,10 @@ class MediaLibraryScanner implements LibraryScanService {
     }
 
     // 1. Commit all index mutations atomically in a single Drift batch transaction!
-    final hasDbWrites = change != null || itemsToInsert.isNotEmpty ||
+    final hasDbWrites =
+        change != null ||
+        grouping?.dirty == true ||
+        itemsToInsert.isNotEmpty ||
         itemsToUpdate.isNotEmpty ||
         plan.softDeleteItemUuids.isNotEmpty ||
         chaptersToInsert.isNotEmpty ||
@@ -3285,7 +3301,8 @@ class MediaLibraryScanner implements LibraryScanService {
 
     if (hasDbWrites) {
       await _db.transaction(() async {
-        if (change != null && (change.lock || change.reset)) {
+        if (grouping?.dirty == true ||
+            (change != null && (change.lock || change.reset))) {
           await grouping!.save(_db, nowMs);
         }
         await split.captureWorkProgress(_db);

@@ -11,6 +11,7 @@ class DownloadTask {
     required this.mediaType,
     required this.chapters,
     required this.status,
+    this.totalChapters,
   });
   final String sourceUuid;
   final String detailUrl;
@@ -18,6 +19,7 @@ class DownloadTask {
   final MediaType mediaType;
   final List<OnlineChapter> chapters;
   final DownloadStatus status;
+  final int? totalChapters;
 
   String get key => '$sourceUuid::$detailUrl';
 
@@ -28,6 +30,7 @@ class DownloadTask {
     mediaType: mediaType,
     chapters: chapters,
     status: status,
+    totalChapters: totalChapters,
   );
 
   OnlineWorkDetail detail(OnlineRuleSource source) => OnlineWorkDetail(
@@ -43,6 +46,7 @@ class DownloadTask {
     'title': title,
     'mediaType': mediaType.value,
     'status': status.name,
+    if (totalChapters != null) 'totalChapters': totalChapters,
     'chapters': [
       for (final c in chapters)
         {'url': c.url, 'index': c.index, 'title': c.title},
@@ -53,6 +57,7 @@ class DownloadTask {
     detailUrl: json['detailUrl'] as String,
     title: json['title'] as String,
     mediaType: MediaType.fromValue(json['mediaType'] as String),
+    totalChapters: json['totalChapters'] as int?,
     status: DownloadStatus.values.byName(json['status'] as String),
     chapters: [
       for (final c in json['chapters'] as List)

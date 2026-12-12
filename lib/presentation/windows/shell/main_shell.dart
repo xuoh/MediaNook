@@ -19,6 +19,7 @@ import '../../../application/library/continue_history.dart';
 import '../../../application/library/home_dashboard_provider.dart';
 import '../../../application/library/library_controller.dart';
 import '../../../application/providers/app_providers.dart';
+import '../../../application/online/download_center.dart';
 import '../../../application/online/online_download_controller.dart';
 import '../pages/online/download_center_page.dart';
 import '../../../application/sources/sources_controller.dart';
@@ -1345,6 +1346,46 @@ class MainShellState extends ConsumerState<MainShell> {
     final originTab = _activeTab;
     final l10n = AppLocalizations.of(context);
     try {
+      final finished =
+          progress.mediaType == MediaType.video &&
+          PlaybackClock(progress.positionMs, progress.durationMs).finished;
+      OnlineWorkDetail? local;
+      try {
+        local = await ref
+            .read(downloadCenterProvider.notifier)
+            .offlineDetail(
+              sourceUuid: progress.sourceUuid,
+              detailUrl: progress.workKey,
+              mediaType: progress.mediaType,
+              progress: progress,
+            );
+      } catch (_) {
+        // The download store is optional. The active source can still resume.
+      }
+      if (!mounted ||
+          _activeTab != originTab ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (local != null) {
+        final saved = onlineResumeChapterIndex(local, progress);
+        final next = finished && progress.chapterIndex + 1 < local.totalChapters
+            ? local.chapters.indexWhere(
+                (c) => c.index == progress.chapterIndex + 1,
+              )
+            : saved;
+        if (next != null && next >= 0) {
+          await openOnlineChapter(
+            context: context,
+            ref: ref,
+            detail: local,
+            item: progress.toSearchResult(sourceName: ''),
+            index: next,
+            progress: progress,
+          );
+          return;
+        }
+      }
       final source = await ref
           .read(onlineSourceRepositoryProvider)
           .getByUuid(progress.sourceUuid);
@@ -1381,9 +1422,7 @@ class MainShellState extends ConsumerState<MainShell> {
         ref: ref,
         detail: detail,
         item: item,
-        index: progress.mediaType == MediaType.video &&
-                PlaybackClock(progress.positionMs, progress.durationMs).finished &&
-                chapter + 1 < detail.chapters.length
+        index: finished && chapter + 1 < detail.chapters.length
             ? chapter + 1
             : chapter,
         progress: progress,

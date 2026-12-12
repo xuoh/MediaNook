@@ -4393,7 +4393,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get odOfflineCacheClearedToast => '已清除该作品的离线缓存';
 
   @override
-  String get settingsOnlineCacheTitle => '在线图书 / 漫画离线缓存';
+  String get settingsOnlineCacheTitle => '在线媒体离线缓存与下载任务';
 
   @override
   String settingsOnlineCacheSummary(int books, int comics, String size) {
@@ -4404,7 +4404,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsOnlineCacheClearBtn => '清理在线缓存';
 
   @override
-  String get settingsOnlineCacheClearedMsg => '已清空所有在线图书与漫画离线缓存';
+  String get settingsOnlineCacheClearedMsg => '已清理所选类型的缓存和下载任务';
 
   @override
   String get webDavSectionTitle => 'WebDAV 云同步';
@@ -5332,4 +5332,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get organizeOverlap => '季集编号与现有分集重复，请修改季号或起始集号。';
+
+  @override
+  String get cacheClearScope => '将删除所选类型的离线文件和下载任务，保留收藏和进度。清理后需重新下载。';
+
+  @override
+  String cacheClearEstimate(String size) {
+    return '预计释放 $size';
+  }
+
+  @override
+  String get cacheClearActive => '所选类型仍有下载任务正在运行，请先暂停。';
+
+  @override
+  String get cacheClearError => '部分文件未能清理，请关闭正在使用的文件后重试。';
+
+  @override
+  String get dlOpen => '离线打开';
+
+  @override
+  String get dlUnavailable => '此内容未完整下载，请联网后重试。';
+
+  @override
+  String get dlOfflineOnly => '当前仅显示已下载的内容';
 }

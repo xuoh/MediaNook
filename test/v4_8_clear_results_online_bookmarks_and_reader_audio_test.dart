@@ -25,6 +25,52 @@ import 'package:media_nook/presentation/windows/pages/online/online_comic_reader
 import 'package:media_nook/presentation/windows/pages/online/online_discover_page.dart';
 import 'package:media_nook/presentation/windows/widgets/reader_floating_audio_widget.dart';
 
+import 'package:media_nook/domain/datasources/online_offline_cache_service.dart';
+import 'package:media_nook/domain/entities/download_task.dart';
+import 'package:media_nook/presentation/windows/pages/online/download_center_page.dart';
+import 'package:media_nook/presentation/windows/pages/online/online_detail_page.dart';
+
+class _OfflineStore implements OnlineOfflineCacheService {
+  static const task = DownloadTask(
+    sourceUuid: 'offline',
+    detailUrl: 'work',
+    title: 'Sample',
+    mediaType: MediaType.book,
+    status: DownloadStatus.completed,
+    totalChapters: 12,
+    chapters: [
+      OnlineChapter(index: 7, title: 'Eight', url: 'c8'),
+      OnlineChapter(index: 2, title: 'Three', url: 'c3'),
+      OnlineChapter(index: 4, title: 'Missing', url: 'c5'),
+    ],
+  );
+  @override
+  Future<DownloadTask?> loadTask(String key) async =>
+      key == task.key ? task : null;
+  @override
+  Future<List<DownloadTask>> loadTasks() async => [task];
+  @override
+  Future<Set<String>> listCachedBookChapterUrls({
+    required String sourceUuid,
+    required List<String> candidateUrls,
+  }) async => candidateUrls.toSet().intersection({'c8', 'c3'});
+  @override
+  Future<OnlineBookChapterContent?> readBookChapter({
+    required String sourceUuid,
+    required String chapterUrl,
+  }) async => OnlineBookChapterContent(
+    title: chapterUrl,
+    paragraphs: const ['Sample text.'],
+  );
+  @override
+  Future<int?> freeBytes() async => null;
+  @override
+  Future<OnlineOfflineCacheStats> getStats() async =>
+      const OnlineOfflineCacheStats(cachedBookChapters: 2);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// Valid 1x1 transparent PNG bytes for online comic page widget tests.
 final Uint8List _kTinyPng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -33,6 +79,9 @@ final Uint8List _kTinyPng = base64Decode(
 class _FakeOnlineSvc implements OnlineSourceService {
   _FakeOnlineSvc({this.onSearch, this.chapters = const []});
   final List<OnlineChapter> chapters;
+  int tocRequests = 0;
+  int bookRequests = 0;
+  bool failToc = false;
 
   final Future<List<OnlineSearchResult>> Function(
     OnlineRuleSource source,
@@ -64,12 +113,16 @@ class _FakeOnlineSvc implements OnlineSourceService {
     required OnlineRuleSource source,
     required OnlineSearchResult item,
     String? httpProxy,
-  }) async => OnlineWorkDetail(
-    source: source,
-    title: item.title,
-    detailUrl: item.detailUrl,
-    chapters: chapters,
-  );
+  }) async {
+    tocRequests++;
+    if (failToc) throw StateError('offline');
+    return OnlineWorkDetail(
+      source: source,
+      title: item.title,
+      detailUrl: item.detailUrl,
+      chapters: chapters,
+    );
+  }
 
   @override
   Future<OnlineBookChapterContent> fetchBookChapter({
@@ -77,6 +130,7 @@ class _FakeOnlineSvc implements OnlineSourceService {
     required OnlineChapter chapter,
     String? httpProxy,
   }) async {
+    bookRequests++;
     return OnlineBookChapterContent(
       title: chapter.title,
       paragraphs: ['${chapter.title} 的示例正文第一段。', '${chapter.title} 的示例正文第二段。'],
@@ -226,6 +280,87 @@ void main() {
   setUpAll(() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   });
+
+  testWidgets('home, downloads and failed detail resume a verified sparse directory', (tester) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final network = _FakeOnlineSvc()..failToc = true;
+    final container = ProviderContainer(overrides: [
+      appDatabaseProvider.overrideWithValue(db),
+      onlineSourceServiceProvider.overrideWithValue(network),
+      onlineOfflineCacheServiceProvider.overrideWithValue(_OfflineStore()),
+    ]);
+    addTearDown(container.dispose);
+    final repository = container.read(onlineReadingProgressRepositoryProvider);
+    await repository.saveProgress(
+      sourceUuid: 'offline', workKey: 'work', mediaType: MediaType.book,
+      workTitle: 'Sample', chapterKey: 'c8', chapterTitle: 'Eight', chapterIndex: 7,
+      totalPages: 12, progressRatio: 0.6, locatorJson: '{"chapterIndex":7,"block":1,"offset":2}',
+    );
+    final progress = (await repository.getProgress(sourceUuid:'offline', workKey:'work'))!;
+    Future<void> checkReader() async {
+      await tester.pumpAndSettle();
+      final finder = find.byType(OnlineBookReaderPage);
+      final reader = tester.widget<OnlineBookReaderPage>(finder);
+      expect(reader.initialChapterIndex, 1);
+      expect(reader.detail.chapters.map((c)=>c.index), [2,7]);
+      expect(reader.detail.totalChapters, 12);
+      expect(reader.detail.isOffline, isTrue);
+      Navigator.of(tester.element(finder)).pop();
+      await tester.pumpAndSettle();
+      final after = await repository.getProgress(sourceUuid:'offline', workKey:'work');
+      expect(after!.chapterIndex, 7);
+      expect(after.totalPages, 12);
+      expect(after.chapterKey, 'c8');
+    }
+    await tester.pumpWidget(_wrapApp(container, const MainShell()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('home_continue_online_${progress.uuid}')));
+    await checkReader();
+    await tester.pumpWidget(_wrapApp(container, const DownloadCenterPage()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('download_open_offline::work')));
+    await checkReader();
+    expect(network.tocRequests, 0);
+
+      for (final enabled in [false, true]) {
+        await tester.pumpWidget(
+          _wrapApp(
+            container,
+            OnlineDetailPage(
+              key: ValueKey(enabled),
+              source: OnlineRuleSource(
+                uuid: 'offline',
+                name: 'Source',
+                mediaType: MediaType.book,
+                baseUrl: 'https://example.invalid',
+                enabled: enabled,
+              ),
+              item: progress.toSearchResult(sourceName: 'Source'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('当前仅显示已下载的内容'), findsOneWidget);
+        expect(
+          find.byKey(const Key('online_detail_offline_cache_btn')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('online_detail_switch_source_btn')),
+          findsNothing,
+        );
+        expect(network.tocRequests, enabled ? 1 : 0);
+        await tester.tap(find.byKey(const Key('online_detail_primary_cta')));
+        await checkReader();
+      }
+      expect(network.bookRequests, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets(
     'Ctrl+K opens an excerpt at its saved online chapter after TOC reordering',

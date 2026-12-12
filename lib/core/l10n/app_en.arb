@@ -2987,7 +2987,7 @@
     }
   },
   "odOfflineCacheClearedToast": "Offline cache cleared for this title",
-  "settingsOnlineCacheTitle": "Online Book & Comic Offline Cache",
+  "settingsOnlineCacheTitle": "Offline media and download tasks",
   "settingsOnlineCacheSummary": "{books} book chapters · {comics} comic chapters ({size})",
   "@settingsOnlineCacheSummary": {
     "placeholders": {
@@ -2997,7 +2997,7 @@
     }
   },
   "settingsOnlineCacheClearBtn": "Clear Cache",
-  "settingsOnlineCacheClearedMsg": "Cleared all offline online book & comic caches",
+  "settingsOnlineCacheClearedMsg": "Cleared cached files and download tasks for the selected media types.",
   "webDavSectionTitle": "WebDAV Cloud Sync",
   "webDavSectionSubtitle": "Merge reading progress, highlights, bookmarks, and online favorites via standard WebDAV (password DPAPI-protected, zero secrets uploaded)",
   "webDavEnableLabel": "Enable WebDAV Sync",
@@ -3476,5 +3476,19 @@
   "dlWaiting": "Waiting",
   "dlStop": "Stop",
   "dlOffline": "Check the cache directory and try again.",
-  "organizeOverlap": "These episode numbers are already in use. Change the season or the starting episode."
+  "organizeOverlap": "These episode numbers are already in use. Change the season or the starting episode.",
+  "cacheClearScope": "Delete offline files and download tasks for the selected types. Favorites and progress will be kept. Files will need to be downloaded again.",
+  "cacheClearEstimate": "Estimated space to free: {size}",
+  "cacheClearActive": "Pause active downloads of the selected types first.",
+  "cacheClearError": "Some files could not be cleared. Close any files in use and try again.",
+  "dlOpen": "Open offline",
+  "dlUnavailable": "This item is not fully downloaded. Reconnect to retry.",
+  "dlOfflineOnly": "Showing downloaded chapters only",
+  "@cacheClearEstimate": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  }
 }

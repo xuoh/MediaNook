@@ -903,6 +903,7 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
             final imgUrl = pages.imageUrls[pageIdx];
             final bytes = await cache.getOrFetchComicImage(
               url: imgUrl,
+              offlineOnly: detail.isOffline,
               headers: mergedHeaders,
               httpProxy: proxy,
             );
@@ -1041,11 +1042,13 @@ class _ComicReaderPageState extends ConsumerState<ComicReaderPage>
           author: detail.author,
           chapterKey: onlineCh.url,
           chapterTitle: onlineCh.title,
-          chapterIndex: idx,
+          chapterIndex: detail.originalIndex(idx),
           pageIndex: _currentPage,
           totalPages: session.pageCount,
           scrollFraction: scrollFraction,
-          progressRatio: overallRatio,
+          progressRatio: detail.isOffline
+              ? (detail.originalIndex(idx) + pageRatio) / detail.totalChapters
+              : overallRatio,
           locatorJson: locatorStr,
         );
       } catch (_) {}

@@ -13,6 +13,7 @@ import '../../../../domain/entities/online_source_entities.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/modern_ui.dart';
+import 'online_detail_page.dart';
 
 class DownloadCenterPage extends ConsumerStatefulWidget {
   const DownloadCenterPage({super.key});
@@ -130,6 +131,56 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
     }
   }
 
+  Future<void> _open(DownloadTask task, {String? chapterUrl}) async {
+    if (!busy.add(task.key)) return;
+    final l = AppLocalizations.of(context);
+    try {
+      final center = ref.read(downloadCenterProvider.notifier);
+      final progress = await ref
+          .read(onlineReadingProgressRepositoryProvider)
+          .getProgress(sourceUuid: task.sourceUuid, workKey: task.detailUrl);
+      if (!mounted) return;
+      final detail = await center.offlineDetail(
+        sourceUuid: task.sourceUuid,
+        detailUrl: task.detailUrl,
+        mediaType: task.mediaType,
+        progress: progress,
+      );
+      if (!mounted) return;
+      if (detail == null) throw StateError(l.dlUnavailable);
+      final index = chapterUrl == null
+          ? onlineResumeChapterIndex(detail, progress) ?? 0
+          : detail.chapters.indexWhere((c) => c.url == chapterUrl);
+      if (index < 0) throw StateError(l.dlUnavailable);
+      await openOnlineChapter(
+        context: context,
+        ref: ref,
+        detail: detail,
+        item: OnlineSearchResult(
+          sourceUuid: task.sourceUuid,
+          sourceName: '',
+          mediaType: task.mediaType,
+          title: task.title,
+          detailUrl: task.detailUrl,
+          author: progress?.author,
+        ),
+        index: index,
+        progress: progress,
+      );
+    } catch (_) {
+      if (mounted) {
+        showModernToast(
+          context,
+          title: task.title,
+          message: l.dlUnavailable,
+          severity: ModernToastSeverity.warning,
+        );
+      }
+    } finally {
+      busy.remove(task.key);
+    }
+  }
+
   void _details(DownloadRecord record) {
     final l = AppLocalizations.of(context);
     final task = record.task;
@@ -181,6 +232,15 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
                           ),
                         ),
                         const SizedBox(width: 12),
+                        if (status == l.dlCompleted)
+                          ModernIconButton(
+                            icon: AppIcons.play,
+                            tooltip: l.dlOpen,
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              unawaited(_open(task, chapterUrl: c.url));
+                            },
+                          ),
                         Text(
                           status,
                           style: TextStyle(
@@ -389,6 +449,14 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
       spacing: 6,
       runSpacing: 6,
       children: [
+        if (row.cached.isNotEmpty)
+          ModernPillButton(
+            key: ValueKey('download_open_${t.key}'),
+            icon: AppIcons.play,
+            label: l.dlOpen,
+            compact: true,
+            onPressed: () => _open(t),
+          ),
         ModernIconButton(
           icon: AppIcons.list,
           tooltip: l.dlDetails,
@@ -494,7 +562,7 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
       ),
       child: LayoutBuilder(
         builder: (_, c) {
-          final narrow = c.maxWidth < 500;
+          final narrow = c.maxWidth < 640;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

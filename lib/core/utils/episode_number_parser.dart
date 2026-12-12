@@ -1017,3 +1017,47 @@ List<ResolvedEpisodeSlot> resolveSeriesEpisodes({
 
   return out;
 }
+
+/// Reconcile online playlists without treating the first number (often a
+/// season or a year) as an episode. Keep the old position if ambiguous.
+int matchOnlineEpisode(
+  List<String> titles,
+  String previous,
+  int previousIndex,
+) {
+  if (titles.isEmpty) return 0;
+  final fallback = previousIndex.clamp(0, titles.length - 1);
+  final name = previous.trim().toLowerCase();
+  final exact = [
+    for (final (i, title) in titles.indexed)
+      if (name.isNotEmpty && title.trim().toLowerCase() == name) i,
+  ];
+  if (exact.length == 1) return exact.single;
+  ParsedEpisodeNumber parse(String title) {
+    final normalized = title.trim().replaceAll(
+      RegExp(r'\b(?:episode|ep|e)\s*(?=\d)', caseSensitive: false),
+      ' E',
+    );
+    final season = _seasonWord.firstMatch(normalized);
+    final seasonTag = season?.group(1) ?? season?.group(2);
+    return parseSeasonAndEpisode(
+      '${seasonTag == null ? "" : "S$seasonTag/"}$normalized.mp4',
+    );
+  }
+
+  final from = parse(previous);
+  if (from.episode == null) return fallback;
+  final matches = <int>[];
+  final withoutSeason = <int>[];
+  for (final (i, title) in titles.indexed) {
+    final to = parse(title);
+    if (to.episode != from.episode || from.isSpecial != to.isSpecial) continue;
+    if (from.season == null || to.season == null) {
+      withoutSeason.add(i);
+    } else if (from.season == to.season) {
+      matches.add(i);
+    }
+  }
+  final candidates = matches.isEmpty ? withoutSeason : matches;
+  return candidates.length == 1 ? candidates.single : fallback;
+}

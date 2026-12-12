@@ -96,7 +96,9 @@ class _FakeOnlineSourceService implements OnlineSourceService {
     if (offline) {
       throw const SocketException('Network offline');
     }
-    return Uint8List.fromList(utf8.encode('IMG::$url'));
+    return base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
   }
 
   @override
@@ -611,10 +613,7 @@ void main() {
           url: cachedPages.imageUrls.first,
           headers: cachedPages.headers,
         );
-        expect(
-          utf8.decode(cachedImg!),
-          'IMG::${cachedPages.imageUrls.first}',
-        );
+        expect(cachedImg!.take(4), [137, 80, 78, 71]);
         expect(fakeService.comicPageListFetchCount, 3);
         expect(fakeService.imageFetchCount, 5);
 
@@ -624,6 +623,27 @@ void main() {
         expect(statsBefore.cachedComicImages, 4);
         expect(statsBefore.totalBytes, greaterThan(0));
 
+        final damaged = await tempDir.list(recursive:true)
+            .firstWhere((f) => f is File && f.path.endsWith('.bin'));
+        await (damaged as File).writeAsString('<html>not an image</html>');
+        expect((await freshDiskCache.getStats()).cachedComicChapters,1);
+        fakeService.offline = false;
+        final repair = await restored.downloadChapters(detail:comicDetail,chapters:comicChapters);
+        expect(repair.skippedAlreadyCached,1);
+        expect(fakeService.imageFetchCount,6);
+        expect((await freshDiskCache.getStats()).cachedComicChapters,2);
+        await expectLater(freshDiskCache.writeComicImage('bad', Uint8List.fromList([1,2,3])), throwsFormatException);
+
+        // Type cleanup drops selected files and journal entries only.
+        expect(statsBefore.bytesByType[MediaType.book], greaterThan(0));
+        expect(statsBefore.bytesByType[MediaType.comic], greaterThan(0));
+        expect(statsBefore.bytesByType.values.reduce((a,b) => a+b), statsBefore.totalBytes);
+        expect(await restored.clearTypes({MediaType.comic}), isTrue);
+        expect((await freshDiskCache.loadTasks()).map((t) => t.mediaType), [MediaType.book]);
+        expect((await freshDiskCache.getStats()).cachedComicImages, 0);
+        expect(await freshDiskCache.readBookChapter(sourceUuid:bookSource.uuid,
+            chapterUrl:bookChapters.first.url), isNotNull);
+        await restored.downloadChapters(detail: comicDetail, chapters: comicChapters);
         // Clear only the comic work cache; book chapters remain intact.
         await dlCtrl.clearWorkCache(comicDetail);
         final statsMid = await freshDiskCache.getStats();

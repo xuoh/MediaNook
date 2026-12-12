@@ -365,15 +365,27 @@ void main() {
         ),
       );
       expect(cached, {'$baseUrl/ep1.mp4'});
+      final directory = await tester.runAsync(() =>
+          container.read(downloadCenterProvider.notifier).offlineDetail(
+            sourceUuid: source.uuid, detailUrl: item.detailUrl, mediaType: MediaType.video,
+          ));
+      expect(directory!.chapters.map((c) => c.index), [0,2]);
+      expect(directory.totalChapters, 3);
+      expect(directory.source.enabled, isFalse);
 
-      // Clean up download controller state & unmount cleanly
-      expect(
-        container.read(onlineOfflineDownloadProvider).values.first.completedCount,
-        1,
-      );
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(seconds: 1));
-    });
+        // Clean up download controller state & unmount cleanly
+        expect(
+          container
+              .read(onlineOfflineDownloadProvider)
+              .values
+              .first
+              .completedCount,
+          1,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
 
     test('pause, resume, retry and remove validate persisted selections against disk', () async {
       final dir = await Directory.systemTemp.createTemp('mn_tasks_');
@@ -445,7 +457,32 @@ void main() {
       expect(read().cached, isEmpty);
       final task = read().task;
       expect((await center.sourceFor(task))!.uuid, source.uuid);
-      await resumed.downloadChapters(detail: detail, chapters: task.chapters);
+      final subset = await resumed.downloadChapters(
+        detail: detail,
+        chapters: [a],
+      );
+      expect(subset.failedCount, 0);
+      expect(read().task.status, DownloadStatus.paused);
+      expect(read().cached, {a.url});
+      expect((await cache.loadTask(key))!.status, DownloadStatus.paused);
+      final broken = await dir
+          .list(recursive: true)
+          .where((f) => f is File && f.path.endsWith('.json'))
+          .single;
+      await (broken as File).writeAsString('{');
+      expect((await cache.getStats()).cachedBookChapters, 0);
+      expect(
+        await cache.listCachedBookChapterUrls(
+          sourceUuid: source.uuid,
+          candidateUrls: [a.url],
+        ),
+        isEmpty,
+      );
+      final repaired = await resumed.downloadChapters(
+        detail: detail,
+        chapters: task.chapters,
+      );
+      expect(repaired.skippedAlreadyCached, 0);
       expect(read().task.status, DownloadStatus.completed);
       expect(read().cached, {a.url, b.url});
 
@@ -662,6 +699,7 @@ void main() {
       expect(running.isRunning, isTrue);
 
       // Cancel must immediately clear isRunning even while fetchBookChapter is blocked
+      expect(await dlCtrl.clearTypes({MediaType.book}), isFalse);
       dlCtrl.cancel(key);
       final stopped = container.read(onlineOfflineDownloadProvider)[key]!;
       expect(stopped.isRunning, isFalse);

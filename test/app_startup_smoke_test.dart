@@ -349,6 +349,23 @@ void main() {
     expect(find.textContaining('00:42'), findsOneWidget);
     final replay = await container.read(mediaLibraryRepositoryProvider).getItemByUuid('series-a');
     expect(replay!.item.shelfStatus, ShelfStatus.completed);
+    final library = container.read(mediaLibraryRepositoryProvider);
+    await library.updateItemShelfStatus('series-a', ShelfStatus.completed);
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    await repo.saveProgress(
+      mediaItemUuid: 'series-a',
+      chapterUuid: 'ep-2',
+      pageIndex: 1,
+      totalPages: 2,
+      scrollFraction: .25,
+      progressRatio: .625,
+      locatorJson: '{"positionMs":42000,"durationMs":160000}',
+    );
+    await library.updateItemUserRating('series-a', 4);
+    await library.updateItemTags('series-a',['Sample']);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('00:42'), findsOneWidget);
     await tester.tap(card);
     await tester.pumpAndSettle();
     Future<void> checkPlayback() async {

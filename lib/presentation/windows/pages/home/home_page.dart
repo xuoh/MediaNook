@@ -69,7 +69,19 @@ class HomePage extends ConsumerWidget {
         ? const <OnlineReadingProgress>[]
         : ref.watch(onlineRecentHistoryStreamProvider(null)).asData?.value ??
               const <OnlineReadingProgress>[];
-    final dismissed = ref.watch(dismissedContinueProvider).asData?.value ?? const <String,int>{};
+    final enabledSourceIds = onlineHistory.isEmpty
+        ? const <String>{}
+        : ref
+                  .watch(onlineSourcesStreamProvider(null))
+                  .asData
+                  ?.value
+                  .where((source) => source.enabled)
+                  .map((source) => source.uuid)
+                  .toSet() ??
+              const <String>{};
+    final dismissed =
+        ref.watch(dismissedContinueProvider).asData?.value ??
+        const <String, int>{};
     void dismiss(String key, DateTime time) {
       ref.read(continueHistoryProvider).dismiss(key, time);
     }
@@ -113,7 +125,9 @@ class HomePage extends ConsumerWidget {
               title: entry.workTitle.isEmpty ? entry.workKey : entry.workTitle,
               mediaType: entry.mediaType,
               progressRatio: entry.progressRatio,
-              onlineCoverUrl: entry.coverUrl,
+              onlineCoverUrl: enabledSourceIds.contains(entry.sourceUuid)
+                  ? entry.coverUrl
+                  : null,
               online: entry,
               onTap: () => openOnline(entry),
               onSecondaryTapUp: (event) => showContinueMenu(

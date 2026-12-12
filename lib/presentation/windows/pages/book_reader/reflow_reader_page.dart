@@ -1164,7 +1164,8 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
     final overallRatio = _currentOverallRatio(settings);
 
     final locator = ReflowBookLocator(
-      chapterIndex: _chapterIndex,
+      chapterIndex:
+          widget.onlineDetail?.originalIndex(_chapterIndex) ?? _chapterIndex,
       blockIndex: _anchorBlock,
       charOffset: _anchorOffset,
       readSeconds: _cumulativeReadSeconds,
@@ -1190,11 +1191,13 @@ class _ReflowReaderPageState extends ConsumerState<ReflowReaderPage>
           author: detail.author,
           chapterKey: ch.url,
           chapterTitle: ch.title,
-          chapterIndex: idx,
+          chapterIndex: detail.originalIndex(idx),
           pageIndex: _pageIndexInChapter,
-          totalPages: detail.chapters.length,
+          totalPages: detail.totalChapters,
           scrollFraction: intraRatio,
-          progressRatio: overallRatio,
+          progressRatio: detail.isOffline
+              ? (detail.originalIndex(idx) + intraRatio) / detail.totalChapters
+              : overallRatio,
           locatorJson: locatorStr,
         );
       } catch (_) {}

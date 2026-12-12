@@ -151,16 +151,26 @@ class _CapturingScraper implements VideoScraperService {
 }
 
 void main() {
+  test('online switching matches episodes across season naming styles', () {
+    final titles = ['S01E08', 'S02E01', 'S02E08', 'S03E08'];
+    expect(matchOnlineEpisode(titles, 'Season 2 Episode 8', 1), 2);
+    expect(matchOnlineEpisode(titles, '第二季第8集', 1), 2);
+    expect(matchOnlineEpisode(titles, 'EP08', 3), 3);
+    expect(matchOnlineEpisode(['第1集', '第8集'], 'S02E08', 0), 1);
+    expect(matchOnlineEpisode(['第1集', '第8集'], '第8集', 0), 1);
+  });
   group('Chinese Fansub & Movie Title Cleaning', () {
-    test('cleans bracketed fansub release with glued director prefix & CJK punct',
-        () {
-      final res = cleanVideoTitleForScrape(
-        '[测试字幕组][2016][新海诚示例电影。][BDrip][简体][1080P][MP4].mp4',
-      );
-      expect(res.query, '示例电影');
-      expect(res.year, 2016);
-      expect(res.fallbackQueries, contains('新海诚示例电影'));
-    });
+    test(
+      'cleans bracketed fansub release with glued director prefix & CJK punct',
+      () {
+        final res = cleanVideoTitleForScrape(
+          '[测试字幕组][2016][新海诚示例电影。][BDrip][简体][1080P][MP4].mp4',
+        );
+        expect(res.query, '示例电影');
+        expect(res.year, 2016);
+        expect(res.fallbackQueries, contains('新海诚示例电影'));
+      },
+    );
 
     test('cleans site-prefixed and multi-language movie filenames', () {
       final m1 = cleanVideoTitleForScrape(

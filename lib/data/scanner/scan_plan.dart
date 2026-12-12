@@ -179,13 +179,16 @@ SourceScanPlan planSourceScan({
   required List<MediaItemsTableData> existing,
   required List<ScannedItemNode> discovered,
   List<String> failedDirs = const [],
+  Map<String, String> renamed = const {},
 }) {
   final activeByPath = <String, MediaItemsTableData>{};
   final deletedByPath = <String, MediaItemsTableData>{};
   final gone = <String, MediaItemsTableData>{};
 
   for (final row in existing) {
-    final key = _normPath(row.relativePath);
+    final key = _normPath(
+      renamed[_normPath(row.relativePath)] ?? row.relativePath,
+    );
     if (row.isDeleted) {
       deletedByPath[key] = row;
     } else {
@@ -331,13 +334,16 @@ ChapterScanPlan planChapterScan({
   required List<MediaChaptersTableData> existing,
   required List<ScannedChapterNode> discovered,
   List<String> failedDirs = const [],
+  Map<String, String> renamed = const {},
 }) {
   final activeByPath = <String, MediaChaptersTableData>{};
   final deletedByPath = <String, MediaChaptersTableData>{};
   final gone = <String, MediaChaptersTableData>{};
 
   for (final row in existing) {
-    final key = _normPath(row.relativePath);
+    final key = _normPath(
+      renamed[_normPath(row.relativePath)] ?? row.relativePath,
+    );
     if (row.isDeleted) {
       deletedByPath[key] = row;
     } else {

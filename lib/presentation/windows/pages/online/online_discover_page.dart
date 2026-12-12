@@ -118,7 +118,7 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
         );
         continue;
       }
-      if (sourceMap.containsKey(p.sourceUuid)) {
+      if (sourceMap[p.sourceUuid]?.enabled == true) {
         _attemptedCoverBackfills.add(key);
         pending.add(p);
         if (pending.length >= 4) break;
@@ -137,7 +137,12 @@ class _OnlineDiscoverPageState extends ConsumerState<OnlineDiscoverPage> {
           .videoScraperSettings
           .httpProxy;
       for (final entry in pending) {
-        final src = sourceMap[entry.sourceUuid];
+        final src = ref
+            .read(onlineSourcesStreamProvider(null))
+            .asData
+            ?.value
+            .where((s) => s.uuid == entry.sourceUuid && s.enabled)
+            .firstOrNull;
         if (src == null) continue;
         unawaited(() async {
           try {
@@ -1784,7 +1789,7 @@ class _OnlineFavoriteCardState extends State<_OnlineFavoriteCard> {
                   fit: StackFit.expand,
                   children: [
                     OnlineCoverImage(
-                      url: fav.coverUrl,
+                      url: src?.enabled == true ? fav.coverUrl : null,
                       headers: src == null
                           ? const {}
                           : {
@@ -1974,7 +1979,7 @@ class _OnlineHistoryCardState extends State<_OnlineHistoryCard> {
                   fit: StackFit.expand,
                   children: [
                     OnlineCoverImage(
-                      url: p.coverUrl,
+                      url: src?.enabled == true ? p.coverUrl : null,
                       headers: src == null
                           ? const {}
                           : {

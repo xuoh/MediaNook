@@ -121,7 +121,9 @@ class OnlineReflowBookHandle implements ReflowBookHandle {
   @override
   Future<Uint8List?> loadResourceBytes(String resourcePath) {
     final trimmed = resourcePath.trim();
-    if (trimmed.isEmpty) return Future<Uint8List?>.value(null);
+    if (detail.isOffline || trimmed.isEmpty) {
+      return Future<Uint8List?>.value(null);
+    }
     return service.fetchImageBytes(
       url: trimmed,
       headers: {

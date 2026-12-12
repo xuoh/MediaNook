@@ -228,6 +228,22 @@ void main() {
             container.read(appSettingsProvider).asData?.value.coverCacheMaxSizeMb;
         expect(updatedMb, isNotNull);
         expect(updatedMb!, greaterThan(0));
+        final clean = find.text('清理在线缓存');
+        await tester.ensureVisible(clean);
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(clean);
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+        });
+        await tester.pumpAndSettle();
+        final confirm = find.byKey(const Key('confirm_cache_clear'));
+        expect(tester.widget<ModernPillButton>(confirm).onPressed, isNull);
+        await tester.tap(find.byKey(const Key('clear_cache_video')));
+        await tester.pumpAndSettle();
+        expect(tester.widget<ModernPillButton>(confirm).onPressed, isNotNull);
+        await tester.tap(find.text('取消').last);
+        await tester.pumpAndSettle();
+        expect(confirm, findsNothing);
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();

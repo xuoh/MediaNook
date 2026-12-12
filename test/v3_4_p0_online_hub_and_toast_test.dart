@@ -23,9 +23,8 @@ import 'package:media_nook/presentation/windows/pages/online/online_discover_pag
 import 'package:media_nook/presentation/windows/widgets/modern_ui.dart';
 
 class _ControlledFakeOnlineService implements OnlineSourceService {
-  _ControlledFakeOnlineService({
-    required this.onSearch,
-  });
+  int detailCalls = 0;
+  _ControlledFakeOnlineService({required this.onSearch});
 
   final Future<List<OnlineSearchResult>> Function(
     OnlineRuleSource source,
@@ -57,6 +56,7 @@ class _ControlledFakeOnlineService implements OnlineSourceService {
     required OnlineSearchResult item,
     String? httpProxy,
   }) async {
+    detailCalls++;
     return OnlineWorkDetail(
       source: source,
       title: item.title,
@@ -159,13 +159,63 @@ class _ControlledFakeOnlineService implements OnlineSourceService {
 }
 
 void main() {
+  testWidgets('disabled sources do not backfill missing history covers', (
+    tester,
+  ) async {
+    final db = AppDatabase.inMemory();
+    addTearDown(db.close);
+    final svc = _ControlledFakeOnlineService(
+      onSearch: (_, _, _) async => const [],
+    );
+    final container = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        onlineSourceServiceProvider.overrideWithValue(svc),
+      ],
+    );
+    addTearDown(container.dispose);
+    final src = await container
+        .read(onlineSourceRepositoryProvider)
+        .upsertSource(
+          OnlineRuleSource(
+            uuid: 'src',
+            name: 'Example',
+            baseUrl: 'https://example.invalid',
+            mediaType: MediaType.book,
+            enabled: false,
+          ),
+        );
+    await container
+        .read(onlineReadingProgressRepositoryProvider)
+        .saveProgress(
+          sourceUuid: src.uuid,
+          workKey: 'https://example.invalid/demo',
+          mediaType: MediaType.book,
+          workTitle: 'Sample history',
+          chapterKey: 'first',
+          chapterTitle: 'First',
+          progressRatio: 0.25,
+        );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const FluentApp(
+          locale: Locale('zh'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: OnlineDiscoverPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(svc.detailCalls, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   group('v3.4.0 P0: Schema v12 All-Media Online Favorites & History', () {
-    test(
-      'persists favorites and enriched progress across all 4 media types (book, comic, video, audio)',
-      () async {
-        final db = AppDatabase(NativeDatabase.memory());
-        addTearDown(db.close);
-        expect(db.schemaVersion, greaterThanOrEqualTo(12));
+    test('persists favorites and enriched progress across all 4 media types (book, comic, video, audio)', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      expect(db.schemaVersion, greaterThanOrEqualTo(12));
 
         final favRepo = DriftOnlineFavoriteRepository(db);
         final progRepo = DriftOnlineReadingProgressRepository(db);

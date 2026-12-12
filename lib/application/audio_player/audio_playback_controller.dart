@@ -1057,13 +1057,13 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
         }
       } catch (_) {}
 
-      if (resolvedUrl.isEmpty) {
+      if (resolvedUrl.isEmpty && track.offlineTotalChapters == null) {
         try {
           primarySource = await ref
               .read(onlineSourceRepositoryProvider)
               .getByUuid(track.onlineSourceUuid!);
           if (generation != _lyricLoadGeneration) return;
-          if (primarySource != null) {
+          if (primarySource != null && primarySource.enabled) {
             final stream = await ref
                 .read(onlineSourceServiceProvider)
                 .resolveStream(
@@ -1091,9 +1091,11 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
       }
 
       // Cross-source LX Music (.js) lossless upgrade & playback fallback.
-      final canUseLx = onlineCfg.enableLxMusicResolver &&
+      final canUseLx =
+          onlineCfg.enableLxMusicResolver &&
           onlineCfg.enableJsSandbox &&
           primarySource != null &&
+          primarySource.enabled &&
           (primarySource.engineType == OnlineSourceEngineType.musicFree ||
               primarySource.engineType == OnlineSourceEngineType.rule);
       final wantsLosslessUpgrade =
@@ -1143,7 +1145,10 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
         ? const <String, String>{}
         : _sanitizeHttpHeaders(resolvedHeaders);
 
-    if (lyricsTextOrUrl != null && lyricsTextOrUrl.trim().isNotEmpty) {
+    if (lyricsTextOrUrl != null &&
+        lyricsTextOrUrl.trim().isNotEmpty &&
+        (track.offlineTotalChapters == null ||
+            !lyricsTextOrUrl.trim().startsWith(RegExp(r'https?://')))) {
       _lyricLoadFuture = _loadOnlineLyrics(
         lyricsTextOrUrl.trim(),
         cleanHeaders,
@@ -1262,7 +1267,9 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
 
     final sourceUuid = track.onlineSourceUuid?.trim() ?? '';
     final chapterUrl = track.onlineChapterUrl?.trim() ?? '';
-    if (sourceUuid.isEmpty || chapterUrl.isEmpty) {
+    if (track.offlineTotalChapters != null ||
+        sourceUuid.isEmpty ||
+        chapterUrl.isEmpty) {
       return (
         switched: false,
         singleFixedRate: true,
@@ -1296,7 +1303,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
           error: null,
         );
       }
-      if (primarySource != null) {
+      if (primarySource != null && primarySource.enabled) {
         final stream = await ref
             .read(onlineSourceServiceProvider)
             .resolveStream(
@@ -1327,9 +1334,11 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
       resolveErr = e;
     }
 
-    final canUseLx = onlineCfg.enableLxMusicResolver &&
+    final canUseLx =
+        onlineCfg.enableLxMusicResolver &&
         onlineCfg.enableJsSandbox &&
         primarySource != null &&
+        primarySource.enabled &&
         (primarySource.engineType == OnlineSourceEngineType.musicFree ||
             primarySource.engineType == OnlineSourceEngineType.rule);
     final wantsLxUpgrade = targetQuality == OnlineAudioQuality.flac ||
@@ -2025,9 +2034,14 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     ];
     final localIdx = math.max(
       0,
-      sameItemTracks.indexWhere((t) => t.uniqueKey == track.uniqueKey),
+      track.offlineTotalChapters != null
+          ? (track.trackNumber ?? 1) - 1
+          : sameItemTracks.indexWhere((t) => t.uniqueKey == track.uniqueKey),
     );
-    final totalCount = math.max(1, sameItemTracks.length);
+    final totalCount = math.max(
+      1,
+      track.offlineTotalChapters ?? sameItemTracks.length,
+    );
 
     final trackRatio = dur.inMilliseconds > 0
         ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)

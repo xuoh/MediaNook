@@ -623,6 +623,106 @@ void main() {
       expect((await progress.getProgress(id))!.pageIndex, 1);
     });
 
+    test(
+      'a renamed locked movie keeps its identity, chapter, progress and link',
+      () async {
+        final db = AppDatabase.inMemory();
+        addTearDown(db.close);
+        final sources = DriftMediaSourceRepository(db);
+        final library = DriftMediaLibraryRepository(db);
+        final progress = DriftReadingProgressRepository(db);
+        final source = await sources.addSource(
+          name: 'Videos',
+          rootPath: 'E:/Videos',
+          mediaType: MediaType.video,
+        );
+        const a = 'Example/S01E01.mkv';
+        const b = 'Example/S01E02.mkv';
+        const c = 'Other/clip.mp4';
+        final files = {a: Uint8List(10), b: Uint8List(20), c: Uint8List(30)};
+        Future<void> scan([VideoGroupingChange? edit]) async {
+          final scanner = MediaLibraryScanner(
+            db: db,
+            fileSource: _FakeMediaFileSource(files),
+            coverStorage: _InMemoryCoverStorage(),
+            videoThumbnailExtractor: _NoopVideoThumb(),
+            sourceRepository: sources,
+            groupingChange: edit,
+          );
+          expect((await scanner.scanSource(source.uuid)).ok, isTrue);
+        }
+
+        await scan();
+        final original = (await library.watchItemsByType(MediaType.video).first)
+            .firstWhere((e) => e.item.relativePath == 'Example');
+        final id = original.item.uuid;
+        final chapter = (await library.getChaptersForItem(id)).last;
+        await scan(
+          const VideoGroupingChange(
+            series: 'Example',
+            assignments: {
+              a: VideoAssignment(
+                owner: 'Example',
+                series: 'Example',
+                role: VideoSeriesRole.main,
+                title: 'Example',
+              ),
+              b: VideoAssignment(
+                owner: b,
+                series: 'Example',
+                role: VideoSeriesRole.movie,
+                title: 'Detached',
+                single: true,
+              ),
+            },
+          ),
+        );
+        final movie = (await library.watchItemsByType(MediaType.video).first)
+            .singleWhere(
+              (w) => w.item.videoSeriesRole == VideoSeriesRole.movie,
+            );
+        await progress.saveProgress(
+          mediaItemUuid: movie.item.uuid,
+          chapterUuid: chapter.uuid,
+          pageIndex: 0,
+          totalPages: 1,
+          scrollFraction: .42,
+          progressRatio: .42,
+          locatorJson: '{"positionMs":42000,"durationMs":100000}',
+        );
+        const renamed = 'Example/S01E02-new.mkv';
+        files[renamed] = files.remove(b)!;
+        files['Example/S01E03.mkv'] = Uint8List(20)..[0] = 1;
+        await scan();
+        await scan();
+        final work = (await library.watchItemsByType(MediaType.video).first)
+            .singleWhere(
+              (w) => w.item.videoSeriesRole == VideoSeriesRole.movie,
+            );
+        expect(work.item.uuid, movie.item.uuid);
+        expect(work.item.relativePath, renamed);
+        expect(work.item.videoSeriesPath, 'Example');
+        expect(work.progress!.locatorJson, contains('42000'));
+        expect(
+          (await library.getChaptersForItem(movie.item.uuid)).single.uuid,
+          chapter.uuid,
+        );
+        final rules = await VideoGrouping.load(db, source.uuid);
+        expect(rules.files[renamed.toLowerCase()]!.owner, renamed);
+        expect(rules.files.containsKey(b.toLowerCase()), isFalse);
+        files['Example/CopyA.mkv'] = files.remove(renamed)!;
+        files['Example/CopyB.mkv'] = Uint8List(20);
+        await scan();
+        expect(
+          (await VideoGrouping.load(
+            db,
+            source.uuid,
+          )).files.containsKey(renamed.toLowerCase()),
+          isTrue,
+        );
+      },
+    );
+
     test('manual grouping survives rescans and preserves checkpoints on merge and reset', () async {
       final db = AppDatabase.inMemory();
       addTearDown(db.close);
