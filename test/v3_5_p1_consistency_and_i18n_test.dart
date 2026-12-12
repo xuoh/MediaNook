@@ -448,7 +448,7 @@ void main() {
         expect(_findStrayChineseTexts(tester), isEmpty);
 
         // Open Episodes drawer and tap Episode 2 to trigger missing-file error overlay.
-        await tester.tap(find.text(l10nEn.vpEpisodesLabelCount(1, 2)));
+        await tester.tap(find.byKey(const Key('vp_quick_episodes')));
         await tester.pumpAndSettle();
         expect(_findStrayChineseTexts(tester), isEmpty);
 

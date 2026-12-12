@@ -2135,6 +2135,12 @@
     }
   },
   "vpSettingsLabel": "设置",
+  "vpQuickSpeed": "播放速度",
+  "vpNormalSpeed": "正常",
+  "vpUnmute": "取消静音 (M)",
+  "vpHideComments": "关闭弹幕 (D)",
+  "vpShowComments": "开启弹幕 (D)",
+  "vpEpisodePicker": "选集",
   "vpMuteTooltip": "静音 (M)",
   "vpExitFullscreenTooltip": "退出全屏 (F)",
   "vpFullscreenTooltip": "全屏 (F)",

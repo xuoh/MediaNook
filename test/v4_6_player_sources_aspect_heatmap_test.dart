@@ -467,7 +467,7 @@ void main() {
       expect(find.byType(VideoPlayerPage), findsOneWidget);
       final hudSwitchBtn = find.byKey(const Key('video_player_switch_source_btn'));
       expect(hudSwitchBtn, findsOneWidget);
-      expect(find.text('换源 (2)'), findsOneWidget);
+      expect(find.byTooltip('换源 (2)'), findsOneWidget);
 
       // Open the in-player Sources drawer -> shows both sources + quality tags ("蓝光" & "4K").
       await tester.tap(hudSwitchBtn);

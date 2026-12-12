@@ -5,6 +5,7 @@ typedef _Slot = ({int index, _Season season, int number});
 
 class _EpisodePanel extends StatefulWidget {
   const _EpisodePanel({
+    required this.close,
     required this.playlist,
     required this.current,
     required this.autoplay,
@@ -16,6 +17,7 @@ class _EpisodePanel extends StatefulWidget {
   });
   final List<VideoPlaylistItem> playlist;
   final int current;
+  final VoidCallback close;
   final Widget autoplay;
   final Future<Map<String, double>> fractions;
   final ValueChanged<int> select;
@@ -35,8 +37,8 @@ class _EpisodePanelState extends State<_EpisodePanel> {
   String _query = '';
   bool _grid = false;
   bool get _compact => _grid && _query.isEmpty;
-  static const _height = 58.0;
-  static const _cellHeight = 48.0;
+  static const _height = 62.0;
+  static const _cellHeight = 54.0;
 
   @override
   void initState() {
@@ -129,6 +131,10 @@ class _EpisodePanelState extends State<_EpisodePanel> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final numeric = int.tryParse(_query);
+    final playing = _slots[widget.current];
+    final now = _seasons.length > 1
+        ? '${_label(playing.season, l)} · ${playing.number.toString().padLeft(2, '0')}'
+        : '${widget.current + 1} / ${widget.playlist.length}';
     final visible = _slots.where((slot) {
       if (_query.isEmpty) return slot.season == _season;
       final item = widget.playlist[slot.index];
@@ -137,198 +143,274 @@ class _EpisodePanelState extends State<_EpisodePanel> {
           .toLowerCase()
           .contains(_query);
     }).toList();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final tiny = box.maxHeight < 185;
-          return Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextBox(
-                      key: const Key('vp_episode_search'),
-                      controller: _text,
-                      placeholder: l.vpEpisodeSearch,
-                      decoration: widget.decoration,
-                      style: const TextStyle(color: Colors.white),
-                      placeholderStyle: const TextStyle(
-                        color: Color(0x99FFFFFF),
+    return _FloatingSurface(
+      key: const Key('vp_episode_panel'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final tiny = box.maxHeight < 265;
+            final accent = context.palette.accentOnDark;
+            return Column(
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      l.vpEpisodePicker,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
                       ),
-                      prefix: const Padding(
-                        padding: EdgeInsets.only(left: 8),
-                        child: Icon(
-                          AppIcons.search,
-                          color: Color(0xCCFFFFFF),
-                          size: 16,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        now,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: accent,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                      suffix: _query.isEmpty
-                          ? null
-                          : _CinemaIconBtn(
-                              icon: AppIcons.close,
-                              tooltip: l.clear,
-                              onPressed: () {
-                                _text.clear();
-                                _search('');
-                              },
-                              size: 26,
-                              iconSize: 14,
-                            ),
-                      onChanged: _search,
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  if (_query.isEmpty)
                     _CinemaIconBtn(
-                      key: const Key('vp_episode_layout'),
-                      icon: _grid ? AppIcons.list : AppIcons.grid,
-                      tooltip: _grid
-                          ? l.videoLayoutCardsTooltip
-                          : l.videoLayoutCompactTooltip,
-                      onPressed: () => setState(() {
-                        _grid = !_grid;
-                        if (_slots[widget.current].season == _season) {
-                          _locate();
-                        } else if (_list.hasClients) {
-                          _list.jumpTo(0);
-                        }
-                      }),
+                      key: const Key('vp_episode_close'),
+                      icon: AppIcons.close,
+                      tooltip: l.close,
+                      onPressed: widget.close,
                     ),
-                  _CinemaIconBtn(
-                    icon: AppIcons.play,
-                    tooltip: l.vpLocateCurrent,
-                    onPressed: () => setState(_locate),
-                  ),
-                ],
-              ),
-              if (_seasons.length > 1 && _query.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: SizedBox(
-                    height: 32,
-                    child: ListView.builder(
-                      controller: _tabs,
-                      scrollDirection: Axis.horizontal,
-                      itemExtent: 100,
-                      itemCount: _seasons.length,
-                      itemBuilder: (context, index) {
-                        final season = _seasons[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: _CinemaHudButton(
-                            label: _label(season, l),
-                            active: _season == season,
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextBox(
+                        key: const Key('vp_episode_search'),
+                        controller: _text,
+                        placeholder: l.vpEpisodeSearch,
+                        decoration: widget.decoration,
+                        style: const TextStyle(color: Colors.white),
+                        placeholderStyle: const TextStyle(
+                          color: Color(0x99FFFFFF),
+                        ),
+                        prefix: const Padding(
+                          padding: EdgeInsets.only(left: 8),
+                          child: Icon(
+                            AppIcons.search,
+                            color: Color(0xCCFFFFFF),
+                            size: 16,
+                          ),
+                        ),
+                        suffix: _query.isEmpty
+                            ? null
+                            : _CinemaIconBtn(
+                                icon: AppIcons.close,
+                                tooltip: l.clear,
+                                onPressed: () {
+                                  _text.clear();
+                                  _search('');
+                                },
+                                size: 26,
+                                iconSize: 14,
+                              ),
+                        onChanged: _search,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (_query.isEmpty)
+                      _CinemaIconBtn(
+                        key: const Key('vp_episode_layout'),
+                        icon: _grid ? AppIcons.list : AppIcons.grid,
+                        tooltip: _grid
+                            ? l.videoLayoutCardsTooltip
+                            : l.videoLayoutCompactTooltip,
+                        onPressed: () => setState(() {
+                          _grid = !_grid;
+                          if (_slots[widget.current].season == _season) {
+                            _locate();
+                          } else if (_list.hasClients) {
+                            _list.jumpTo(0);
+                          }
+                        }),
+                      ),
+                    _CinemaIconBtn(
+                      key: const Key('vp_episode_locate'),
+                      icon: AppIcons.target,
+                      tooltip: l.vpLocateCurrent,
+                      onPressed: () => setState(_locate),
+                    ),
+                  ],
+                ),
+                if (_seasons.length > 1 && _query.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: SizedBox(
+                      height: 32,
+                      child: ListView.builder(
+                        controller: _tabs,
+                        scrollDirection: Axis.horizontal,
+                        itemExtent: 100,
+                        itemCount: _seasons.length,
+                        itemBuilder: (context, index) {
+                          final season = _seasons[index];
+                          final active = season == _season;
+                          return HoverButton(
                             onPressed: () {
                               setState(() => _season = season);
                               if (_list.hasClients) _list.jumpTo(0);
                             },
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 6),
-              Expanded(
-                child: visible.isEmpty
-                    ? Center(
-                        child: Text(
-                          l.vpNoEpisodeMatches,
-                          style: const TextStyle(color: Color(0xBBFFFFFF)),
-                        ),
-                      )
-                    : FutureBuilder<Map<String, double>>(
-                        future: widget.fractions,
-                        builder: (context, snapshot) {
-                          Widget tile(BuildContext context, int index) {
-                            final slot = visible[index];
-                            final entry = widget.playlist[slot.index];
-                            final current = slot.index == widget.current;
-                            final key = entry.onlineChapter == null
-                                ? entry.chapterUuid
-                                : VideoEpisodeFractions.key(
-                                    entry.onlineChapter!.url,
-                                  );
-                            final saved = snapshot.data?[key] ?? 0.0;
-                            final previous = index > 0
-                                ? visible[index - 1]
-                                : null;
-                            final gap =
-                                _query.isEmpty &&
-                                    previous != null &&
-                                    slot.season.number > 0 &&
-                                    slot.season.name == null &&
-                                    !entry.isOnline &&
-                                    entry.episode != null &&
-                                    slot.number > previous.number + 1
-                                ? l.vpMissingEpisodes(
-                                    previous.number + 2 == slot.number
-                                        ? '${slot.number - 1}'
-                                        : '${previous.number + 1}–${slot.number - 1}',
-                                  )
-                                : null;
-                            Widget row(double fraction) => _EpisodeRow(
-                              key: ValueKey('vp_episode_${slot.index}'),
-                              selected: current,
-                              compactNumber: _compact ? slot.number : null,
-                              title:
-                                  '${entry.badge == null ? '' : '[${entry.badge}] '}${entry.title}',
-                              subtitle:
-                                  gap ??
-                                  (_query.isNotEmpty
-                                      ? _label(slot.season, l)
-                                      : null),
-                              warning: gap != null,
-                              fraction: fraction,
-                              onTap: () => widget.select(slot.index),
-                            );
-                            if (!current) return row(saved);
-                            return AnimatedBuilder(
-                              animation: Listenable.merge([
-                                widget.position,
-                                widget.duration,
-                              ]),
-                              builder: (context, _) {
-                                final ms = widget.duration.value.inMilliseconds;
-                                return row(
-                                  ms > 0
-                                      ? (widget.position.value.inMilliseconds /
-                                                ms)
-                                            .clamp(0.0, 1.0)
-                                      : saved,
-                                );
-                              },
-                            );
-                          }
-
-                          if (_compact) {
-                            return GridView.builder(
-                              controller: _list,
-                              itemCount: visible.length,
-                              gridDelegate:
-                                  const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 4,
-                                    mainAxisExtent: _cellHeight,
-                                    crossAxisSpacing: 5,
+                            builder: (context, states) {
+                              final highlighted =
+                                  active ||
+                                  states.contains(WidgetState.hovered) ||
+                                  states.contains(WidgetState.focused);
+                              return Container(
+                                alignment: Alignment.center,
+                                margin: const EdgeInsets.only(right: 8),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      width: 2,
+                                      color: active
+                                          ? accent
+                                          : Colors.transparent,
+                                    ),
                                   ),
-                              itemBuilder: tile,
-                            );
-                          }
-                          return ListView.builder(
-                            controller: _list,
-                            itemCount: visible.length,
-                            itemExtent: _height,
-                            itemBuilder: tile,
+                                ),
+                                child: Text(
+                                  _label(season, l),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: highlighted
+                                        ? accent
+                                        : const Color(0xC0FFFFFF),
+                                    fontWeight: active
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              );
+                            },
                           );
                         },
                       ),
-              ),
-              if (!tiny) ...[const SizedBox(height: 8), widget.autoplay],
-            ],
-          );
-        },
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: visible.isEmpty
+                      ? Center(
+                          child: Text(
+                            l.vpNoEpisodeMatches,
+                            style: const TextStyle(color: Color(0xBBFFFFFF)),
+                          ),
+                        )
+                      : FutureBuilder<Map<String, double>>(
+                          future: widget.fractions,
+                          builder: (context, snapshot) {
+                            Widget tile(BuildContext context, int index) {
+                              final slot = visible[index];
+                              final entry = widget.playlist[slot.index];
+                              final current = slot.index == widget.current;
+                              final key = entry.onlineChapter == null
+                                  ? entry.chapterUuid
+                                  : VideoEpisodeFractions.key(
+                                      entry.onlineChapter!.url,
+                                    );
+                              final saved = snapshot.data?[key] ?? 0.0;
+                              final previous = index > 0
+                                  ? visible[index - 1]
+                                  : null;
+                              final gap =
+                                  _query.isEmpty &&
+                                      previous != null &&
+                                      slot.season.number > 0 &&
+                                      slot.season.name == null &&
+                                      !entry.isOnline &&
+                                      entry.episode != null &&
+                                      slot.number > previous.number + 1
+                                  ? l.vpMissingEpisodes(
+                                      previous.number + 2 == slot.number
+                                          ? '${slot.number - 1}'
+                                          : '${previous.number + 1}–${slot.number - 1}',
+                                    )
+                                  : null;
+                              Widget row(double fraction) => _EpisodeRow(
+                                key: ValueKey('vp_episode_${slot.index}'),
+                                selected: current,
+                                compact: _compact,
+                                number: slot.number,
+                                title: entry.title,
+                                subtitle:
+                                    gap ??
+                                    (_query.isNotEmpty
+                                        ? _label(slot.season, l)
+                                        : null),
+                                warning: gap != null,
+                                fraction: fraction,
+                                onTap: () => widget.select(slot.index),
+                              );
+                              if (!current) return row(saved);
+                              return AnimatedBuilder(
+                                animation: Listenable.merge([
+                                  widget.position,
+                                  widget.duration,
+                                ]),
+                                builder: (context, _) {
+                                  final ms =
+                                      widget.duration.value.inMilliseconds;
+                                  return row(
+                                    ms > 0
+                                        ? (widget
+                                                      .position
+                                                      .value
+                                                      .inMilliseconds /
+                                                  ms)
+                                              .clamp(0.0, 1.0)
+                                        : saved,
+                                  );
+                                },
+                              );
+                            }
+
+                            if (_compact) {
+                              return GridView.builder(
+                                controller: _list,
+                                itemCount: visible.length,
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 4,
+                                      mainAxisExtent: _cellHeight,
+                                      crossAxisSpacing: 5,
+                                    ),
+                                itemBuilder: tile,
+                              );
+                            }
+                            return ListView.builder(
+                              controller: _list,
+                              itemCount: visible.length,
+                              itemExtent: _height,
+                              itemBuilder: tile,
+                            );
+                          },
+                        ),
+                ),
+                if (!tiny) ...[
+                  Container(height: 1, color: const Color(0x1FFFFFFF)),
+                  const SizedBox(height: 6),
+                  widget.autoplay,
+                ],
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -337,7 +419,8 @@ class _EpisodePanelState extends State<_EpisodePanel> {
 class _EpisodeRow extends StatelessWidget {
   const _EpisodeRow({
     super.key,
-    this.compactNumber,
+    required this.number,
+    required this.compact,
     required this.selected,
     required this.title,
     required this.fraction,
@@ -345,12 +428,13 @@ class _EpisodeRow extends StatelessWidget {
     required this.subtitle,
     required this.warning,
   });
-  final int? compactNumber;
-  final bool selected, warning;
+  final int number;
+  final bool compact, selected, warning;
   final String title;
   final String? subtitle;
   final double fraction;
   final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -363,112 +447,167 @@ class _EpisodeRow extends StatelessWidget {
         : fraction > 0
         ? '${(fraction * 100).round()}%'
         : '';
-    final compact = compactNumber != null;
-    final button = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: HoverButton(
-        onPressed: onTap,
-        builder: (context, states) {
-          final hover =
-              states.contains(WidgetState.hovered) ||
-              states.contains(WidgetState.focused);
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: AppRadii.smAll,
-              border: warning
-                  ? Border.all(color: const Color(0xFFFFC775))
-                  : null,
-              color: selected
-                  ? accent.withValues(alpha: .16)
-                  : hover
-                  ? const Color(0x1FFFFFFF)
-                  : const Color(0x0AFFFFFF),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  children: [
+    final numberLabel = number.toString().padLeft(2, '0');
+    final numberText = Text(
+      numberLabel,
+      maxLines: 1,
+      style: TextStyle(
+        fontFeatures: const [FontFeature.tabularFigures()],
+        color: selected
+            ? accent
+            : done
+            ? const Color(0xA8FFFFFF)
+            : Colors.white,
+        fontWeight: FontWeight.w600,
+        fontSize: compact ? 15 : 13,
+      ),
+    );
+    final tip = [title, if (status.isNotEmpty) status, ?subtitle].join(' · ');
+    return Tooltip(
+      message: tip,
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: HoverButton(
+          onPressed: onTap,
+          builder: (context, states) {
+            final hover =
+                states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.focused);
+            return AnimatedContainer(
+              duration: AppDurations.fast,
+              margin: const EdgeInsets.symmetric(vertical: 3),
+              decoration: BoxDecoration(
+                color: selected
+                    ? accent.withValues(alpha: .14)
+                    : hover
+                    ? const Color(0x20FFFFFF)
+                    : compact
+                    ? const Color(0x0FFFFFFF)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: warning
+                      ? const Color(0xFFFFC775)
+                      : selected
+                      ? accent.withValues(alpha: .55)
+                      : Colors.transparent,
+                ),
+              ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (compact) ...[
+                    numberText,
                     if (selected || done)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
+                      Positioned(
+                        right: 4,
+                        top: 4,
                         child: Icon(
-                          selected ? AppIcons.play : AppIcons.checkCircle,
+                          selected ? AppIcons.play : AppIcons.check,
                           color: accent,
-                          size: 14,
+                          size: 11,
                         ),
                       ),
-                    Expanded(
-                      child: Text(
-                        compact ? '$compactNumber' : title,
-                        maxLines: 1,
-                        textAlign: compact ? TextAlign.center : TextAlign.start,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: selected ? accent : Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
+                  ] else
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 32,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? accent.withValues(alpha: .14)
+                                  : const Color(0x10FFFFFF),
+                              borderRadius: AppRadii.smAll,
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: numberText,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: selected ? accent : Colors.white,
+                                  ),
+                                ),
+                                if (subtitle != null)
+                                  Text(
+                                    subtitle!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: warning
+                                          ? const Color(0xFFFFC775)
+                                          : const Color(0xAAFFFFFF),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (status.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            if (selected || done)
+                              Icon(
+                                selected ? AppIcons.play : AppIcons.check,
+                                color: selected
+                                    ? accent
+                                    : const Color(0xBBFFFFFF),
+                                size: 12,
+                              ),
+                            const SizedBox(width: 4),
+                            Text(
+                              status,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: selected
+                                    ? accent
+                                    : const Color(0xBBFFFFFF),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    if (!compact && status.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: Text(
-                          status,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: selected ? accent : const Color(0xBBFFFFFF),
+                  if (fraction > 0 && !done)
+                    Positioned(
+                      bottom: 3,
+                      left: compact ? 7 : 56,
+                      right: 8,
+                      child: Container(
+                        height: 2,
+                        color: const Color(0x20FFFFFF),
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: fraction,
+                          child: ColoredBox(
+                            color: accent,
+                            child: const SizedBox.expand(),
                           ),
                         ),
                       ),
-                  ],
-                ),
-                if (!compact && subtitle != null)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: warning
-                            ? const Color(0xFFFFC775)
-                            : const Color(0xAAFFFFFF),
-                      ),
                     ),
-                  ),
-                if (fraction > 0 && !done) ...[
-                  const SizedBox(height: 4),
-                  Container(
-                    height: 3,
-                    color: const Color(0x20FFFFFF),
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: fraction,
-                      child: ColoredBox(
-                        color: accent,
-                        child: const SizedBox.expand(),
-                      ),
-                    ),
-                  ),
                 ],
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
-    );
-    if (!compact) return button;
-    return Tooltip(
-      message: [
-        title,
-        if (status.isNotEmpty) status,
-        if (warning) subtitle!,
-      ].join(' · '),
-      child: button,
     );
   }
 }

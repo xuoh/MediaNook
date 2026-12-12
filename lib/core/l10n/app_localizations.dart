@@ -5705,6 +5705,42 @@ abstract class AppLocalizations {
   /// **'设置'**
   String get vpSettingsLabel;
 
+  /// No description provided for @vpQuickSpeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放速度'**
+  String get vpQuickSpeed;
+
+  /// No description provided for @vpNormalSpeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'正常'**
+  String get vpNormalSpeed;
+
+  /// No description provided for @vpUnmute.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消静音 (M)'**
+  String get vpUnmute;
+
+  /// No description provided for @vpHideComments.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭弹幕 (D)'**
+  String get vpHideComments;
+
+  /// No description provided for @vpShowComments.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启弹幕 (D)'**
+  String get vpShowComments;
+
+  /// No description provided for @vpEpisodePicker.
+  ///
+  /// In zh, this message translates to:
+  /// **'选集'**
+  String get vpEpisodePicker;
+
   /// No description provided for @vpMuteTooltip.
   ///
   /// In zh, this message translates to:

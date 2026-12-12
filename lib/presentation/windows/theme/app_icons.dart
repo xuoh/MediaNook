@@ -127,6 +127,7 @@ abstract final class AppIcons {
 
   // Built-in video & audio player controls
   static const IconData subtitles = fi.FluentIcons.closed_caption_20_regular;
+  static const IconData danmakuOff = fi.FluentIcons.comment_off_20_regular;
   static const IconData danmaku = fi.FluentIcons.comment_20_regular;
   static const IconData chat = fi.FluentIcons.chat_20_regular;
   static const IconData volume = fi.FluentIcons.speaker_2_20_regular;

@@ -713,13 +713,29 @@ Dialogue: 0,0:00:07.25,0:00:11.25,Bottom,,0,0,0,,{\\an2}底部提示
 
       // Core HUD elements render cleanly.
       expect(find.textContaining('SeriesAlpha'), findsWidgets);
-      expect(find.text('1.0x'), findsOneWidget);
-      expect(find.text('弹幕'), findsOneWidget);
-      expect(find.text('字幕'), findsOneWidget);
-      expect(find.text('选集 (1/2)'), findsOneWidget);
-
-      // Open Speed drawer, enter custom speed 1.35x, apply & save as preset.
-      await tester.tap(find.text('1.0x'));
+      final speed = find.byKey(const Key('vp_quick_speed'));
+      final comments = find.byKey(const Key('vp_quick_danmaku'));
+      final settings = find.byKey(const Key('video_player_settings_btn'));
+      expect(speed, findsOneWidget);
+      expect(find.text('字幕'), findsNothing);
+      expect(find.byKey(const Key('vp_settings_subtitles')), findsNothing);
+      await tester.tap(comments);
+      await tester.pumpAndSettle();
+      expect(container.read(appSettingsProvider).requireValue.videoPlayerSettings.danmakuEnabled, isFalse);
+      expect(find.text('弹幕设置与弹幕源'), findsNothing);
+      await tester.tap(comments);
+      await tester.pumpAndSettle();
+      expect(container.read(appSettingsProvider).requireValue.videoPlayerSettings.danmakuEnabled, isTrue);
+      await tester.tap(speed);
+      await tester.pumpAndSettle();
+      expect(find.text('正常'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('vp_rate_1.5')));
+      await tester.pumpAndSettle();
+      expect(find.text('播放速度'), findsNothing);
+      expect(find.text('倍速 1.5x'), findsOneWidget);
+      await tester.tap(speed);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('vp_speed_configure')));
       await tester.pumpAndSettle();
       expect(find.text('自定义倍速'), findsOneWidget);
 
@@ -736,12 +752,19 @@ Dialogue: 0,0:00:07.25,0:00:11.25,Bottom,,0,0,0,,{\\an2}底部提示
         contains(1.35),
       );
 
-      // Switch to Danmaku, Subtitles, and Episodes drawers cleanly.
-      await tester.tap(find.text('弹幕'));
+      await tester.tap(speed);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('vp_rate_1.35')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('vp_rate_1.0')));
+      await tester.pumpAndSettle();
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('vp_settings_episodes')), findsNothing);
+      await tester.tap(find.byKey(const Key('vp_settings_danmaku')));
       await tester.pumpAndSettle();
       expect(find.text('弹幕设置与弹幕源'), findsOneWidget);
 
-      await tester.tap(find.text('字幕'));
+      await tester.tap(find.byKey(const Key('vp_settings_subtitles')));
       await tester.pumpAndSettle();
       expect(find.text('字幕与音轨'), findsOneWidget);
       final original = find.byKey(const Key('vp_sub_style_original'));
@@ -769,9 +792,11 @@ Dialogue: 0,0:00:07.25,0:00:11.25,Bottom,,0,0,0,,{\\an2}底部提示
       expect(current().subtitleStyleMode, SubtitleStyleMode.original);
       expect(find.text('黑色描边'), findsNothing);
 
-      await tester.tap(find.text('选集 (1/2)'));
+      await tester.tap(find.byKey(const Key('vp_quick_episodes')));
       await tester.pumpAndSettle();
-      expect(find.text('[S01E02] 第02集 旅程'), findsOneWidget);
+      expect(find.byKey(const Key('vp_episode_panel')), findsOneWidget);
+      expect(find.byKey(const Key('vp_settings_subtitles')), findsNothing);
+      expect(find.text('第02集 旅程'), findsOneWidget);
 
       // Dispose cleanly so no HUD/OSD timer remains pending.
       await tester.pumpWidget(const SizedBox.shrink());

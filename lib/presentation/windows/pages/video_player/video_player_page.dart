@@ -47,6 +47,7 @@ import 'video_timeline.dart';
 import 'video_window.dart';
 
 part 'video_episode_panel.dart';
+part 'video_quick_controls.dart';
 
 /// Only the completion that started the delay may advance the playlist.
 /// Manual navigation can also happen while the final checkpoint is saving.
@@ -487,6 +488,12 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
   VideoWindow? _videoWindow;
   Timer? _windowFitTimer;
   bool _hudVisible = true;
+  _QuickPanel? _quick;
+  final _speedMenuKey = GlobalKey<_SpeedMenuState>();
+  Timer? _volumeLeave;
+  bool _draggingVolume = false;
+  bool _overVolume = false;
+  bool _overControls = false;
   final _timeline = GlobalKey<VideoTimelineState>();
   Timer? _spaceDelay;
   bool _spaceDown = false;
@@ -1023,6 +1030,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     }
     if (!mounted || _isClosing) return;
     _observation.begin(null);
+    _setQuick(null);
     _currentIndex = index;
     _episodeFractions = null;
     _skipNextOnce = false;
@@ -1885,7 +1893,11 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
 
   void _scheduleHudAutoHide() {
     _hudHideTimer?.cancel();
-    if (!_isPlaying || _drawerTab != _PlayerDrawerTab.none || _isScrubbing) {
+    if (!_isPlaying ||
+        _drawerTab != _PlayerDrawerTab.none ||
+        _isScrubbing ||
+        _quick != null ||
+        _overControls) {
       return;
     }
     _hudHideTimer = Timer(const Duration(seconds: 3), () {
@@ -1905,6 +1917,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     _hudHideTimer?.cancel();
     if (!mounted ||
         !_hudVisible ||
+        _quick != null ||
         _drawerTab != _PlayerDrawerTab.none ||
         _isScrubbing ||
         _playbackErrorMessage != null) {
@@ -1964,6 +1977,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
           : _nativePathFor(_currentEpisode),
       onPreview: (ratio) {
         if (!_isScrubbing) {
+          _setQuick(null);
           _autoAdvance.cancel();
           _hudHideTimer?.cancel();
         }
@@ -2028,6 +2042,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       if (clamped > 0.01) _lastNonZeroVolume = clamped;
     });
     await _player?.setVolume(clamped);
+    if (!mounted) return;
     unawaited(
       ref.read(appSettingsProvider.notifier).updateVideoPlayerSettings(
             _playerSettings.copyWith(volume: clamped),
@@ -2048,7 +2063,48 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     }
   }
 
+  void _toggleDanmaku() {
+    final next = !_playerSettings.danmakuEnabled;
+    _setQuick(null);
+    unawaited(ref.read(appSettingsProvider.notifier).updateVideoPlayerSettings(
+          _playerSettings.copyWith(danmakuEnabled: next),
+        ));
+    final l = AppLocalizations.of(context);
+    _showOsd(next ? l.vpOsdDanmakuOn : l.vpOsdDanmakuOff);
+  }
+
+  void _setQuick(_QuickPanel? next) {
+    if (!mounted || _quick == next) return;
+    _volumeLeave?.cancel();
+    _draggingVolume = false;
+    if (next != null) _cancelInput();
+    setState(() {
+      _quick = next;
+      if (next != null) {
+        _hudVisible = true;
+        _drawerTab = _PlayerDrawerTab.none;
+      }
+    });
+    _scheduleHudAutoHide();
+  }
+
+  void _hoverVolume(bool inside) {
+    _overVolume = inside;
+    _volumeLeave?.cancel();
+    if (inside) {
+      if (_drawerTab == _PlayerDrawerTab.none && _quick != _QuickPanel.speed) {
+        _setQuick(_QuickPanel.volume);
+      }
+    } else if (_quick == _QuickPanel.volume && !_draggingVolume) {
+      // Leave time to cross the small gap between the icon and the slider.
+      _volumeLeave = Timer(const Duration(milliseconds: 220), () {
+        if (mounted && !_overVolume && !_draggingVolume) _setQuick(null);
+      });
+    }
+  }
+
   Future<void> _toggleFullscreen() async {
+    _setQuick(null);
     final next = !_isFullscreen;
     if (next && _isMiniWindow) {
       _restoreWindowStateFromMini();
@@ -2084,6 +2140,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
   }
 
   Future<void> _toggleMiniWindow() async {
+    _setQuick(null);
     if (_isMiniWindow) {
       await _exitMiniWindow(showOsd: true);
       return;
@@ -2393,13 +2450,17 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _cancelInput();
+    if (state != AppLifecycleState.resumed) {
+      _setQuick(null);
+      _cancelInput();
+    }
   }
 
   @override
   void didChangeViewFocus(ViewFocusEvent event) {
     if (event.state == ViewFocusState.unfocused &&
         event.viewId == View.of(context).viewId) {
+      _setQuick(null);
       _cancelInput();
     }
   }
@@ -2465,6 +2526,17 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       if (tap) unawaited(_togglePlayPause());
       return true;
     }
+    if (!blocked && event is KeyDownEvent && key == LogicalKeyboardKey.escape &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      if (_quick != null) {
+        _setQuick(null);
+        return true;
+      }
+      if (_drawerTab != _PlayerDrawerTab.none) {
+        _toggleDrawer(_drawerTab);
+        return true;
+      }
+    }
     if (blocked ||
         _isEditableTextFocused() ||
         ModalRoute.of(context)?.isCurrent != true) {
@@ -2472,6 +2544,10 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       return false;
     }
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
+    if (_quick == _QuickPanel.speed &&
+        (_speedMenuKey.currentState?.handleKey(key, repeat: event is KeyRepeatEvent) ?? false)) {
+      return true;
+    }
     if (_isScrubbing) {
       if (key == LogicalKeyboardKey.escape) _timeline.currentState?.cancel();
       return true;
@@ -2521,16 +2597,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       return true;
     }
     if (key == LogicalKeyboardKey.keyD) {
-      final next = !_playerSettings.danmakuEnabled;
-      unawaited(
-        ref
-            .read(appSettingsProvider.notifier)
-            .updateVideoPlayerSettings(
-              _playerSettings.copyWith(danmakuEnabled: next),
-            ),
-      );
-      final l10n = AppLocalizations.of(context);
-      _showOsd(next ? l10n.vpOsdDanmakuOn : l10n.vpOsdDanmakuOff);
+      _toggleDanmaku();
       return true;
     }
     if (key == LogicalKeyboardKey.keyC) {
@@ -2558,11 +2625,6 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       return true;
     }
     if (key == LogicalKeyboardKey.escape) {
-      if (_drawerTab != _PlayerDrawerTab.none) {
-        setState(() => _drawerTab = _PlayerDrawerTab.none);
-        _scheduleHudAutoHide();
-        return true;
-      }
       if (_isFullscreen) {
         unawaited(_toggleFullscreen());
         return true;
@@ -2592,6 +2654,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
   }
 
   void _toggleDrawer(_PlayerDrawerTab tab) {
+    _setQuick(null);
     _cancelInput();
     final nextTab = _drawerTab == tab ? _PlayerDrawerTab.none : tab;
     if (nextTab == _PlayerDrawerTab.episodes) _episodeFractions = null;
@@ -2925,6 +2988,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       _windowListenerId = null;
     }
     _hudHideTimer?.cancel();
+    _volumeLeave?.cancel();
     _progressSaveTimer?.cancel();
     _osdTimer?.cancel();
     final snapshot = _captureProgressSnapshot();
@@ -2998,9 +3062,15 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
         child: Listener(
           onPointerCancel: (_) {
             if (_mouseBoost) _stopHold();
+            if (_draggingVolume) {
+              _draggingVolume = false;
+              _setQuick(null);
+            }
           },
           onPointerSignal: (signal) {
             if (signal is PointerScrollEvent &&
+                signal.scrollDelta.dy != 0 &&
+                _quick != _QuickPanel.speed &&
                 _drawerTab == _PlayerDrawerTab.none) {
               final delta = signal.scrollDelta.dy < 0 ? 5.0 : -5.0;
               unawaited(_setVolume(_volume + delta));
@@ -3024,6 +3094,10 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                     if (_mouseBoost) _stopHold();
                   },
                   onTap: () {
+                    if (_quick != null) {
+                      _setQuick(null);
+                      return;
+                    }
                     if (_drawerTab != _PlayerDrawerTab.none) {
                       setState(() => _drawerTab = _PlayerDrawerTab.none);
                       _scheduleHudAutoHide();
@@ -3257,6 +3331,14 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                 ),
               ),
 
+              if (_quick == _QuickPanel.speed)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _setQuick(null),
+                  ),
+                ),
+
               // 6. Auto-hiding Bottom Frosted Transport Controls
               Positioned(
                 left: 0,
@@ -3268,21 +3350,37 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                   duration: AppDurations.fast,
                   child: IgnorePointer(
                     ignoring: !_hudVisible,
-                    child: _isMiniWindow
-                        ? _buildMiniBottomControls()
-                        : _buildBottomControls(settings),
+                    child: MouseRegion(
+                      onEnter: (_) {
+                        _overControls = true;
+                        _hudHideTimer?.cancel();
+                      },
+                      onExit: (_) {
+                        _overControls = false;
+                        if (mounted) _scheduleHudAutoHide();
+                      },
+                      child: _isMiniWindow
+                          ? _buildMiniBottomControls()
+                          : _buildBottomControls(settings),
+                    ),
                   ),
                 ),
               ),
 
-              // 7. Right Frosted Cinema Settings Center (Settings / Speed / Danmaku / Subtitles / Episodes)
+              if (_quick != null && !_isMiniWindow) _buildQuickPanel(settings),
+
+              // Settings and the standalone episode picker share one position.
               if (!_isMiniWindow && _drawerTab != _PlayerDrawerTab.none)
                 Positioned(
                   top: MediaQuery.sizeOf(context).height < 480 ? 8 : _isFullscreen ? 56 : 80,
                   right: 12,
-                  bottom: MediaQuery.sizeOf(context).height < 480 ? 8 : 96,
+                  bottom: MediaQuery.sizeOf(context).height < 440
+                      ? 8
+                      : MediaQuery.sizeOf(context).width < 730 ? 128 : 96,
                   width: math.min(368.0, MediaQuery.sizeOf(context).width - 24),
-                  child: _buildRightDrawer(settings),
+                  child: _drawerTab == _PlayerDrawerTab.episodes
+                      ? _buildEpisodesDrawer(settings)
+                      : _buildRightDrawer(settings),
                 ),
             ],
           ),
@@ -3787,13 +3885,182 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     );
   }
 
+  Widget _buildQuickActions(VideoPlayerSettings settings) {
+    final l = AppLocalizations.of(context);
+    final muted = _isMuted || _volume <= 0.01;
+    final settingsOpen = _drawerTab != _PlayerDrawerTab.none &&
+        _drawerTab != _PlayerDrawerTab.episodes &&
+        _drawerTab != _PlayerDrawerTab.sources;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_isOnlineVideo && _currentEpisode.offlineTotalChapters == null)
+              _PlayerAction(
+                key: const Key('video_player_switch_source_btn'),
+                icon: AppIcons.swap,
+                label: _onlineSources.length > 1
+                    ? l.vpSwitchSourceCountBtn(_onlineSources.length)
+                    : l.vpSwitchSourceBtn,
+                active: _drawerTab == _PlayerDrawerTab.sources,
+                onPressed: () => _toggleDrawer(_PlayerDrawerTab.sources),
+              ),
+            _PlayerAction(
+              key: const Key('vp_quick_speed'),
+              icon: AppIcons.speed,
+              label: l.vpSpeedBtnLabel(_formatSpeed(_playbackRate)),
+              active: _quick == _QuickPanel.speed || _playbackRate != 1,
+              showTip: _quick != _QuickPanel.speed,
+              onPressed: () => _setQuick(
+                _quick == _QuickPanel.speed ? null : _QuickPanel.speed,
+              ),
+            ),
+            _PlayerAction(
+              key: const Key('vp_quick_danmaku'),
+              icon: settings.danmakuEnabled ? AppIcons.danmaku : AppIcons.danmakuOff,
+              label: settings.danmakuEnabled ? l.vpHideComments : l.vpShowComments,
+              active: settings.danmakuEnabled,
+              onPressed: _toggleDanmaku,
+            ),
+            if (_playlist.length > 1)
+              _PlayerAction(
+                key: const Key('vp_quick_episodes'),
+                icon: AppIcons.queue,
+                label: l.vpEpisodesLabelCount(_currentIndex + 1, _playlist.length),
+                active: _drawerTab == _PlayerDrawerTab.episodes,
+                onPressed: () => _toggleDrawer(_PlayerDrawerTab.episodes),
+              ),
+            _PlayerAction(
+              key: const Key('video_player_settings_btn'),
+              icon: AppIcons.settings,
+              label: l.vpSettingsLabel,
+              active: settingsOpen,
+              onPressed: () => _toggleDrawer(
+                settingsOpen ? _drawerTab : _PlayerDrawerTab.settings,
+              ),
+            ),
+            MouseRegion(
+              onEnter: (_) => _hoverVolume(true),
+              onExit: (_) => _hoverVolume(false),
+              child: _PlayerAction(
+                key: const Key('vp_quick_volume'),
+                icon: muted ? AppIcons.volumeMute : AppIcons.volume,
+                label: muted ? l.vpUnmute : l.vpMuteTooltip,
+                active: _quick == _QuickPanel.volume,
+                showTip: _quick != _QuickPanel.volume,
+                onPressed: () {
+                  if (_quick == _QuickPanel.speed) _setQuick(null);
+                  unawaited(_toggleMute());
+                },
+              ),
+            ),
+            _PlayerAction(
+              key: const Key('vp_quick_fullscreen'),
+              icon: _isFullscreen ? AppIcons.fullScreenExit : AppIcons.fullScreen,
+              label: _isFullscreen ? l.vpExitFullscreenTooltip : l.vpFullscreenTooltip,
+              onPressed: _toggleFullscreen,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickPanel(VideoPlayerSettings settings) {
+    final size = MediaQuery.sizeOf(context);
+    const bottom = _actionBottom + _actionSize;
+    final available = math.max(100.0, size.height - bottom - 20);
+    if (_quick == _QuickPanel.speed) {
+      const width = 164.0;
+      final center = _actionInset + _actionSize * (_playlist.length > 1 ? 5.5 : 4.5);
+      final values = <double>{1, _playbackRate, ...settings.customSpeedPresets}
+          .where((rate) => rate >= .25 && rate <= 4)
+          .toList()..sort();
+      return Positioned(
+        right: (center - width / 2).clamp(8.0, math.max(8.0, size.width - width - 8)),
+        bottom: bottom + 6,
+        width: width,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: available),
+          child: _SpeedMenu(
+            key: _speedMenuKey,
+            values: values,
+            rate: _playbackRate,
+            choose: (rate) {
+              _setQuick(null);
+              unawaited(_setSpeed(rate));
+            },
+            configure: () => _toggleDrawer(_PlayerDrawerTab.speed),
+          ),
+        ),
+      );
+    }
+    final volume = _isMuted ? 0.0 : _volume;
+    return Positioned(
+      right: _actionInset + 1.5 * _actionSize - 32,
+      bottom: bottom,
+      width: 64,
+      height: math.min(194, available),
+      child: MouseRegion(
+        onEnter: (_) => _hoverVolume(true),
+        onExit: (_) => _hoverVolume(false),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _FloatingSurface(
+            child: Column(
+              children: [
+                const SizedBox(height: 9),
+                Text(
+                  AppLocalizations.of(context).vpShortcutVolume,
+                  style: const TextStyle(color: Color(0xBBFFFFFF), fontSize: 11),
+                ),
+                Text(
+                  '${volume.round()}%',
+                  style: const TextStyle(
+                    color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Expanded(
+                  child: FluentTheme(
+                    data: _cinemaDarkTheme(context),
+                    child: Slider(
+                      key: const Key('vp_volume_slider'),
+                      vertical: true,
+                      value: volume,
+                      min: 0,
+                      max: 100,
+                      onChangeStart: (_) {
+                        _volumeLeave?.cancel();
+                        _draggingVolume = true;
+                      },
+                      onChangeEnd: (_) {
+                        _draggingVolume = false;
+                        if (!_overVolume) _hoverVolume(false);
+                      },
+                      onChanged: (v) => unawaited(_setVolume(v)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildBottomControls(VideoPlayerSettings settings) {
     final l10n = AppLocalizations.of(context);
     final hasPrev = _currentIndex > 0;
     final hasNext = _currentIndex + 1 < _playlist.length;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
+      padding: const EdgeInsets.fromLTRB(_actionInset, 22, _actionInset, _actionBottom),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.bottomCenter,
@@ -3983,130 +4250,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                       ),
                       const SizedBox(width: 10),
                     ],
-                    secondary: Align(
-                          alignment: Alignment.centerRight,
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_isOnlineVideo &&
-                                    _currentEpisode.offlineTotalChapters ==
-                                        null) ...[
-                                  _CinemaHudButton(
-                                    key: const Key(
-                                      'video_player_switch_source_btn',
-                                    ),
-                                    icon: AppIcons.swap,
-                                    label: _onlineSources.length > 1
-                                        ? l10n.vpSwitchSourceCountBtn(
-                                            _onlineSources.length,
-                                          )
-                                        : l10n.vpSwitchSourceBtn,
-                                    active:
-                                        _drawerTab == _PlayerDrawerTab.sources,
-                                    onPressed: () => _toggleDrawer(
-                                      _PlayerDrawerTab.sources,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
-                                _CinemaHudButton(
-                                  icon: AppIcons.speed,
-                                  label: _formatSpeed(_playbackRate),
-                                  active: _drawerTab == _PlayerDrawerTab.speed ||
-                                      (_playbackRate - 1.0).abs() > 0.01,
-                                  onPressed: () =>
-                                      _toggleDrawer(_PlayerDrawerTab.speed),
-                                ),
-                                const SizedBox(width: 6),
-                                _CinemaHudButton(
-                                  icon: AppIcons.danmaku,
-                                  label: _danmakuComments.isNotEmpty
-                                      ? l10n.vpDanmakuLabelCount(
-                                          _danmakuComments.length,
-                                        )
-                                      : l10n.vpDanmakuLabel,
-                                  active:
-                                      _drawerTab == _PlayerDrawerTab.danmaku ||
-                                          (settings.danmakuEnabled &&
-                                              _danmakuComments.isNotEmpty),
-                                  onPressed: () =>
-                                      _toggleDrawer(_PlayerDrawerTab.danmaku),
-                                ),
-                                const SizedBox(width: 6),
-                                _CinemaHudButton(
-                                  icon: AppIcons.subtitles,
-                                  label: l10n.vpSubtitlesLabel,
-                                  active: _drawerTab ==
-                                          _PlayerDrawerTab.subtitles ||
-                                      _activeExternalSubLabel != null ||
-                                      (_activeSubtitle.id != 'no' &&
-                                          _activeSubtitle.id != 'auto'),
-                                  onPressed: () =>
-                                      _toggleDrawer(_PlayerDrawerTab.subtitles),
-                                ),
-                                if (_playlist.length > 1) ...[
-                                  const SizedBox(width: 6),
-                                  _CinemaHudButton(
-                                    icon: AppIcons.list,
-                                    label: l10n.vpEpisodesLabelCount(
-                                      _currentIndex + 1,
-                                      _playlist.length,
-                                    ),
-                                    active:
-                                        _drawerTab == _PlayerDrawerTab.episodes,
-                                    onPressed: () =>
-                                        _toggleDrawer(_PlayerDrawerTab.episodes),
-                                  ),
-                                ],
-                                const SizedBox(width: 6),
-                                _CinemaHudButton(
-                                  key: const Key('video_player_settings_btn'),
-                                  icon: AppIcons.settings,
-                                  label: l10n.vpSettingsLabel,
-                                  active:
-                                      _drawerTab == _PlayerDrawerTab.settings,
-                                  onPressed: () =>
-                                      _toggleDrawer(_PlayerDrawerTab.settings),
-                                ),
-                                const SizedBox(width: 8),
-                                _CinemaIconBtn(
-                                  icon: _isMuted || _volume <= 0.01
-                                      ? AppIcons.volumeMute
-                                      : AppIcons.volume,
-                                  tooltip: l10n.vpMuteTooltip,
-                                  onPressed: _toggleMute,
-                                ),
-                                SizedBox(
-                                  width: 78,
-                                  child: FluentTheme(
-                                    data: _cinemaDarkTheme(context),
-                                    child: Slider(
-                                      value: _isMuted ? 0.0 : _volume,
-                                      min: 0,
-                                      max: 100,
-                                      onChanged: (v) {
-                                        unawaited(_setVolume(v));
-                                        _showOsd(l10n.vpOsdVolume(_volume.round()));
-                                      },
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                _CinemaIconBtn(
-                                  icon: _isFullscreen
-                                      ? AppIcons.fullScreenExit
-                                      : AppIcons.fullScreen,
-                                  tooltip: _isFullscreen
-                                      ? l10n.vpExitFullscreenTooltip
-                                      : l10n.vpFullscreenTooltip,
-                                  onPressed: _toggleFullscreen,
-                                ),
-                              ],
-                            ),
-                          ),
-                    ),
+                    secondary: _buildQuickActions(settings),
                   ),
                 ],
               );
@@ -4180,15 +4324,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
           l10n.vpDrawerSpeedTitle,
           l10n.vpDrawerSpeedSubtitle(_formatSpeed(_playbackRate)),
         ),
-      _PlayerDrawerTab.episodes => (
-          AppIcons.list,
-          l10n.vpDrawerEpisodesTitle(_playlist.length),
-          l10n.vpDrawerEpisodesSubtitle(
-            _currentIndex + 1,
-            _playlist.length,
-          ),
-        ),
-      _PlayerDrawerTab.none => (AppIcons.settings, '', ''),
+      _PlayerDrawerTab.episodes || _PlayerDrawerTab.none => (AppIcons.settings, '', ''),
     };
 
     final tabEntries = <(_PlayerDrawerTab tab, IconData icon, String tip)>[
@@ -4206,8 +4342,6 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
         AppIcons.subtitles,
         l10n.vpDrawerSubtitlesTitle,
       ),
-      if (_playlist.length > 1)
-        (_PlayerDrawerTab.episodes, AppIcons.list, l10n.vpDrawerEpisodesTabTip),
     ];
 
     const panelRadius = BorderRadius.all(Radius.circular(18));
@@ -4323,13 +4457,11 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                           for (final item in tabEntries)
                             Expanded(
                               child: _CinemaDrawerTabPill(
+                                key: ValueKey('vp_settings_${item.$1.name}'),
                                 icon: item.$2,
                                 tooltip: item.$3,
                                 active: _drawerTab == item.$1,
                                 onTap: () => setState(() {
-                                  if (item.$1 == _PlayerDrawerTab.episodes) {
-                                    _episodeFractions = null;
-                                  }
                                   _drawerTab = item.$1;
                                   _hudVisible = true;
                                 }),
@@ -4344,9 +4476,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
 
                   // Scrollable Panel Body
                   Expanded(
-                    child: _drawerTab == _PlayerDrawerTab.episodes
-                        ? _buildEpisodesDrawer(settings)
-                        : SingleChildScrollView(
+                    child: SingleChildScrollView(
+                      key: ValueKey(_drawerTab),
                       padding: const EdgeInsets.all(14),
                       child: switch (_drawerTab) {
                         _PlayerDrawerTab.settings =>
@@ -5868,6 +5999,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
   Widget _buildEpisodesDrawer(VideoPlayerSettings settings) {
     final l10n = AppLocalizations.of(context);
     return _EpisodePanel(
+      close: () => _toggleDrawer(_PlayerDrawerTab.episodes),
       playlist: _playlist,
       current: _currentIndex,
       position: _positionNotifier,
@@ -5944,7 +6076,7 @@ class _TransportControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.sizeOf(context).width >= 600) {
+    if (MediaQuery.sizeOf(context).width >= 730) {
       return Row(children: [...primary, Expanded(child: secondary)]);
     }
     return Column(
@@ -6431,6 +6563,7 @@ class _CinemaToggleRow extends StatelessWidget {
 
 class _CinemaDrawerTabPill extends StatefulWidget {
   const _CinemaDrawerTabPill({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.active,

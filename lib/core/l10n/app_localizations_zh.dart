@@ -3166,6 +3166,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vpSettingsLabel => '设置';
 
   @override
+  String get vpQuickSpeed => '播放速度';
+
+  @override
+  String get vpNormalSpeed => '正常';
+
+  @override
+  String get vpUnmute => '取消静音 (M)';
+
+  @override
+  String get vpHideComments => '关闭弹幕 (D)';
+
+  @override
+  String get vpShowComments => '开启弹幕 (D)';
+
+  @override
+  String get vpEpisodePicker => '选集';
+
+  @override
   String get vpMuteTooltip => '静音 (M)';
 
   @override

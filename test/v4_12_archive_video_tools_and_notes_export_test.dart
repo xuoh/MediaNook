@@ -528,7 +528,7 @@ Size = 4096
         );
 
         // Switch to Subtitles drawer -> test Subtitle Timing Offset (+0.5s & Reset).
-        await tester.tap(find.text('字幕'));
+        await tester.tap(find.byKey(const Key('vp_settings_subtitles')));
         await tester.pumpAndSettle();
 
         expect(

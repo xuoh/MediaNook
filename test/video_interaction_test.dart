@@ -105,6 +105,126 @@ Future<void> close(WidgetTester tester) async {
 
 void main() {
   testWidgets(
+    'quick controls expose tips, dismiss on Escape and keep the saved presets',
+    (tester) async {
+      await player(tester);
+      final speed = find.byKey(const Key('vp_quick_speed'));
+      expect(find.byTooltip('倍速 1.0x'), findsOneWidget);
+      expect(find.byTooltip('关闭弹幕 (D)'), findsOneWidget);
+      expect(find.byTooltip('选集 (1/2)'), findsOneWidget);
+      expect(find.text('字幕'), findsNothing);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(10, 10));
+      await mouse.moveTo(tester.getCenter(speed));
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      expect(find.text('倍速 1.0x'), findsOneWidget);
+      await mouse.moveTo(const Offset(110, 200));
+      await tester.pumpAndSettle();
+      await tester.tap(speed);
+      await tester.pumpAndSettle();
+      expect(find.text('播放速度'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('播放速度'), findsNothing);
+      await tester.tap(speed);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(100, 140));
+      await tester.pumpAndSettle();
+      expect(find.text('播放速度'), findsNothing);
+      await tester.tap(speed);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('倍速 1.25x'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('vp_quick_danmaku')));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('开启弹幕 (D)'), findsOneWidget);
+      expect(find.byKey(const Key('vp_settings_danmaku')), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('关闭弹幕 (D)'), findsOneWidget);
+      await mouse.removePointer();
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'volume flyout bridges the icon gap, supports vertical dragging and hides on leave',
+    (tester) async {
+      await player(tester);
+      final volume = find.byKey(const Key('vp_quick_volume'));
+      final slider = find.byKey(const Key('vp_volume_slider'));
+      expect(slider, findsNothing);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(10, 10));
+      final trigger = tester.getCenter(volume);
+      await mouse.moveTo(trigger);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Slider>(slider).vertical, isTrue);
+      expect(tester.getBottomLeft(slider).dy, lessThan(trigger.dy));
+      await mouse.moveTo(trigger - const Offset(0, 22));
+      await tester.pump(const Duration(milliseconds: 100));
+      await mouse.moveTo(tester.getCenter(slider));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(slider, findsOneWidget);
+      await mouse.down(tester.getCenter(slider));
+      await mouse.moveBy(const Offset(0, 25));
+      await mouse.up();
+      await tester.pumpAndSettle();
+      final saved = tester.widget<Slider>(slider).value;
+      expect(saved, inExclusiveRange(0, 80));
+      await mouse.moveTo(trigger);
+      await mouse.down(trigger);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(tester.widget<Slider>(slider).value, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Slider>(slider).value, closeTo(saved, .1));
+      await mouse.moveTo(const Offset(100, 100));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(slider, findsNothing);
+      await mouse.removePointer();
+      await close(tester);
+    },
+  );
+
+  testWidgets(
+    'narrow player keeps all quick actions and the episode picker usable',
+    (tester) async {
+      await player(tester, count: 60, current: 55);
+      tester.view.physicalSize = const Size(360, 640);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('vp_quick_episodes')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('vp_episode_55')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('vp_settings_speed')), findsNothing);
+      await tester.tap(find.byKey(const Key('vp_episode_close')));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(428, 240);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('vp_quick_speed')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('vp_rate_1.0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('vp_quick_episodes')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('vp_episode_55')).hitTestable(),
+        findsOneWidget,
+      );
+      await close(tester);
+    },
+  );
+
+  testWidgets(
     'portrait video keeps normal and mini controls inside the window',
     (tester) async {
       await player(tester);
@@ -240,7 +360,7 @@ void main() {
     'episode drawer locates current, switches seasons and searches titles or numbers',
     (tester) async {
       await player(tester, current: 54, count: 60);
-      await tester.tap(find.text('选集 (55/60)'));
+      await tester.tap(find.byKey(const Key('vp_quick_episodes')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('vp_episode_54')).hitTestable(),

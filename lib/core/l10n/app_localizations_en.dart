@@ -3242,6 +3242,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpSettingsLabel => 'Settings';
 
   @override
+  String get vpQuickSpeed => 'Playback speed';
+
+  @override
+  String get vpNormalSpeed => 'Normal';
+
+  @override
+  String get vpUnmute => 'Unmute (M)';
+
+  @override
+  String get vpHideComments => 'Hide danmaku (D)';
+
+  @override
+  String get vpShowComments => 'Show danmaku (D)';
+
+  @override
+  String get vpEpisodePicker => 'Episodes';
+
+  @override
   String get vpMuteTooltip => 'Mute (M)';
 
   @override

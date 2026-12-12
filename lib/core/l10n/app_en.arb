@@ -2017,6 +2017,12 @@
     }
   },
   "vpSettingsLabel": "Settings",
+  "vpQuickSpeed": "Playback speed",
+  "vpNormalSpeed": "Normal",
+  "vpUnmute": "Unmute (M)",
+  "vpHideComments": "Hide danmaku (D)",
+  "vpShowComments": "Show danmaku (D)",
+  "vpEpisodePicker": "Episodes",
   "vpMuteTooltip": "Mute (M)",
   "vpExitFullscreenTooltip": "Exit Fullscreen (F)",
   "vpFullscreenTooltip": "Fullscreen (F)",
