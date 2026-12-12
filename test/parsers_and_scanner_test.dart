@@ -14,6 +14,8 @@ import 'package:media_nook/data/parsers/txt_parser.dart';
 import 'package:media_nook/data/parsers/zip_random_access_reader.dart';
 import 'package:media_nook/data/repositories/drift_repositories.dart';
 import 'package:media_nook/data/scanner/media_library_scanner.dart';
+import 'package:media_nook/data/scanner/video_grouping.dart';
+import 'package:media_nook/domain/entities/video_grouping_change.dart';
 import 'package:media_nook/domain/datasources/media_file_source.dart';
 import 'package:media_nook/domain/datasources/platform_services.dart';
 import 'package:media_nook/domain/entities/media_enums.dart';
@@ -619,6 +621,140 @@ void main() {
         progressRatio: .60,
       );
       expect((await progress.getProgress(id))!.pageIndex, 1);
+    });
+
+    test('manual grouping survives rescans and preserves checkpoints on merge and reset', () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      final sources = DriftMediaSourceRepository(db);
+      final library = DriftMediaLibraryRepository(db);
+      final progress = DriftReadingProgressRepository(db);
+      final source = await sources.addSource(
+        name: 'Videos',
+        rootPath: 'E:/Videos',
+        mediaType: MediaType.video,
+      );
+      const a = 'Example/S01E01.mkv';
+      const b = 'Example/S01E02.mkv';
+      const c = 'Other/clip.mp4';
+      final files = {a: Uint8List(10), b: Uint8List(20), c: Uint8List(30)};
+      Future<void> scan([VideoGroupingChange? edit]) async {
+        final scanner = MediaLibraryScanner(
+          db: db,
+          fileSource: _FakeMediaFileSource(files),
+          coverStorage: _InMemoryCoverStorage(),
+          videoThumbnailExtractor: _NoopVideoThumb(),
+          sourceRepository: sources,
+          groupingChange: edit,
+        );
+        expect((await scanner.scanSource(source.uuid)).ok, isTrue);
+      }
+
+      await scan();
+      final original = (await library.watchItemsByType(MediaType.video).first)
+          .firstWhere((e) => e.item.relativePath == 'Example');
+      final id = original.item.uuid;
+      final chapter = (await library.getChaptersForItem(id)).last;
+      await progress.saveProgress(
+        mediaItemUuid: id,
+        chapterUuid: chapter.uuid,
+        pageIndex: 1,
+        totalPages: 2,
+        scrollFraction: .42,
+        progressRatio: .71,
+        locatorJson: '{"positionMs":42000,"durationMs":100000}',
+      );
+      const main = VideoAssignment(
+        owner: 'Example',
+        series: 'Example',
+        role: VideoSeriesRole.main,
+        title: 'Example',
+        season: 3,
+        episode: 5,
+      );
+      await scan(
+        const VideoGroupingChange(
+          series: 'Example',
+          assignments: {
+            a: main,
+            b: VideoAssignment(
+              owner: b,
+              series: 'Example',
+              role: VideoSeriesRole.movie,
+              title: 'Detached',
+              single: true,
+            ),
+            c: VideoAssignment(
+              owner: c,
+              series: 'Example',
+              role: VideoSeriesRole.spinoff,
+              title: 'Other',
+              single: true,
+            ),
+          },
+        ),
+      );
+      await scan();
+      final works = await library.watchItemsByType(MediaType.video).first;
+      expect(works, hasLength(3));
+      expect(works.map((e) => e.item.videoSeriesPath).toSet(), {'Example'});
+      final film = works.singleWhere((e) => e.item.title == 'Detached');
+      expect(film.progress!.chapterUuid, chapter.uuid);
+      expect(film.progress!.locatorJson, contains('42000'));
+      expect((await library.getChaptersForItem(id)).single.seasonNumber, 3);
+      await scan(
+        const VideoGroupingChange(
+          series: 'Example',
+          assignments: {
+            b: VideoAssignment(
+              owner: 'Example',
+              series: 'Example',
+              role: VideoSeriesRole.main,
+              title: 'Example',
+              season: 3,
+              episode: 6,
+            ),
+          },
+        ),
+      );
+      await scan();
+      expect((await library.getChaptersForItem(id)).last.episodeNumber, 6);
+      expect((await progress.getProgress(id))!.chapterUuid, chapter.uuid);
+      expect(
+        await progress.getChapterProgress(film.item.uuid, chapter.uuid),
+        isNull,
+      );
+      await scan(
+        const VideoGroupingChange(
+          series: 'Example',
+          assignments: {
+            b: VideoAssignment(
+              owner: 'Example',
+              series: 'Example',
+              role: VideoSeriesRole.main,
+              title: 'Example',
+              season: 2,
+              episode: 1,
+            ),
+          },
+        ),
+      );
+      expect((await progress.getProgress(id))!.pageIndex, 0);
+      expect(
+        (await progress.getChapterProgress(id, chapter.uuid))!.pageIndex,
+        0,
+      );
+      await scan(
+        const VideoGroupingChange(
+          series: 'Example',
+          assignments: {},
+          reset: true,
+        ),
+      );
+      expect((await progress.getProgress(id))!.pageIndex, 1);
+      expect((await VideoGrouping.load(db, source.uuid)).files, isEmpty);
+      expect((await library.getChaptersForItem(id)).first.seasonNumber, 1);
+      expect((await progress.getProgress(id))!.locatorJson, contains('42000'));
     });
 
     for (final withChapterId in [true, false]) {

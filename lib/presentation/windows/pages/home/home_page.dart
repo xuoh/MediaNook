@@ -4,7 +4,9 @@ import 'dart:ui' show ImageFilter;
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../application/library/continue_history.dart';
 import '../../../../application/library/home_dashboard_provider.dart';
+import '../../../../application/library/library_controller.dart';
 import '../../../../application/providers/app_providers.dart';
 import '../../../../application/sources/sources_controller.dart';
 import '../../../../core/l10n/app_localizations.dart';
@@ -18,6 +20,7 @@ import '../../widgets/empty_state_view.dart';
 import '../../widgets/media_item_context_menu.dart';
 import '../../widgets/media_poster_card.dart';
 import '../../widgets/modern_ui.dart';
+import '../library/video_collection_page.dart';
 import '../online/online_cover_image.dart';
 
 /// Content-first v2.0 Home Dashboard:
@@ -66,8 +69,13 @@ class HomePage extends ConsumerWidget {
         ? const <OnlineReadingProgress>[]
         : ref.watch(onlineRecentHistoryStreamProvider(null)).asData?.value ??
               const <OnlineReadingProgress>[];
+    final dismissed = ref.watch(dismissedContinueProvider).asData?.value ?? const <String,int>{};
+    void dismiss(String key, DateTime time) {
+      ref.read(continueHistoryProvider).dismiss(key, time);
+    }
+    final recent = data?.recentlyRead ?? const <MediaItemWithProgress>[];
     final cards = [
-      for (final entry in data?.recentlyRead ?? const <MediaItemWithProgress>[])
+      for (final entry in recent.where((e) => localContinueVisible(e, dismissed)).take(12))
         (
           date:
               entry.progress?.lastReadAt ??
@@ -79,6 +87,7 @@ class HomePage extends ConsumerWidget {
             mediaType: entry.item.mediaType,
             progressRatio: entry.progress?.progressRatio ?? 0,
             coverCacheKey: entry.item.coverCacheKey,
+            local: entry,
             onTap: () => openLocal(entry),
             onSecondaryTapUp: (details) => showMediaItemContextMenu(
               context: context,
@@ -86,11 +95,17 @@ class HomePage extends ConsumerWidget {
               entry: entry,
               globalPosition: details.globalPosition,
               onOpen: () => openLocal(entry),
+              extraAction: (
+                icon: AppIcons.close,
+                label: l10n.continueHide,
+                onPressed: () => dismiss('local.${entry.item.uuid}',
+                  entry.progress?.lastReadAt ?? entry.item.lastOpenedAt!),
+              ),
             ),
           ),
         ),
       if (openOnline != null)
-        for (final entry in onlineHistory.take(18))
+        for (final entry in onlineHistory.where((p) => onlineContinueVisible(p, dismissed)).take(12))
           (
             date: entry.lastReadAt,
             card: _ContinueHeroCard(
@@ -99,8 +114,12 @@ class HomePage extends ConsumerWidget {
               mediaType: entry.mediaType,
               progressRatio: entry.progressRatio,
               onlineCoverUrl: entry.coverUrl,
-              chapterTitle: entry.chapterTitle,
+              online: entry,
               onTap: () => openOnline(entry),
+              onSecondaryTapUp: (event) => showContinueMenu(
+                context, event.globalPosition, () => openOnline(entry),
+                () => dismiss('online.${entry.uuid}', entry.lastReadAt),
+              ),
             ),
           ),
     ]..sort((a, b) => b.date.compareTo(a.date));
@@ -497,7 +516,8 @@ class _ContinueHeroCard extends ConsumerStatefulWidget {
     required this.onTap,
     this.coverCacheKey,
     this.onlineCoverUrl,
-    this.chapterTitle,
+    this.local,
+    this.online,
     this.onSecondaryTapUp,
   });
 
@@ -506,7 +526,8 @@ class _ContinueHeroCard extends ConsumerStatefulWidget {
   final double progressRatio;
   final String? coverCacheKey;
   final String? onlineCoverUrl;
-  final String? chapterTitle;
+  final MediaItemWithProgress? local;
+  final OnlineReadingProgress? online;
   final VoidCallback onTap;
   final GestureTapUpCallback? onSecondaryTapUp;
 
@@ -515,6 +536,84 @@ class _ContinueHeroCard extends ConsumerStatefulWidget {
 }
 
 class _ContinueHeroCardState extends ConsumerState<_ContinueHeroCard> {
+  static String _time(int ms) {
+    final d = Duration(milliseconds: ms);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return [
+      if (d.inHours > 0) d.inHours.toString(),
+      two(d.inMinutes % 60),
+      two(d.inSeconds % 60),
+    ].join(':');
+  }
+
+  String _resumeDetail(AppLocalizations l) {
+    final local = widget.local;
+    final p = local?.progress;
+    final online = widget.online;
+    if (p == null && online == null) return '';
+    final index = online?.chapterIndex ?? p?.pageIndex ?? 0;
+    final page = (online?.pageIndex ?? p?.pageIndex ?? 0) + 1;
+    final count = online?.totalPages ?? p?.totalPages ?? 0;
+    final clock = online == null
+        ? PlaybackClock.fromLocator(p?.locatorJson)
+        : PlaybackClock(online.positionMs, online.durationMs);
+    final parts = <String>[];
+    final isVideo = widget.mediaType == MediaType.video;
+    final episodes = local != null && (p?.chapterUuid != null || isVideo)
+        ? ref.watch(itemChaptersProvider(local.item.uuid)).asData?.value
+        : null;
+    final ch = episodes?.where((c) => c.uuid == p?.chapterUuid).firstOrNull;
+    final title = (online?.chapterTitle ?? ch?.title ?? '').trim();
+    if (isVideo || widget.mediaType == MediaType.audio) {
+      final series = local != null
+          ? local.item.subType == MediaSubType.videoCollection
+          : count > 1;
+      if (isVideo && series) {
+        final episode = local != null && episodes != null
+            ? VideoCollectionPage.episodeLabel(
+                local,
+                episodes,
+                l,
+                next: clock.finished,
+              )
+            : null;
+        if (clock.finished) {
+          return '${l.continueNext} · ${episode ?? l.continueEpisode(index + 2)}';
+        }
+        parts.add(
+          episode ??
+              (online != null && title.isNotEmpty
+                  ? title
+                  : l.continueEpisode(index + 1)),
+        );
+      }
+      if (!isVideo) {
+        final artist = local?.item.author ?? online?.author;
+        if (title.isNotEmpty && title != widget.title) {
+          parts.add(title);
+        }
+        if (artist != null && artist.isNotEmpty && artist != title) {
+          parts.add(artist);
+        } else if (parts.isEmpty && count > 1) {
+          parts.add(l.continueTrack(index + 1));
+        }
+      }
+      if (clock.position > 0) parts.add(_time(clock.position));
+      if (isVideo && !series && clock.duration > clock.position) {
+        parts.add(l.continueLeft(_time(clock.duration - clock.position)));
+      }
+    } else if (widget.mediaType == MediaType.comic ||
+        local?.item.subType == MediaSubType.pdf) {
+      if (title.isNotEmpty && title != widget.title) parts.add(title);
+      if (count > 0) parts.add(l.continuePage(page, count));
+    } else {
+      parts.add(title.isNotEmpty ? title : l.readerChapterNumber(index + 1));
+      final fraction = online?.scrollFraction ?? p?.scrollFraction ?? 0;
+      parts.add(l.continueChapter((fraction.clamp(0, 1) * 100).round()));
+    }
+    return parts.join(' · ');
+  }
+
   bool _hovered = false;
 
   @override
@@ -535,14 +634,10 @@ class _ContinueHeroCardState extends ConsumerState<_ContinueHeroCard> {
       MediaType.audio => (AppIcons.audioFilled, const Color(0xFF10B981)),
     };
 
-    final chapter = widget.chapterTitle?.trim();
-    final metaLabel = [
-      if (chapter != null && chapter.isNotEmpty) chapter,
-      if (pct > 0) '$pct%',
-    ].join(' · ');
-    final resumeLabel = metaLabel.isEmpty
-        ? l10n.homeContinueResume
-        : '${l10n.homeContinueResume} · $metaLabel';
+    final detail = _resumeDetail(l10n);
+    final resumeLabel = detail.isNotEmpty
+        ? detail
+        : [l10n.homeContinueResume, if (pct > 0) '$pct%'].join(' · ');
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -642,7 +737,7 @@ class _ContinueHeroCardState extends ConsumerState<_ContinueHeroCard> {
                               const SizedBox(height: 5),
                               Text(
                                 resumeLabel,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
@@ -772,7 +867,7 @@ class _ContinueCarouselStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DesktopHorizontalScrollView.builder(
-      height: 128,
+      height: 144,
       minStep: 342,
       scrollKey: const Key('home_continue_list'),
       leftArrowKey: const Key('home_continue_scroll_left'),

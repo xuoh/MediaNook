@@ -26,8 +26,10 @@ import '../../data/datasources/remote/online_source_client.dart';
 import '../../data/datasources/remote/subtitle_client.dart';
 import '../../data/datasources/remote/video_scraper_client.dart';
 import '../../data/datasources/remote/webdav_sync_client.dart';
+import '../../data/repositories/continue_history.dart';
 import '../../data/repositories/drift_repositories.dart';
 import '../../data/scanner/media_library_scanner.dart';
+import '../../data/scanner/video_grouping.dart';
 import '../../domain/datasources/ai_assistant_service.dart';
 import '../../domain/datasources/audio_metadata_service.dart';
 import '../../domain/datasources/book_speech.dart';
@@ -45,6 +47,7 @@ import '../../domain/datasources/video_scraper_service.dart';
 import '../../domain/datasources/webdav_sync_service.dart';
 import '../../domain/entities/library_organization.dart';
 import '../../domain/entities/media_enums.dart';
+import '../../domain/entities/video_grouping_change.dart';
 import '../../domain/entities/online_reading_progress.dart';
 import '../../domain/entities/online_source_entities.dart';
 import '../../domain/entities/reader_settings.dart';
@@ -315,8 +318,21 @@ final onlineSourcesStreamProvider =
   return ref.watch(onlineSourceRepositoryProvider).watchSources(mediaType: type);
 });
 
+final continueHistoryProvider = Provider(
+  (ref) => ContinueHistory(ref.watch(appDatabaseProvider)),
+);
+
 final libraryScanServiceProvider = Provider<LibraryScanService>(
-  (ref) => MediaLibraryScanner(
+  (ref) => ref.watch(videoScanProvider(null)),
+);
+
+final videoGroupingProvider = FutureProvider.autoDispose.family<VideoGrouping, String>(
+  (ref, source) => VideoGrouping.load(ref.watch(appDatabaseProvider), source),
+);
+
+final videoScanProvider = Provider.autoDispose.family<LibraryScanService, VideoGroupingChange?>(
+  (ref, change) => MediaLibraryScanner(
+    groupingChange: change,
     db: ref.watch(appDatabaseProvider),
     fileSource: ref.watch(mediaFileSourceProvider),
     coverStorage: ref.watch(coverStorageProvider),

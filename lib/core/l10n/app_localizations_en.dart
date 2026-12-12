@@ -5282,4 +5282,198 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get audioQualityOption128k => 'Standard 128k';
+
+  @override
+  String get continueHide => 'Remove from Continue';
+
+  @override
+  String get continueNext => 'Up next';
+
+  @override
+  String continueEpisode(int num) {
+    return 'Episode $num';
+  }
+
+  @override
+  String continueLeft(String time) {
+    return '$time left';
+  }
+
+  @override
+  String continuePage(int page, int total) {
+    return 'Page $page/$total';
+  }
+
+  @override
+  String continueChapter(int percent) {
+    return '$percent% of chapter';
+  }
+
+  @override
+  String continueTrack(int num) {
+    return 'Track $num';
+  }
+
+  @override
+  String get organizeSeries => 'Organize series';
+
+  @override
+  String get organizeAdjust => 'Edit season and episode';
+
+  @override
+  String get organizeSplit => 'Split into a new work';
+
+  @override
+  String get organizeMerge => 'Merge into another work';
+
+  @override
+  String get organizeLink => 'Link related works';
+
+  @override
+  String get organizeReset => 'Restore automatic grouping';
+
+  @override
+  String get organizeLock => 'Keep manual grouping on rescan';
+
+  @override
+  String get organizeTitle => 'New work title';
+
+  @override
+  String get organizeHint =>
+      'Updates library entries while keeping files and playback positions.';
+
+  @override
+  String get organizeTarget => 'Choose a work from this media source';
+
+  @override
+  String get organizeNoTarget => 'No other videos in this source';
+
+  @override
+  String get organizeChoose => 'Choose episodes';
+
+  @override
+  String get organizeRole => 'Work type';
+
+  @override
+  String get organizeStart => 'First episode number';
+
+  @override
+  String get organizeSeason => 'Season (0 for specials)';
+
+  @override
+  String get organizeInvalid => 'Check your selection, title and numbering.';
+
+  @override
+  String get organizeConfirmReset =>
+      'Clear manual grouping for this series and rescan its files.';
+
+  @override
+  String get organizeBusy => 'Wait for the current scan to finish.';
+
+  @override
+  String get organizeScanError =>
+      'Could not organize this source. Check its folders and retry.';
+
+  @override
+  String get organizeWhole =>
+      'Move all episodes into the selected work and keep its metadata.';
+
+  @override
+  String get organizeLinked =>
+      'Join the selected series. Both works remain searchable.';
+
+  @override
+  String get organizeLocked => 'Grouping locked';
+
+  @override
+  String get organizeOnce => 'Changes will reset at the next scan.';
+
+  @override
+  String get organizeMain => 'Main series';
+
+  @override
+  String get organizeSingle =>
+      'Select one file per film and leave at least one episode in the original work.';
+
+  @override
+  String get organizeSpecial => 'Specials';
+
+  @override
+  String get navDownloads => 'Downloads';
+
+  @override
+  String get dlActive => 'Active';
+
+  @override
+  String get dlPaused => 'Paused';
+
+  @override
+  String get dlCompleted => 'Completed';
+
+  @override
+  String get dlFailed => 'Failed';
+
+  @override
+  String get dlPause => 'Pause';
+
+  @override
+  String get dlResume => 'Resume';
+
+  @override
+  String get dlPauseAll => 'Pause all';
+
+  @override
+  String get dlResumeAll => 'Resume all';
+
+  @override
+  String get dlRetryAll => 'Retry all failed';
+
+  @override
+  String get dlMissing => 'Source disabled or missing';
+
+  @override
+  String get dlEmpty => 'No downloads yet';
+
+  @override
+  String get dlEmptyDetail =>
+      'Choose offline caching on an online work to manage it here.';
+
+  @override
+  String get dlClear => 'Remove task and cache';
+
+  @override
+  String get dlClearHint =>
+      'Deletes the cached files for this task. Favorites and reading progress are kept.';
+
+  @override
+  String get dlNoMatches => 'No tasks in this view';
+
+  @override
+  String dlUsage(String size) {
+    return 'Cache uses $size';
+  }
+
+  @override
+  String dlRemaining(String size) {
+    return '$size free';
+  }
+
+  @override
+  String get dlDetails => 'Task details';
+
+  @override
+  String get dlStopped => 'Stopped';
+
+  @override
+  String get dlWaiting => 'Waiting';
+
+  @override
+  String get dlStop => 'Stop';
+
+  @override
+  String get dlOffline => 'Check the cache directory and try again.';
+
+  @override
+  String get organizeOverlap =>
+      'These episode numbers are already in use. Change the season or the starting episode.';
 }

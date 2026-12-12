@@ -8,6 +8,7 @@ import '../../domain/entities/reader_settings.dart';
 import '../audio_player/audio_playback_controller.dart';
 import '../book_reader/tts_playback_controller.dart';
 import '../library/video_scraper_controller.dart';
+import '../online/download_center.dart';
 import '../online/online_download_controller.dart';
 import '../providers/app_providers.dart';
 import '../sources/sources_controller.dart';
@@ -1439,6 +1440,10 @@ abstract final class AiToolRegistry {
   static Future<AiToolExecResult> _execClearOfflineCache(Ref ref) async {
     ref.invalidate(onlineOfflineDownloadProvider);
     await ref.read(onlineOfflineCacheServiceProvider).clearAll();
+    if (ref.mounted) {
+      ref.invalidate(downloadCenterProvider);
+      ref.invalidate(downloadStorageProvider);
+    }
     return (ok: true, summary: '已清空全部离线缓存', data: {'cleared': true});
   }
 

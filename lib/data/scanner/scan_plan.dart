@@ -19,6 +19,7 @@ class ScannedChapterNode {
     this.episodeNumber,
     this.seasonName,
     this.summary,
+    this.manualNumbering = false,
   });
 
   final String title;
@@ -42,6 +43,15 @@ class ScannedChapterNode {
 
   /// Optional track-level artist/subtitle metadata (used by audio tracks).
   final String? summary;
+  final bool manualNumbering;
+
+  ScannedChapterNode withSortIndex(int index) => ScannedChapterNode(
+    title: title, relativePath: relativePath, containerType: containerType,
+    sortIndex: index, fileSize: fileSize, fileModifiedAt: fileModifiedAt,
+    pageCount: pageCount, localArtworkPath: localArtworkPath,
+    seasonNumber: seasonNumber, episodeNumber: episodeNumber,
+    seasonName: seasonName, summary: summary, manualNumbering: manualNumbering,
+  );
 }
 
 /// Discovered top-level work (comic, book, single video, or video collection).

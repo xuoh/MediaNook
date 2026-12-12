@@ -3485,5 +3485,114 @@
   "audioQualityOptionHiRes": "Hi-Res 母带",
   "audioQualityOptionFlac": "无损 FLAC",
   "audioQualityOption320k": "高品质 320k",
-  "audioQualityOption128k": "标准 128k"
+  "audioQualityOption128k": "标准 128k",
+  "continueHide": "从继续列表移除",
+  "continueNext": "下一集",
+  "continueEpisode": "第 {num} 集",
+  "@continueEpisode": {
+    "placeholders": {
+      "num": {
+        "type": "int"
+      }
+    }
+  },
+  "continueLeft": "剩余 {time}",
+  "@continueLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "continuePage": "第 {page}/{total} 页",
+  "@continuePage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "continueChapter": "本章 {percent}%",
+  "@continueChapter": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "continueTrack": "第 {num} 轨",
+  "@continueTrack": {
+    "placeholders": {
+      "num": {
+        "type": "int"
+      }
+    }
+  },
+  "organizeSeries": "整理系列作品",
+  "organizeAdjust": "调整季与集",
+  "organizeSplit": "拆为独立作品",
+  "organizeMerge": "合入另一部作品",
+  "organizeLink": "关联系列作品",
+  "organizeReset": "恢复自动归类",
+  "organizeLock": "锁定手动归类，重扫时保留",
+  "organizeTitle": "独立作品名称",
+  "organizeHint": "只调整片库记录，保留原文件和播放进度。",
+  "organizeTarget": "选择同一媒体源内的作品",
+  "organizeNoTarget": "当前媒体源中没有其他视频",
+  "organizeChoose": "选择分集",
+  "organizeRole": "作品类型",
+  "organizeStart": "起始集号",
+  "organizeSeason": "季号（0 为特别篇）",
+  "organizeInvalid": "请核对所选分集、作品名称和季集编号。",
+  "organizeConfirmReset": "清除该系列的手动归类，重新按文件和目录识别。",
+  "organizeBusy": "请等待扫描结束后再整理",
+  "organizeScanError": "媒体源不可读，未能完成整理。请检查目录后重试。",
+  "organizeWhole": "合并当前作品的所有分集。目标作品保留原有信息。",
+  "organizeLinked": "将当前作品关联到所选系列。两部作品仍可单独搜索。",
+  "organizeLocked": "已锁定归类",
+  "organizeOnce": "本次调整将在下次自动扫描时重置。",
+  "organizeMain": "正篇",
+  "organizeSingle": "一部剧场版只能选择一个文件，至少保留一集在原作品中。",
+  "organizeSpecial": "特别篇",
+  "navDownloads": "下载管理",
+  "dlActive": "进行中",
+  "dlPaused": "已暂停",
+  "dlCompleted": "已完成",
+  "dlFailed": "失败",
+  "dlPause": "暂停",
+  "dlResume": "恢复",
+  "dlPauseAll": "全部暂停",
+  "dlResumeAll": "全部恢复",
+  "dlRetryAll": "重试全部失败项",
+  "dlMissing": "来源已停用或移除",
+  "dlEmpty": "还没有下载任务",
+  "dlEmptyDetail": "从在线作品详情选择「离线缓存」，在这里管理进度。",
+  "dlClear": "移除任务和缓存",
+  "dlClearHint": "会删除该任务的本地缓存，保留在线收藏和阅读进度。",
+  "dlNoMatches": "此分类暂无任务",
+  "dlUsage": "缓存占用 {size}",
+  "@dlUsage": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "dlRemaining": "可用空间 {size}",
+  "@dlRemaining": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "dlDetails": "任务详情",
+  "dlStopped": "已停止",
+  "dlWaiting": "等待中",
+  "dlStop": "停止",
+  "dlOffline": "当前无法读取任务，请检查缓存目录。",
+  "organizeOverlap": "季集编号与现有分集重复，请修改季号或起始集号。"
 }

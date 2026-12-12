@@ -515,27 +515,15 @@ void main() {
           find.descendant(of: shelf, matching: find.text('Feature')),
         );
         await tester.pumpAndSettle();
-        expect(
-          tester
-              .widget<VideoCollectionPage>(find.byType(VideoCollectionPage))
-              .entry
-              .item
-              .uuid,
-          film.item.uuid,
-        );
+        expect(find.byKey(ValueKey(film.item.uuid)), findsOneWidget);
+        expect(Navigator.of(tester.element(find.byType(VideoCollectionPage))).canPop(), isFalse);
         await tester.ensureVisible(shelf);
         await tester.tap(
           find.descendant(of: shelf, matching: find.text('Principal')),
         );
         await tester.pumpAndSettle();
-        expect(
-          tester
-              .widget<VideoCollectionPage>(find.byType(VideoCollectionPage))
-              .entry
-              .item
-              .uuid,
-          main.item.uuid,
-        );
+        expect(find.byKey(ValueKey(main.item.uuid)), findsOneWidget);
+        expect(Navigator.of(tester.element(find.byType(VideoCollectionPage))).canPop(), isFalse);
         expect(
           find.descendant(of: shelf, matching: find.text('Companion')),
           findsOneWidget,
@@ -652,6 +640,17 @@ void main() {
       expect(find.text('第 1 季'), findsOneWidget);
       expect(find.text('第 4 季'), findsOneWidget);
       expect(find.text('特别篇 / OVA'), findsNothing);
+
+      await tester.tap(find.text('整理系列作品'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('grouping_mode')), findsOneWidget);
+      expect(find.text('锁定手动归类，重扫时保留'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ep-s1')));
+      await tester.pumpAndSettle();
+      final season = tester.widget<TextBox>(find.byKey(const Key('grouping_season')));
+      expect(season.controller!.text, '1');
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('第 4 季'));
       await tester.pumpAndSettle();

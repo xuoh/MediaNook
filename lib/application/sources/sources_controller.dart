@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/utils/path_exclusion.dart';
+import '../../domain/entities/video_grouping_change.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/media_source.dart';
 import '../../domain/repositories/repositories.dart';
@@ -94,6 +95,7 @@ class ScanController extends Notifier<ScanUiState> {
             onProgress: (p) => _onProgress(p),
           );
       ref.invalidate(itemChaptersProvider);
+      ref.invalidate(videoGroupingProvider);
       await _enforceCoverCacheLimitIfConfigured();
       ref.read(coverCacheVersionProvider.notifier).bump();
       state = ScanUiState(
@@ -118,8 +120,9 @@ class ScanController extends Notifier<ScanUiState> {
     }
   }
 
-  Future<ScanResult?> scanSource(String sourceUuid) async {
+  Future<ScanResult?> scanSource(String sourceUuid, {VideoGroupingChange? edit}) async {
     if (state.isScanning) {
+      if (edit != null) return null;
       return (_pending[sourceUuid] ??= Completer<ScanResult?>()).future;
     }
     state = ScanUiState(
@@ -128,13 +131,14 @@ class ScanController extends Notifier<ScanUiState> {
       phase: ScanPhase.walking,
     );
     try {
-      final result = await ref
-          .read(libraryScanServiceProvider)
-          .scanSource(
+      final scanner = edit == null ? ref.read(libraryScanServiceProvider)
+          : ref.read(videoScanProvider(edit));
+      final result = await scanner.scanSource(
             sourceUuid,
             onProgress: (p) => _onProgress(p, singleSourceUuid: sourceUuid),
           );
       ref.invalidate(itemChaptersProvider);
+      ref.invalidate(videoGroupingProvider);
       await _enforceCoverCacheLimitIfConfigured();
       ref.read(coverCacheVersionProvider.notifier).bump();
       state = ScanUiState(

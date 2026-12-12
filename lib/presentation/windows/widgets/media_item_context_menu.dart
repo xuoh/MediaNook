@@ -90,6 +90,20 @@ class _ContextMenuAction {
   final bool isDestructive;
 }
 
+Future<void> showContinueMenu(
+  BuildContext context, Offset position, VoidCallback open, VoidCallback dismiss,
+) {
+  final l = AppLocalizations.of(context);
+  return _showFloatingContextMenu(
+    context: context,
+    globalPosition: position,
+    actions: [
+      _ContextMenuAction(icon: AppIcons.play, label: l.homeContinueResume, onPressed: open),
+      _ContextMenuAction(icon: AppIcons.close, label: l.continueHide, onPressed: dismiss),
+    ],
+  );
+}
+
 Future<void> _showFloatingContextMenu({
   required BuildContext context,
   required Offset globalPosition,

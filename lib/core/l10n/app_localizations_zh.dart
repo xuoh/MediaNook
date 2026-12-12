@@ -5147,4 +5147,189 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get audioQualityOption128k => '标准 128k';
+
+  @override
+  String get continueHide => '从继续列表移除';
+
+  @override
+  String get continueNext => '下一集';
+
+  @override
+  String continueEpisode(int num) {
+    return '第 $num 集';
+  }
+
+  @override
+  String continueLeft(String time) {
+    return '剩余 $time';
+  }
+
+  @override
+  String continuePage(int page, int total) {
+    return '第 $page/$total 页';
+  }
+
+  @override
+  String continueChapter(int percent) {
+    return '本章 $percent%';
+  }
+
+  @override
+  String continueTrack(int num) {
+    return '第 $num 轨';
+  }
+
+  @override
+  String get organizeSeries => '整理系列作品';
+
+  @override
+  String get organizeAdjust => '调整季与集';
+
+  @override
+  String get organizeSplit => '拆为独立作品';
+
+  @override
+  String get organizeMerge => '合入另一部作品';
+
+  @override
+  String get organizeLink => '关联系列作品';
+
+  @override
+  String get organizeReset => '恢复自动归类';
+
+  @override
+  String get organizeLock => '锁定手动归类，重扫时保留';
+
+  @override
+  String get organizeTitle => '独立作品名称';
+
+  @override
+  String get organizeHint => '只调整片库记录，保留原文件和播放进度。';
+
+  @override
+  String get organizeTarget => '选择同一媒体源内的作品';
+
+  @override
+  String get organizeNoTarget => '当前媒体源中没有其他视频';
+
+  @override
+  String get organizeChoose => '选择分集';
+
+  @override
+  String get organizeRole => '作品类型';
+
+  @override
+  String get organizeStart => '起始集号';
+
+  @override
+  String get organizeSeason => '季号（0 为特别篇）';
+
+  @override
+  String get organizeInvalid => '请核对所选分集、作品名称和季集编号。';
+
+  @override
+  String get organizeConfirmReset => '清除该系列的手动归类，重新按文件和目录识别。';
+
+  @override
+  String get organizeBusy => '请等待扫描结束后再整理';
+
+  @override
+  String get organizeScanError => '媒体源不可读，未能完成整理。请检查目录后重试。';
+
+  @override
+  String get organizeWhole => '合并当前作品的所有分集。目标作品保留原有信息。';
+
+  @override
+  String get organizeLinked => '将当前作品关联到所选系列。两部作品仍可单独搜索。';
+
+  @override
+  String get organizeLocked => '已锁定归类';
+
+  @override
+  String get organizeOnce => '本次调整将在下次自动扫描时重置。';
+
+  @override
+  String get organizeMain => '正篇';
+
+  @override
+  String get organizeSingle => '一部剧场版只能选择一个文件，至少保留一集在原作品中。';
+
+  @override
+  String get organizeSpecial => '特别篇';
+
+  @override
+  String get navDownloads => '下载管理';
+
+  @override
+  String get dlActive => '进行中';
+
+  @override
+  String get dlPaused => '已暂停';
+
+  @override
+  String get dlCompleted => '已完成';
+
+  @override
+  String get dlFailed => '失败';
+
+  @override
+  String get dlPause => '暂停';
+
+  @override
+  String get dlResume => '恢复';
+
+  @override
+  String get dlPauseAll => '全部暂停';
+
+  @override
+  String get dlResumeAll => '全部恢复';
+
+  @override
+  String get dlRetryAll => '重试全部失败项';
+
+  @override
+  String get dlMissing => '来源已停用或移除';
+
+  @override
+  String get dlEmpty => '还没有下载任务';
+
+  @override
+  String get dlEmptyDetail => '从在线作品详情选择「离线缓存」，在这里管理进度。';
+
+  @override
+  String get dlClear => '移除任务和缓存';
+
+  @override
+  String get dlClearHint => '会删除该任务的本地缓存，保留在线收藏和阅读进度。';
+
+  @override
+  String get dlNoMatches => '此分类暂无任务';
+
+  @override
+  String dlUsage(String size) {
+    return '缓存占用 $size';
+  }
+
+  @override
+  String dlRemaining(String size) {
+    return '可用空间 $size';
+  }
+
+  @override
+  String get dlDetails => '任务详情';
+
+  @override
+  String get dlStopped => '已停止';
+
+  @override
+  String get dlWaiting => '等待中';
+
+  @override
+  String get dlStop => '停止';
+
+  @override
+  String get dlOffline => '当前无法读取任务，请检查缓存目录。';
+
+  @override
+  String get organizeOverlap => '季集编号与现有分集重复，请修改季号或起始集号。';
 }

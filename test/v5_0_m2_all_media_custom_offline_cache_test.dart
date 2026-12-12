@@ -5,7 +5,10 @@ import 'dart:typed_data';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_nook/application/online/download_center.dart';
 import 'package:media_nook/application/online/online_download_controller.dart';
+import 'package:media_nook/domain/entities/download_task.dart';
+import 'package:media_nook/presentation/windows/pages/online/download_center_page.dart';
 import 'package:media_nook/application/providers/app_providers.dart';
 import 'package:media_nook/core/l10n/app_localizations.dart';
 import 'package:media_nook/data/database/app_database.dart';
@@ -372,6 +375,235 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
 
+    test('pause, resume, retry and remove validate persisted selections against disk', () async {
+      final dir = await Directory.systemTemp.createTemp('mn_tasks_');
+      addTearDown(() => dir.delete(recursive: true));
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      final cache = LocalOnlineOfflineCache(dataDirectoryPath: dir.path);
+      final blocked = Completer<OnlineBookChapterContent>();
+      final service = _FakeSlowBookService(blocked);
+      ProviderContainer open() => ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          onlineSourceServiceProvider.overrideWithValue(service),
+          onlineOfflineCacheServiceProvider.overrideWithValue(cache),
+        ],
+      );
+      final first = open();
+      final source = await first
+          .read(onlineSourceRepositoryProvider)
+          .upsertSource(
+            OnlineRuleSource(
+              uuid: 'src',
+              name: 'Sample',
+              baseUrl: 'https://example.invalid',
+              mediaType: MediaType.book,
+            ),
+          );
+      const a = OnlineChapter(
+        index: 0,
+        title: 'One',
+        url: 'https://example.invalid/one',
+      );
+      const b = OnlineChapter(
+        index: 1,
+        title: 'Two',
+        url: 'https://example.invalid/two',
+      );
+      final detail = OnlineWorkDetail(
+        source: source,
+        title: 'Sample',
+        detailUrl: 'https://example.invalid/book',
+        chapters: const [a, b],
+      );
+      final key = OnlineOfflineDownloadController.workKeyFor(
+        source.uuid,
+        detail.detailUrl,
+      );
+      final controller = first.read(onlineOfflineDownloadProvider.notifier);
+      final request = controller.downloadChapters(
+        detail: detail,
+        chapters: detail.chapters,
+      );
+      await service.started.future;
+      await controller.pause(key);
+      expect((await cache.loadTask(key))!.status, DownloadStatus.paused);
+      blocked.complete(
+        const OnlineBookChapterContent(title: 'Sample', paragraphs: ['text']),
+      );
+      expect((await request).isCancelled, isTrue);
+      first.dispose();
+
+      final second = open();
+      addTearDown(second.dispose);
+      await second.read(restoreDownloadsProvider.future);
+      final center = second.read(downloadCenterProvider.notifier);
+      final resumed = second.read(onlineOfflineDownloadProvider.notifier);
+      DownloadRecord read() => second.read(downloadCenterProvider)[key]!;
+      expect(read().task.status, DownloadStatus.paused);
+      expect(read().cached, isEmpty);
+      final task = read().task;
+      expect((await center.sourceFor(task))!.uuid, source.uuid);
+      await resumed.downloadChapters(detail: detail, chapters: task.chapters);
+      expect(read().task.status, DownloadStatus.completed);
+      expect(read().cached, {a.url, b.url});
+
+      await cache.clearCachedChapters(
+        sourceUuid: source.uuid,
+        mediaType: MediaType.book,
+        chapterUrls: [b.url],
+      );
+      final third = open();
+      addTearDown(third.dispose);
+      await third.read(restoreDownloadsProvider.future);
+      expect(
+        third.read(downloadCenterProvider)[key]!.task.status,
+        DownloadStatus.failed,
+      );
+      final retry = await resumed.downloadChapters(
+        detail: detail,
+        chapters: task.chapters,
+      );
+      expect(retry.skippedAlreadyCached, 1);
+      await resumed.clearSelectedChapters(detail: detail, chapters: [b]);
+      expect((await cache.loadTask(key))!.chapters.single.url, a.url);
+      await second
+          .read(onlineSourceRepositoryProvider)
+          .softDeleteSource(source.uuid);
+      expect(await center.sourceFor(task), isNull);
+      await resumed.clearWorkCache(detail);
+      expect(await cache.loadTasks(), isEmpty);
+      expect(second.read(downloadCenterProvider), isEmpty);
+    });
+
+    test(
+      'batch pause prevents waiting works from starting network requests',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('mn_queue_');
+        addTearDown(() => dir.delete(recursive: true));
+        final cache = LocalOnlineOfflineCache(dataDirectoryPath: dir.path);
+        final db = AppDatabase.inMemory();
+        addTearDown(db.close);
+        final blocked = Completer<OnlineBookChapterContent>();
+        final service = _FakeSlowBookService(blocked);
+        final container = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            onlineSourceServiceProvider.overrideWithValue(service),
+            onlineOfflineCacheServiceProvider.overrideWithValue(cache),
+          ],
+        );
+        addTearDown(container.dispose);
+        final controller = container.read(
+          onlineOfflineDownloadProvider.notifier,
+        );
+        final source = OnlineRuleSource(
+          uuid: 'src',
+          name: 'Demo',
+          baseUrl: 'https://example.invalid',
+          mediaType: MediaType.book,
+        );
+        final jobs = <Future<OnlineOfflineDownloadProgress>>[];
+        for (var i = 0; i < 5; i++) {
+          final detail = OnlineWorkDetail(
+            source: source,
+            detailUrl: 'work$i',
+            title: 'Book $i',
+            chapters: [
+              OnlineChapter(
+                index: 0,
+                title: 'First',
+                url: 'https://example.invalid/$i',
+              ),
+            ],
+          );
+          jobs.add(
+            controller.downloadChapters(
+              detail: detail,
+              chapters: detail.chapters,
+            ),
+          );
+        }
+        await service.thirdStarted.future;
+        expect(service.calls, 3);
+        await Future.wait([
+          for (var i = 0; i < 5; i++) controller.pause('src::work$i'),
+        ]);
+        blocked.complete(
+          const OnlineBookChapterContent(title: 'One', paragraphs: ['text']),
+        );
+        expect(
+          (await Future.wait(jobs)).every((job) => job.isCancelled),
+          isTrue,
+        );
+        expect(service.calls, 3);
+        final saved = await cache.loadTasks();
+        expect(saved, hasLength(5));
+        expect(
+          saved.every((task) => task.status == DownloadStatus.paused),
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets(
+      'download center restores interrupted work as paused and filters a narrow list',
+      (tester) async {
+        tester.view.physicalSize = const Size(432, 600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final dir = (await tester.runAsync(
+          () => Directory.systemTemp.createTemp('mn_center_'),
+        ))!;
+        addTearDown(() => dir.delete(recursive: true));
+        final cache = LocalOnlineOfflineCache(dataDirectoryPath: dir.path);
+        final container = ProviderContainer(
+          overrides: [
+            onlineOfflineCacheServiceProvider.overrideWithValue(cache),
+            downloadStorageProvider.overrideWith(
+              (ref) async => (used: 2048, free: 4096),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        const task = DownloadTask(
+          sourceUuid: 'src',
+          detailUrl: 'work',
+          title: '示例任务',
+          mediaType: MediaType.comic,
+          chapters: [OnlineChapter(index: 0, title: 'One', url: 'chapter')],
+          status: DownloadStatus.active,
+        );
+        await tester.runAsync(() async {
+          await cache.saveTask(task);
+          await container.read(restoreDownloadsProvider.future);
+        });
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const FluentApp(
+              locale: Locale('zh'),
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: DownloadCenterPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('示例任务'), findsOneWidget);
+        expect(find.text('全部恢复'), findsOneWidget);
+        expect(find.textContaining('可用空间'), findsOneWidget);
+        await tester.tap(find.text('失败  0'));
+        await tester.pumpAndSettle();
+        expect(find.text('此分类暂无任务'), findsOneWidget);
+        await tester.tap(find.text('已暂停  1'));
+        await tester.pumpAndSettle();
+        expect(find.text('示例任务'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     test('deduplicates repeated chapter URLs to 1 and cancel() stops running state immediately', () async {
       final tempDir = await Directory.systemTemp.createTemp('mn_v5_book_dl_');
       addTearDown(() async {
@@ -452,14 +684,20 @@ void main() {
 class _FakeSlowBookService implements OnlineSourceService {
   _FakeSlowBookService(this._completer);
   final Completer<OnlineBookChapterContent> _completer;
+  final started = Completer<void>();
+  final thirdStarted = Completer<void>();
+  int calls = 0;
 
   @override
   Future<OnlineBookChapterContent> fetchBookChapter({
     required OnlineRuleSource source,
     required OnlineChapter chapter,
     String? httpProxy,
-  }) =>
-      _completer.future;
+  }) {
+    if (!started.isCompleted) started.complete();
+    if (++calls == 3) thirdStarted.complete();
+    return _completer.future;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

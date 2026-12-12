@@ -102,7 +102,7 @@ final homeDashboardProvider = Provider<AsyncValue<HomeDashboardData>>((ref) {
       audioCount: audios.length,
       recentlyAdded: recentAdded.take(18).toList(),
       allRecentlyAdded: recentAdded,
-      recentlyRead: recentRead.take(18).toList(),
+      recentlyRead: recentRead,
       allItems: all,
     ),
   );

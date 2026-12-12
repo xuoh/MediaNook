@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:ffi/ffi.dart';
+import 'package:win32/win32.dart';
+
 import 'package:path/path.dart' as p;
 
 import '../../domain/datasources/online_offline_cache_service.dart';
+import '../../domain/entities/download_task.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/online_source_entities.dart';
 import '../datasources/remote/windows_proxy_resolver.dart';
+import 'secret_cipher.dart';
 
 /// Disk-backed persistent offline cache for all four online media types
 /// (`books`, `comics`, `videos`, `audios`) under `<dataDir>/online_offline_cache/`.
@@ -796,6 +802,67 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
   Future<void> clearFailures(OnlineWorkDetail detail) async {
     final dir = _failures(detail);
     if (await dir.exists()) await dir.delete(recursive: true);
+  }
+
+  Directory get _tasks => Directory(p.join(_rootDirPath, 'tasks'));
+  File _taskFile(String key) => File(p.join(_tasks.path, _hashKey(key)));
+
+  Future<DownloadTask?> _readTask(File file) async {
+    try {
+      final json = jsonDecode(
+        SecretCipher.unprotect(await file.readAsString()),
+      );
+      final task = DownloadTask.fromJson(json as Map<String, dynamic>);
+      if (task.chapters.isNotEmpty &&
+          p.basename(file.path) == _hashKey(task.key)) {
+        return task;
+      }
+    } catch (_) {
+      // A missing or unreadable task must not hide other downloads.
+    }
+    return null;
+  }
+
+  @override
+  Future<DownloadTask?> loadTask(String key) => _readTask(_taskFile(key));
+
+  @override
+  Future<List<DownloadTask>> loadTasks() async {
+    if (!await _tasks.exists()) return [];
+    final tasks = <DownloadTask>[];
+    await for (final file in _tasks.list(followLinks: false)) {
+      if (file is! File || file.path.endsWith('.tmp')) continue;
+      final task = await _readTask(file);
+      if (task != null) tasks.add(task);
+    }
+    return tasks;
+  }
+
+  @override
+  Future<void> saveTask(DownloadTask task) async {
+    final payload = SecretCipher.protect(jsonEncode(task.toJson()));
+    if (Platform.isWindows && !SecretCipher.isProtected(payload)) {
+      throw StateError('Cannot protect local download task');
+    }
+    await _atomicWriteBytes(_taskFile(task.key), utf8.encode(payload));
+  }
+
+  @override
+  Future<void> removeTask(String key) async {
+    final file = _taskFile(key);
+    if (await file.exists()) await file.delete();
+  }
+
+  @override
+  Future<int?> freeBytes() async {
+    if (!Platform.isWindows) return null;
+    return using((arena) {
+      final path = arena.pcwstr(p.dirname(_rootDirPath));
+      final available = arena<Uint64>();
+      return GetDiskFreeSpaceEx(path, available, null, null).value
+          ? available.value
+          : null;
+    });
   }
 
   @override

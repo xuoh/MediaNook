@@ -15,9 +15,12 @@ import '../../../application/ai/ai_context_provider.dart';
 import '../../../application/audio_player/audio_playback_controller.dart';
 import '../../../application/book_reader/tts_playback_controller.dart';
 import '../../../application/library/book_collections_controller.dart';
+import '../../../application/library/continue_history.dart';
 import '../../../application/library/home_dashboard_provider.dart';
 import '../../../application/library/library_controller.dart';
 import '../../../application/providers/app_providers.dart';
+import '../../../application/online/online_download_controller.dart';
+import '../pages/online/download_center_page.dart';
 import '../../../application/sources/sources_controller.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/utils/path_exclusion.dart';
@@ -64,6 +67,7 @@ enum _NavTab {
   audios,
   collection,
   online,
+  downloads,
   recent,
   stats,
   sources,
@@ -1377,7 +1381,11 @@ class MainShellState extends ConsumerState<MainShell> {
         ref: ref,
         detail: detail,
         item: item,
-        index: chapter,
+        index: progress.mediaType == MediaType.video &&
+                PlaybackClock(progress.positionMs, progress.durationMs).finished &&
+                chapter + 1 < detail.chapters.length
+            ? chapter + 1
+            : chapter,
         progress: progress,
       );
     } catch (error) {
@@ -1528,6 +1536,9 @@ class MainShellState extends ConsumerState<MainShell> {
     final l10n = AppLocalizations.of(context);
     final pal = context.palette;
     final scanState = ref.watch(scanControllerProvider);
+    final downloading = ref.watch(onlineOfflineDownloadProvider.select(
+      (jobs) => jobs.values.where((job) => job.isRunning).length,
+    ));
     final savedSettings = ref.watch(appSettingsProvider).asData?.value;
     final audioState = ref.watch(audioPlaybackProvider);
     final ttsState = ref.watch(ttsPlaybackProvider);
@@ -1739,6 +1750,14 @@ class MainShellState extends ConsumerState<MainShell> {
                             selected: _activeTab == _NavTab.online,
                             expanded: _paneExpanded,
                             onTap: () => _openOnlineDiscover(),
+                          ),
+                          _SidebarNavItem(
+                            icon: AppIcons.download,
+                            selectedIcon: AppIcons.download,
+                            label: downloading == 0 ? l10n.navDownloads : '${l10n.navDownloads} ($downloading)',
+                            selected: _activeTab == _NavTab.downloads,
+                            expanded: _paneExpanded,
+                            onTap: () => _selectTab(_NavTab.downloads),
                           ),
                           const SizedBox(height: 16),
                           _SidebarNavItem(
@@ -2222,6 +2241,7 @@ class MainShellState extends ConsumerState<MainShell> {
           onGoToHome: () => _selectTab(_NavTab.home),
         ),
       _NavTab.stats => AnnualReportPage(onOpenItem: _openMediaItem),
+      _NavTab.downloads => const DownloadCenterPage(),
       _NavTab.sources => const SourcesPage(),
       _NavTab.settings => const SettingsPage(),
     };

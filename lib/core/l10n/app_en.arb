@@ -3367,5 +3367,114 @@
   "audioQualityOptionHiRes": "Hi-Res (24-bit)",
   "audioQualityOptionFlac": "Lossless FLAC",
   "audioQualityOption320k": "High 320k",
-  "audioQualityOption128k": "Standard 128k"
+  "audioQualityOption128k": "Standard 128k",
+  "continueHide": "Remove from Continue",
+  "continueNext": "Up next",
+  "continueEpisode": "Episode {num}",
+  "@continueEpisode": {
+    "placeholders": {
+      "num": {
+        "type": "int"
+      }
+    }
+  },
+  "continueLeft": "{time} left",
+  "@continueLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "continuePage": "Page {page}/{total}",
+  "@continuePage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "continueChapter": "{percent}% of chapter",
+  "@continueChapter": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "continueTrack": "Track {num}",
+  "@continueTrack": {
+    "placeholders": {
+      "num": {
+        "type": "int"
+      }
+    }
+  },
+  "organizeSeries": "Organize series",
+  "organizeAdjust": "Edit season and episode",
+  "organizeSplit": "Split into a new work",
+  "organizeMerge": "Merge into another work",
+  "organizeLink": "Link related works",
+  "organizeReset": "Restore automatic grouping",
+  "organizeLock": "Keep manual grouping on rescan",
+  "organizeTitle": "New work title",
+  "organizeHint": "Updates library entries while keeping files and playback positions.",
+  "organizeTarget": "Choose a work from this media source",
+  "organizeNoTarget": "No other videos in this source",
+  "organizeChoose": "Choose episodes",
+  "organizeRole": "Work type",
+  "organizeStart": "First episode number",
+  "organizeSeason": "Season (0 for specials)",
+  "organizeInvalid": "Check your selection, title and numbering.",
+  "organizeConfirmReset": "Clear manual grouping for this series and rescan its files.",
+  "organizeBusy": "Wait for the current scan to finish.",
+  "organizeScanError": "Could not organize this source. Check its folders and retry.",
+  "organizeWhole": "Move all episodes into the selected work and keep its metadata.",
+  "organizeLinked": "Join the selected series. Both works remain searchable.",
+  "organizeLocked": "Grouping locked",
+  "organizeOnce": "Changes will reset at the next scan.",
+  "organizeMain": "Main series",
+  "organizeSingle": "Select one file per film and leave at least one episode in the original work.",
+  "organizeSpecial": "Specials",
+  "navDownloads": "Downloads",
+  "dlActive": "Active",
+  "dlPaused": "Paused",
+  "dlCompleted": "Completed",
+  "dlFailed": "Failed",
+  "dlPause": "Pause",
+  "dlResume": "Resume",
+  "dlPauseAll": "Pause all",
+  "dlResumeAll": "Resume all",
+  "dlRetryAll": "Retry all failed",
+  "dlMissing": "Source disabled or missing",
+  "dlEmpty": "No downloads yet",
+  "dlEmptyDetail": "Choose offline caching on an online work to manage it here.",
+  "dlClear": "Remove task and cache",
+  "dlClearHint": "Deletes the cached files for this task. Favorites and reading progress are kept.",
+  "dlNoMatches": "No tasks in this view",
+  "dlUsage": "Cache uses {size}",
+  "@dlUsage": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "dlRemaining": "{size} free",
+  "@dlRemaining": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "dlDetails": "Task details",
+  "dlStopped": "Stopped",
+  "dlWaiting": "Waiting",
+  "dlStop": "Stop",
+  "dlOffline": "Check the cache directory and try again.",
+  "organizeOverlap": "These episode numbers are already in use. Change the season or the starting episode."
 }

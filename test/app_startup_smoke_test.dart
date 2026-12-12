@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:drift/drift.dart' show Value;
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -259,6 +260,8 @@ void main() {
           .insert(
             MediaChaptersTableCompanion.insert(
               uuid: 'ep-$episode',
+              seasonNumber: Value(episode),
+              episodeNumber: const Value(1),
               mediaItemUuid: 'series-a',
               title: '第 $episode 集',
               relativePath: 'Series/Episode $episode.mp4',
@@ -295,7 +298,58 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home_continue_local_series-a')));
+    final card = find.byKey(const Key('home_continue_local_series-a'));
+    expect(find.textContaining('00:42'), findsOneWidget);
+    expect(find.textContaining('第 2 季 · 第 1 集'), findsOneWidget);
+    final repo = container.read(readingProgressRepositoryProvider);
+    await tester.tap(card, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从继续列表移除'));
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    expect((await repo.getProgress('series-a'))!.chapterUuid, 'ep-2');
+    await repo.saveProgress(
+      mediaItemUuid: 'series-a',
+      chapterUuid: 'ep-2',
+      pageIndex: 1,
+      totalPages: 2,
+      scrollFraction: .97,
+      progressRatio: .985,
+      locatorJson: '{"positionMs":155000,"durationMs":160000}',
+    );
+    await tester.pumpAndSettle();
+    expect(card, findsNothing);
+    await repo.saveProgress(
+      mediaItemUuid: 'series-a',
+      chapterUuid: 'ep-1',
+      pageIndex: 0,
+      totalPages: 2,
+      scrollFraction: 1,
+      progressRatio: .5,
+      locatorJson: '{"positionMs":159000,"durationMs":160000}',
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('下一集 · 第 2 季 · 第 1 集'), findsOneWidget);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    final next = tester.widget<VideoPlayerPage>(find.byType(VideoPlayerPage));
+    expect(next.playlist[next.initialIndex].chapterUuid, 'ep-2');
+    Navigator.of(tester.element(find.byType(VideoPlayerPage))).pop();
+    await tester.pumpAndSettle();
+    await repo.saveProgress(
+      mediaItemUuid: 'series-a',
+      chapterUuid: 'ep-2',
+      pageIndex: 1,
+      totalPages: 2,
+      scrollFraction: .25,
+      progressRatio: .625,
+      locatorJson: '{"positionMs":42000,"durationMs":160000}',
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('00:42'), findsOneWidget);
+    final replay = await container.read(mediaLibraryRepositoryProvider).getItemByUuid('series-a');
+    expect(replay!.item.shelfStatus, ShelfStatus.completed);
+    await tester.tap(card);
     await tester.pumpAndSettle();
     Future<void> checkPlayback() async {
       final playerFinder = find.byType(VideoPlayerPage);

@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/entities/download_task.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/online_source_entities.dart';
 import '../providers/app_providers.dart';
+import 'download_center.dart';
 import 'online_chapter_cache.dart';
 
 /// Immutable progress snapshot for an online offline caching job across books,
@@ -77,6 +79,8 @@ class OnlineOfflineDownloadProgress {
 
 class _CancelFlag {
   bool cancelled = false;
+  final cached = <String>{};
+  final ready = Completer<void>();
 }
 
 /// Manages bounded-concurrency, cancellable offline downloads for ALL four
@@ -86,6 +90,24 @@ class _CancelFlag {
 class OnlineOfflineDownloadController
     extends Notifier<Map<String, OnlineOfflineDownloadProgress>> {
   final Map<String, _CancelFlag> _cancelFlags = {};
+  final _transferring = <_CancelFlag>{};
+
+  // "Resume all" must not start an unbounded number of requests. Each
+  // admitted work also limits its own chapter and image workers.
+  void _admitWaiting() {
+    for (final flag in _cancelFlags.values) {
+      if (_transferring.length >= 3) break;
+      if (flag.ready.isCompleted) continue;
+      _transferring.add(flag);
+      flag.ready.complete();
+    }
+  }
+
+  void _release(_CancelFlag flag) {
+    if (!flag.ready.isCompleted) flag.ready.complete();
+    _transferring.remove(flag);
+    _admitWaiting();
+  }
 
   static String workKeyFor(String sourceUuid, String detailUrl) =>
       '$sourceUuid::$detailUrl';
@@ -95,8 +117,10 @@ class OnlineOfflineDownloadController
     ref.onDispose(() {
       for (final flag in _cancelFlags.values) {
         flag.cancelled = true;
+        if (!flag.ready.isCompleted) flag.ready.complete();
       }
       _cancelFlags.clear();
+      _transferring.clear();
     });
     return const {};
   }
@@ -131,14 +155,23 @@ class OnlineOfflineDownloadController
     }
   }
 
-  void cancel(String workKey) {
+  bool isCached(String key, String url) =>
+      _cancelFlags[key]?.cached.contains(url) ?? false;
+
+  Future<void> pause(String workKey) => cancel(workKey, paused: true);
+
+  Future<void> cancel(String workKey, {bool paused = false}) async {
     final flag = _cancelFlags.remove(workKey);
     if (flag != null) {
       flag.cancelled = true;
+      _release(flag);
     }
     final cur = state[workKey];
     if (cur != null && cur.isRunning) {
       _putState(workKey, cur.copyWith(isRunning: false, isCancelled: true));
+      await ref.read(downloadCenterProvider.notifier)
+          .finish(workKey, paused ? DownloadStatus.paused : DownloadStatus.stopped)
+          .catchError((Object _) {});
     }
   }
 
@@ -168,8 +201,6 @@ class OnlineOfflineDownloadController
     final mediaType = detail.source.mediaType;
     final isComic = mediaType == MediaType.comic;
     final flag = _CancelFlag();
-    _cancelFlags[key] = flag;
-
     final diskCache = ref.read(onlineOfflineCacheServiceProvider);
     final memCache = ref.read(onlineChapterCacheProvider);
     final service = ref.read(onlineSourceServiceProvider);
@@ -192,10 +223,23 @@ class OnlineOfflineDownloadController
       failedChapters: List.unmodifiable(remainingFailures.values),
       isRunning: true,
     );
+    _cancelFlags[key] = flag;
+    _admitWaiting();
     _putState(key, progress);
 
-    // Publish the running job before any disk access so it can be
-    // cancelled immediately and duplicate requests cannot race it.
+    final center = ref.read(downloadCenterProvider.notifier);
+    if (uniqueChapters.isNotEmpty) {
+      try {
+        await center.begin(detail, uniqueChapters);
+      } catch (_) {
+        // Keep the active transfer available even if the journal is read-only.
+      }
+    }
+
+    await flag.ready.future;
+    if (flag.cancelled || !ref.mounted) {
+      return progress.copyWith(isRunning: false, isCancelled: true);
+    }
     if (existing == null) {
       try {
         for (final chapter in await diskCache.failedChapters(detail)) {
@@ -229,6 +273,7 @@ class OnlineOfflineDownloadController
       alreadyCached = const {};
     }
 
+    flag.cached.addAll(alreadyCached);
     var completed = 0;
     var skipped = 0;
     var failed = 0;
@@ -402,6 +447,7 @@ class OnlineOfflineDownloadController
 
         if (flag.cancelled || !ref.mounted) break;
         if (success) {
+          flag.cached.add(ch.url);
           completed++;
           await recordFailure(ch, false);
         } else {
@@ -433,7 +479,14 @@ class OnlineOfflineDownloadController
     );
     if (identical(_cancelFlags[key], flag)) {
       _cancelFlags.remove(key);
+      _release(flag);
       _putState(key, finished);
+      try {
+        await center.finish(key, remainingFailures.isEmpty
+            ? DownloadStatus.completed : DownloadStatus.failed);
+      } catch (_) {
+        // Network results remain accessible even if persistence failed.
+      }
     }
     return finished;
   }
@@ -443,23 +496,40 @@ class OnlineOfflineDownloadController
     required List<OnlineChapter> chapters,
   }) async {
     if (chapters.isEmpty) return;
-    await ref.read(onlineOfflineCacheServiceProvider).clearCachedChapters(
+    final key = workKeyFor(detail.source.uuid, detail.detailUrl);
+    final removed = chapters.map((c) => c.url).toSet();
+    final disk = ref.read(onlineOfflineCacheServiceProvider);
+    for (final chapter in chapters) {
+      await disk.setChapterFailure(detail, chapter, failed: false);
+    }
+    if (!ref.mounted) return;
+    await ref
+        .read(onlineOfflineCacheServiceProvider)
+        .clearCachedChapters(
           sourceUuid: detail.source.uuid,
           mediaType: detail.source.mediaType,
           chapterUrls: [for (final c in chapters) c.url],
         );
+    if (!ref.mounted) return;
+    await ref.read(downloadCenterProvider.notifier).remove(key, only: removed);
+    if (ref.mounted) await restoreFailures(detail);
   }
 
   Future<void> clearWorkCache(OnlineWorkDetail detail) async {
     final key = workKeyFor(detail.source.uuid, detail.detailUrl);
-    cancel(key);
-    await ref.read(onlineOfflineCacheServiceProvider).clearCachedChapters(
+    await cancel(key);
+    if (!ref.mounted) return;
+    await ref
+        .read(onlineOfflineCacheServiceProvider)
+        .clearCachedChapters(
           sourceUuid: detail.source.uuid,
           mediaType: detail.source.mediaType,
           chapterUrls: [for (final c in detail.chapters) c.url],
         );
     if (!ref.mounted) return;
     await ref.read(onlineOfflineCacheServiceProvider).clearFailures(detail);
+    if (!ref.mounted) return;
+    await ref.read(downloadCenterProvider.notifier).remove(key);
     if (!ref.mounted) return;
     state = Map<String, OnlineOfflineDownloadProgress>.of(state)..remove(key);
   }

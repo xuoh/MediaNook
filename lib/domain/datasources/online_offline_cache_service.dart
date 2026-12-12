@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../entities/download_task.dart';
 import '../entities/media_enums.dart';
 import '../entities/online_source_entities.dart';
 
@@ -130,6 +131,11 @@ abstract interface class OnlineOfflineCacheService {
 
   Future<void> clearFailures(OnlineWorkDetail detail);
 
+  Future<DownloadTask?> loadTask(String key);
+  Future<List<DownloadTask>> loadTasks();
+  Future<void> saveTask(DownloadTask task);
+  Future<void> removeTask(String key);
+  Future<int?> freeBytes();
   Future<OnlineOfflineCacheStats> getStats();
 
   Future<void> clearCachedChapters({

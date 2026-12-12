@@ -25,50 +25,58 @@ VideoSeriesMigration planVideoSeriesMigration(
       split.originalOwners.add(item.existing!.uuid);
     }
   }
-  final related = plan.where((p) => p.node.videoSeriesPath != null);
-  if (related.isEmpty) return split;
-  final byPath = {
-    for (final item in existing) item.relativePath.toLowerCase(): item,
-    for (final item in existing.where((item) => !item.isDeleted))
-      item.relativePath.toLowerCase(): item,
-  };
+  // Match the actual owner of each file, including reverse moves after
+  // unlocking and merges between previously unrelated directories.
+  if (!plan.any((p) => p.node.mediaType == MediaType.video)) return split;
+  final owners = {for (final item in existing) item.uuid: item};
+  final active = <String, MediaChaptersTableData>{};
+  final deleted = <String, MediaChaptersTableData>{};
+  for (final chapters in chaptersByItem.values) {
+    for (final ch in chapters) {
+      final index = ch.isDeleted || owners[ch.mediaItemUuid]?.isDeleted == true
+          ? deleted
+          : active;
+      index[ch.relativePath.toLowerCase()] = ch;
+    }
+  }
   final transferred = <String>{};
-  final chaptersByRoot = <String, Map<String, MediaChaptersTableData>>{};
-  for (final item in related) {
+  final pathsByTarget = <String, Set<String>>{};
+  for (final item in plan) {
     final node = item.node;
-    final parent = byPath[node.videoSeriesPath!.toLowerCase()];
     final target = itemIds[node]!;
-    if (parent == null || parent.uuid == target) continue;
-    final byFile = chaptersByRoot.putIfAbsent(
-      parent.uuid,
-      () => {
-        for (final ch
-            in chaptersByItem[parent.uuid] ?? <MediaChaptersTableData>[])
-          if (ch.isDeleted) ch.relativePath.toLowerCase(): ch,
-        for (final ch
-            in chaptersByItem[parent.uuid] ?? <MediaChaptersTableData>[])
-          if (!ch.isDeleted) ch.relativePath.toLowerCase(): ch,
-      },
-    );
-    final targetFiles = {
-      for (final ch in chaptersByItem[target] ?? <MediaChaptersTableData>[])
-        ch.relativePath.toLowerCase(),
-    };
     for (final child in node.chapters) {
       final file = child.relativePath.toLowerCase();
-      final old = byFile[file];
-      if (old == null || targetFiles.contains(file)) continue;
+      final old = active[file] ?? deleted[file];
+      if (old == null || old.mediaItemUuid == target) continue;
+      final parent = owners[old.mediaItemUuid];
+      if (parent == null) continue;
+      if (node.videoSeriesPath == null && parent.videoSeriesPath == null) {
+        continue;
+      }
+      final destination = chaptersByItem.putIfAbsent(target, () => []);
+      final paths = pathsByTarget.putIfAbsent(
+        target,
+        () => {
+          for (final ch in destination)
+            if (!ch.isDeleted) ch.relativePath.toLowerCase(),
+        },
+      );
+      if (!paths.add(file)) continue;
       split.destinations[old.uuid] = target;
       split.originalOwners.add(parent.uuid);
+      if (item.existing != null) split.originalOwners.add(target);
       if (item.existing == null) {
         split.inheritedStatus[target] = parent.shelfStatus;
       }
-      chaptersByItem.putIfAbsent(target, () => []).add(old);
+      destination.add(old);
       transferred.add(old.uuid);
     }
   }
   for (final owner in split.originalOwners) {
-    chaptersByItem[owner]?.removeWhere((ch) => transferred.contains(ch.uuid));
+    chaptersByItem[owner]?.removeWhere(
+      (ch) =>
+          transferred.contains(ch.uuid) && split.destinations[ch.uuid] != owner,
+    );
   }
   return split;
 }

@@ -18,6 +18,7 @@ import '../../domain/datasources/media_file_source.dart';
 import '../../domain/datasources/platform_services.dart';
 import '../../domain/entities/audio_player_entities.dart';
 import '../../domain/entities/media_enums.dart';
+import '../../domain/entities/video_grouping_change.dart';
 import '../../domain/entities/media_source.dart';
 import '../../domain/repositories/repositories.dart';
 import '../database/app_database.dart';
@@ -32,6 +33,7 @@ import '../parsers/nfo_parser.dart';
 import '../parsers/pdf_cover_extractor.dart';
 import '../parsers/zip_random_access_reader.dart';
 import 'scan_plan.dart';
+import 'video_grouping.dart';
 import 'video_series_migration.dart';
 
 const int _maxNfoBytes = 512 * 1024;
@@ -2414,6 +2416,7 @@ class MediaLibraryScanner implements LibraryScanService {
     required this._coverStorage,
     required this._videoThumbnailExtractor,
     required this._sourceRepository,
+    this.groupingChange,
     int coverConcurrency = 4,
   }) : _coverConcurrency = coverConcurrency.clamp(1, 8);
 
@@ -2422,6 +2425,7 @@ class MediaLibraryScanner implements LibraryScanService {
   final CoverStorageService _coverStorage;
   final VideoThumbnailExtractor _videoThumbnailExtractor;
   final MediaSourceRepository _sourceRepository;
+  final VideoGroupingChange? groupingChange;
   final int _coverConcurrency;
   final Uuid _uuid = const Uuid();
   Future<void> _pdfExtractSerial = Future<void>.value();
@@ -2909,8 +2913,25 @@ class MediaLibraryScanner implements LibraryScanService {
             isExactExcludedItemPath(item.relativePath, source.excludedItems))
           item.relativePath,
     ];
+    final change = groupingChange;
+    final grouping = source.mediaType == MediaType.video
+        ? await VideoGrouping.load(_db, source.uuid)
+        : null;
+    // A locked work may span multiple top-level folders. Defer its scan
+    // when any of those folders is unreadable to avoid a partial merge.
+    if (walk.failedDirs.isNotEmpty && (change != null ||
+        grouping?.files.keys.any((file) => incompleteSeries.contains(file.split('/').first)) == true)) {
+      return ScanResult(failedDirs: walk.failedDirs);
+    }
+    final resetFiles = <String>{
+      if (change != null && change.reset)
+        for (final entry in grouping!.files.entries)
+          if (entry.value.series == change.series) entry.key,
+    };
+    if (change != null) grouping!.edit(change, walk.items);
+    final grouped = grouping?.apply(walk.items) ?? walk.items;
     final nonExcludedDiscovered = [
-      for (final node in walk.items)
+      for (final node in grouped)
         if (!incompleteSeries.contains(
               node.relativePath.split('/').first.toLowerCase(),
             ) &&
@@ -3150,7 +3171,8 @@ class MediaLibraryScanner implements LibraryScanService {
                 chNode.pageCount > 0 ? chNode.pageCount : exCh.pageCount;
             final reparented = exCh.mediaItemUuid != itemUuid;
             final film = node.videoSeriesRole == VideoSeriesRole.movie;
-            final keepSeason = !reparented && !film;
+            final keepSeason = !reparented && !film &&
+                !chNode.manualNumbering && !resetFiles.contains(chNode.relativePath.toLowerCase());
             final hasCustomSeasonName =
                 keepSeason &&
                 exCh.seasonName != null &&
@@ -3179,9 +3201,9 @@ class MediaLibraryScanner implements LibraryScanService {
                       : (hasScrapedEpisodeMeta
                             ? (exCh.seasonNumber ?? chNode.seasonNumber)
                             : (chNode.seasonNumber ?? exCh.seasonNumber)));
-            final effectiveEpisode = film
-                ? null
-                : keepSeason && hasScrapedEpisodeMeta
+            final effectiveEpisode = !keepSeason
+                ? chNode.episodeNumber
+                : hasScrapedEpisodeMeta
                 ? (exCh.episodeNumber ?? chNode.episodeNumber)
                 : (chNode.episodeNumber ?? exCh.episodeNumber);
             final effectiveChSummary = film
@@ -3193,6 +3215,12 @@ class MediaLibraryScanner implements LibraryScanService {
                 film && (exCh.coverCacheKey?.startsWith('ep_still_') ?? false)
                 ? null
                 : exCh.coverCacheKey;
+            if (node.mediaType == MediaType.video && !reparented &&
+                (exCh.sortIndex != chNode.sortIndex ||
+                 exCh.seasonNumber != effectiveSeason ||
+                 exCh.seasonName != effectiveSeasonName)) {
+              split.originalOwners.add(itemUuid);
+            }
             final chUnchanged = !reparented && !exCh.isDeleted &&
                 exCh.title == effectiveChTitle &&
                 exCh.relativePath == chNode.relativePath &&
@@ -3248,7 +3276,7 @@ class MediaLibraryScanner implements LibraryScanService {
     }
 
     // 1. Commit all index mutations atomically in a single Drift batch transaction!
-    final hasDbWrites = itemsToInsert.isNotEmpty ||
+    final hasDbWrites = change != null || itemsToInsert.isNotEmpty ||
         itemsToUpdate.isNotEmpty ||
         plan.softDeleteItemUuids.isNotEmpty ||
         chaptersToInsert.isNotEmpty ||
@@ -3257,6 +3285,9 @@ class MediaLibraryScanner implements LibraryScanService {
 
     if (hasDbWrites) {
       await _db.transaction(() async {
+        if (change != null && (change.lock || change.reset)) {
+          await grouping!.save(_db, nowMs);
+        }
         await split.captureWorkProgress(_db);
         await _db.batch((batch) {
           if (itemsToInsert.isNotEmpty) {

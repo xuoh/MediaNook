@@ -4,6 +4,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../application/library/library_controller.dart';
+import '../../../../application/library/continue_history.dart';
 import '../../../../application/library/home_dashboard_provider.dart';
 import '../../../../application/library/video_scraper_controller.dart';
 import '../../../../application/providers/app_providers.dart';
@@ -21,6 +22,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/desktop_horizontal_scroll.dart';
 import '../../widgets/modern_ui.dart';
 import '../../widgets/video_episode_edit_dialog.dart';
+import '../../widgets/video_grouping_dialog.dart';
 import '../../widgets/video_scrape_dialog.dart';
 import '../video_player/video_player_page.dart';
 
@@ -109,6 +111,32 @@ class VideoCollectionPage extends ConsumerStatefulWidget {
 
   final MediaItemWithProgress entry;
 
+  /// Uses the same season ordering and legacy filename rules as the player.
+  static String? episodeLabel(
+    MediaItemWithProgress entry,
+    List<MediaChapter> chapters,
+    AppLocalizations l, {
+    required bool next,
+  }) {
+    final saved = entry.progress;
+    if (saved == null || chapters.isEmpty) return null;
+    final playlist = [
+      for (final group in _VideoCollectionPageState._buildSeasonGroups(
+        entry.item,
+        chapters,
+        l,
+      ))
+        for (final episode in group.episodes) (group.label, episode),
+    ];
+    final byId = playlist.indexWhere(
+      (e) => e.$2.chapter.uuid == saved.chapterUuid,
+    );
+    final index = (byId < 0 ? saved.pageIndex : byId) + (next ? 1 : 0);
+    if (index < 0 || index >= playlist.length) return null;
+    final (label, episode) = playlist[index];
+    return '$label · ${l.continueEpisode(episode.episodeNumber)}';
+  }
+
   static Future<void> resume(
     BuildContext context,
     WidgetRef ref,
@@ -139,6 +167,14 @@ class VideoCollectionPage extends ConsumerStatefulWidget {
 class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
   static const String _allSeasonsKey = '__all__';
   String? _selectedSeasonKey;
+  MediaItemWithProgress? _seriesSelection;
+
+  void _switchWork(MediaItemWithProgress work) {
+    setState(() {
+      _seriesSelection = work;
+      _selectedSeasonKey = null;
+    });
+  }
   _EpisodeViewMode _episodeViewMode = _EpisodeViewMode.cards;
 
   static Future<void> _playExternalPath(
@@ -215,10 +251,13 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
       final idx =
           playlist.indexWhere((p) => p.relativePath == targetRelativePath);
       if (idx >= 0) startIndex = idx;
-    } else if (savedProgress != null && savedProgress.chapterUuid != null) {
-      final savedIdx = playlist
-          .indexWhere((p) => p.chapterUuid == savedProgress.chapterUuid);
-      if (savedIdx >= 0) startIndex = savedIdx;
+    } else if (savedProgress != null) {
+      final byId = playlist.indexWhere((p) => p.chapterUuid == savedProgress.chapterUuid);
+      final savedIdx = byId < 0 ? savedProgress.pageIndex : byId;
+      if (savedIdx >= 0 && savedIdx < playlist.length) {
+        final finished = PlaybackClock.fromLocator(savedProgress.locatorJson).finished;
+        startIndex = finished && savedIdx + 1 < playlist.length ? savedIdx + 1 : savedIdx;
+      }
     }
 
     if (forceExternal || !playerSettings.useBuiltInPlayer) {
@@ -299,13 +338,13 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
       // 1. DB stored `0` (OVA) for a non-special `完结篇` / `最终季` / movie file; OR
       // 2. An unedited legacy row has no custom seasonName yet, while the upgraded
       //    resolver detects a dedicated theatrical movie / spin-off folder group.
-      final staleFalseSpecial =
+      final staleFalseSpecial = item.videoSeriesRole == null &&
           persistedSeasonName == null && ch.seasonNumber == 0 && !slot.isSpecial;
       final isUneditedLegacy = persistedSeasonName == null &&
           ch.summary == null &&
           !(ch.coverCacheKey?.startsWith('ep_still_') ?? false) &&
           !(ch.coverCacheKey?.startsWith('ep_custom_') ?? false);
-      final staleMisgroupedNamed = isUneditedLegacy &&
+      final staleMisgroupedNamed = item.videoSeriesRole == null && isUneditedLegacy &&
           slot.seasonName != null &&
           slot.seasonName!.trim().isNotEmpty;
 
@@ -327,7 +366,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
         chapter: ch,
         seasonNumber: sNum,
         episodeNumber: epNum,
-        isSpecial: effectiveSeasonName == null && (slot.isSpecial || sNum == 0),
+        isSpecial: effectiveSeasonName == null && sNum == 0,
         seasonName: effectiveSeasonName,
       );
 
@@ -402,10 +441,11 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
 
     final liveVideos =
         ref.watch(allLibraryVideosProvider).asData?.value;
+    final selected = _seriesSelection ?? widget.entry;
     final liveEntry = liveVideos
-            ?.where((e) => e.item.uuid == widget.entry.item.uuid)
+            ?.where((e) => e.item.uuid == selected.item.uuid)
             .firstOrNull ??
-        widget.entry;
+        selected;
     final item = liveEntry.item;
     final related =
         [
@@ -438,6 +478,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
     final hasPoster = posterBytes != null && posterBytes.isNotEmpty;
 
     return ColoredBox(
+      key: ValueKey(item.uuid),
       color: const Color(0xFF101522),
       child: Stack(
         fit: StackFit.expand,
@@ -489,6 +530,26 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                   ),
                 ),
                 actions: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+                    child: _CinemaTopActionButton(
+                      icon: AppIcons.list,
+                      label: l10n.organizeSeries,
+                      onPressed: () async {
+                        final id = await showVideoGroupingDialog(
+                          context, liveEntry, liveVideos ?? const [],
+                        );
+                        if (!mounted || id == null) return;
+                        final result = await ref.read(mediaLibraryRepositoryProvider).getItemByUuid(id);
+                        if (!mounted) return;
+                        if (result == null) {
+                          Navigator.of(this.context).pop();
+                        } else {
+                          _switchWork(result);
+                        }
+                      },
+                    ),
+                  ),
                   Padding(
                     padding:
                         const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
@@ -654,7 +715,11 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                 liveEntry.progress,
                 chapterUuid: matchedEp.chapter.uuid,
               );
-        if (matchedEp != null && resumePos != null) {
+        final nextIndex = matchedEp == null ? -1 : allDisplayEpisodes.indexOf(matchedEp) + 1;
+        if (nextIndex > 0 && nextIndex < allDisplayEpisodes.length &&
+            PlaybackClock.fromLocator(liveEntry.progress!.locatorJson).finished) {
+          resumeLabel = '${l10n.continueNext} · ${allDisplayEpisodes[nextIndex].codeBadge}';
+        } else if (matchedEp != null && resumePos != null) {
           resumeLabel = l10n.videoResumeWithBadge(
             matchedEp.codeBadge,
             _formatResumeClock(resumePos),
@@ -758,9 +823,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                                   VideoSeriesRole.spinoff => l10n.videoSpinoffWork,
                                   _ => l10n.videoMainWork,
                                 },
-                                onTap: () => Navigator.of(context).push(
-                                  FluentPageRoute<void>(builder: (_) => VideoCollectionPage(entry: target)),
-                                ),
+                                onTap: () => _switchWork(target),
                               );
                             },
                           ),
@@ -2110,7 +2173,28 @@ class _CinemaMiniPosterCardState extends ConsumerState<_CinemaMiniPosterCard> {
               ),
               const SizedBox(height: 8),
               if (widget.roleLabel != null)
-                Text(widget.roleLabel!, style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: .7))),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.roleLabel!,
+                        style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: .7)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (item.shelfStatus == ShelfStatus.completed ||
+                        (widget.entry.progress?.progressRatio ?? 0) > 0)
+                      Text(
+                        AppLocalizations.of(context).bcProgressWatched(
+                          item.shelfStatus == ShelfStatus.completed
+                              ? 100
+                              : (widget.entry.progress!.progressRatio * 100).round().clamp(0, 100),
+                        ),
+                        style: const TextStyle(fontSize: 11, color: Colors.white),
+                      ),
+                  ],
+                ),
               Text(
                 item.title,
                 maxLines: 2,

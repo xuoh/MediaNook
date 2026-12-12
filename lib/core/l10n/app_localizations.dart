@@ -9160,6 +9160,348 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'标准 128k'**
   String get audioQualityOption128k;
+
+  /// No description provided for @continueHide.
+  ///
+  /// In zh, this message translates to:
+  /// **'从继续列表移除'**
+  String get continueHide;
+
+  /// No description provided for @continueNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一集'**
+  String get continueNext;
+
+  /// No description provided for @continueEpisode.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {num} 集'**
+  String continueEpisode(int num);
+
+  /// No description provided for @continueLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余 {time}'**
+  String continueLeft(String time);
+
+  /// No description provided for @continuePage.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {page}/{total} 页'**
+  String continuePage(int page, int total);
+
+  /// No description provided for @continueChapter.
+  ///
+  /// In zh, this message translates to:
+  /// **'本章 {percent}%'**
+  String continueChapter(int percent);
+
+  /// No description provided for @continueTrack.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {num} 轨'**
+  String continueTrack(int num);
+
+  /// No description provided for @organizeSeries.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理系列作品'**
+  String get organizeSeries;
+
+  /// No description provided for @organizeAdjust.
+  ///
+  /// In zh, this message translates to:
+  /// **'调整季与集'**
+  String get organizeAdjust;
+
+  /// No description provided for @organizeSplit.
+  ///
+  /// In zh, this message translates to:
+  /// **'拆为独立作品'**
+  String get organizeSplit;
+
+  /// No description provided for @organizeMerge.
+  ///
+  /// In zh, this message translates to:
+  /// **'合入另一部作品'**
+  String get organizeMerge;
+
+  /// No description provided for @organizeLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'关联系列作品'**
+  String get organizeLink;
+
+  /// No description provided for @organizeReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复自动归类'**
+  String get organizeReset;
+
+  /// No description provided for @organizeLock.
+  ///
+  /// In zh, this message translates to:
+  /// **'锁定手动归类，重扫时保留'**
+  String get organizeLock;
+
+  /// No description provided for @organizeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'独立作品名称'**
+  String get organizeTitle;
+
+  /// No description provided for @organizeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只调整片库记录，保留原文件和播放进度。'**
+  String get organizeHint;
+
+  /// No description provided for @organizeTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择同一媒体源内的作品'**
+  String get organizeTarget;
+
+  /// No description provided for @organizeNoTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前媒体源中没有其他视频'**
+  String get organizeNoTarget;
+
+  /// No description provided for @organizeChoose.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择分集'**
+  String get organizeChoose;
+
+  /// No description provided for @organizeRole.
+  ///
+  /// In zh, this message translates to:
+  /// **'作品类型'**
+  String get organizeRole;
+
+  /// No description provided for @organizeStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'起始集号'**
+  String get organizeStart;
+
+  /// No description provided for @organizeSeason.
+  ///
+  /// In zh, this message translates to:
+  /// **'季号（0 为特别篇）'**
+  String get organizeSeason;
+
+  /// No description provided for @organizeInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请核对所选分集、作品名称和季集编号。'**
+  String get organizeInvalid;
+
+  /// No description provided for @organizeConfirmReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除该系列的手动归类，重新按文件和目录识别。'**
+  String get organizeConfirmReset;
+
+  /// No description provided for @organizeBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'请等待扫描结束后再整理'**
+  String get organizeBusy;
+
+  /// No description provided for @organizeScanError.
+  ///
+  /// In zh, this message translates to:
+  /// **'媒体源不可读，未能完成整理。请检查目录后重试。'**
+  String get organizeScanError;
+
+  /// No description provided for @organizeWhole.
+  ///
+  /// In zh, this message translates to:
+  /// **'合并当前作品的所有分集。目标作品保留原有信息。'**
+  String get organizeWhole;
+
+  /// No description provided for @organizeLinked.
+  ///
+  /// In zh, this message translates to:
+  /// **'将当前作品关联到所选系列。两部作品仍可单独搜索。'**
+  String get organizeLinked;
+
+  /// No description provided for @organizeLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已锁定归类'**
+  String get organizeLocked;
+
+  /// No description provided for @organizeOnce.
+  ///
+  /// In zh, this message translates to:
+  /// **'本次调整将在下次自动扫描时重置。'**
+  String get organizeOnce;
+
+  /// No description provided for @organizeMain.
+  ///
+  /// In zh, this message translates to:
+  /// **'正篇'**
+  String get organizeMain;
+
+  /// No description provided for @organizeSingle.
+  ///
+  /// In zh, this message translates to:
+  /// **'一部剧场版只能选择一个文件，至少保留一集在原作品中。'**
+  String get organizeSingle;
+
+  /// No description provided for @organizeSpecial.
+  ///
+  /// In zh, this message translates to:
+  /// **'特别篇'**
+  String get organizeSpecial;
+
+  /// No description provided for @navDownloads.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载管理'**
+  String get navDownloads;
+
+  /// No description provided for @dlActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'进行中'**
+  String get dlActive;
+
+  /// No description provided for @dlPaused.
+  ///
+  /// In zh, this message translates to:
+  /// **'已暂停'**
+  String get dlPaused;
+
+  /// No description provided for @dlCompleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完成'**
+  String get dlCompleted;
+
+  /// No description provided for @dlFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'失败'**
+  String get dlFailed;
+
+  /// No description provided for @dlPause.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂停'**
+  String get dlPause;
+
+  /// No description provided for @dlResume.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复'**
+  String get dlResume;
+
+  /// No description provided for @dlPauseAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部暂停'**
+  String get dlPauseAll;
+
+  /// No description provided for @dlResumeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部恢复'**
+  String get dlResumeAll;
+
+  /// No description provided for @dlRetryAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试全部失败项'**
+  String get dlRetryAll;
+
+  /// No description provided for @dlMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源已停用或移除'**
+  String get dlMissing;
+
+  /// No description provided for @dlEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有下载任务'**
+  String get dlEmpty;
+
+  /// No description provided for @dlEmptyDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'从在线作品详情选择「离线缓存」，在这里管理进度。'**
+  String get dlEmptyDetail;
+
+  /// No description provided for @dlClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除任务和缓存'**
+  String get dlClear;
+
+  /// No description provided for @dlClearHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'会删除该任务的本地缓存，保留在线收藏和阅读进度。'**
+  String get dlClearHint;
+
+  /// No description provided for @dlNoMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'此分类暂无任务'**
+  String get dlNoMatches;
+
+  /// No description provided for @dlUsage.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存占用 {size}'**
+  String dlUsage(String size);
+
+  /// No description provided for @dlRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'可用空间 {size}'**
+  String dlRemaining(String size);
+
+  /// No description provided for @dlDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务详情'**
+  String get dlDetails;
+
+  /// No description provided for @dlStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停止'**
+  String get dlStopped;
+
+  /// No description provided for @dlWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待中'**
+  String get dlWaiting;
+
+  /// No description provided for @dlStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止'**
+  String get dlStop;
+
+  /// No description provided for @dlOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前无法读取任务，请检查缓存目录。'**
+  String get dlOffline;
+
+  /// No description provided for @organizeOverlap.
+  ///
+  /// In zh, this message translates to:
+  /// **'季集编号与现有分集重复，请修改季号或起始集号。'**
+  String get organizeOverlap;
 }
 
 class _AppLocalizationsDelegate
