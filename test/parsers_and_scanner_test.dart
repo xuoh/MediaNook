@@ -560,6 +560,67 @@ void main() {
       expect(list.length, 2);
     });
 
+    test('a new earlier episode preserves the standalone video and checkpoint',
+        () async {
+      final db = AppDatabase.inMemory();
+      addTearDown(db.close);
+      final sources = DriftMediaSourceRepository(db);
+      final library = DriftMediaLibraryRepository(db);
+      final progress = DriftReadingProgressRepository(db);
+      final source = await sources.addSource(
+        name: 'Videos',
+        rootPath: 'E:/Videos',
+        mediaType: MediaType.video,
+      );
+      final files = {'Example/S01E02.mkv': Uint8List(20)};
+      final scanner = MediaLibraryScanner(
+        db: db,
+        fileSource: _FakeMediaFileSource(files),
+        coverStorage: _InMemoryCoverStorage(),
+        videoThumbnailExtractor: _NoopVideoThumb(),
+        sourceRepository: sources,
+      );
+      await scanner.scanSource(source.uuid);
+      final single = (await library.watchItemsByType(MediaType.video).first).single;
+      expect(single.item.subType, MediaSubType.videoSingle);
+      final id = single.item.uuid;
+      final episode = (await library.getChaptersForItem(id)).single;
+      await progress.saveProgress(
+        mediaItemUuid: id,
+        pageIndex: 0,
+        totalPages: 1,
+        scrollFraction: .42,
+        progressRatio: .42,
+        locatorJson: '{"positionMs":42000,"durationMs":100000}',
+      );
+      await library.updateItemShelfStatus(id, ShelfStatus.onHold);
+      await library.updateItemUserRating(id, 4);
+      files['Example/S01E01.mkv'] = Uint8List(10);
+      for (var pass = 0; pass < 2; pass++) {
+        expect((await scanner.scanSource(source.uuid)).removed, 0);
+        final work = (await library.watchItemsByType(MediaType.video).first).single;
+        expect(work.item.uuid, id);
+        expect(work.item.subType, MediaSubType.videoCollection);
+        expect(work.item.shelfStatus, ShelfStatus.onHold);
+        expect(work.item.userRating, 4);
+        expect(work.progress!.chapterUuid, episode.uuid);
+        expect(work.progress!.pageIndex, 1);
+        expect(work.progress!.totalPages, 2);
+        expect(work.progress!.progressRatio, closeTo(.71, .001));
+        final cp = await progress.getChapterProgress(id, episode.uuid);
+        expect(cp!.locatorJson, contains('42000'));
+      }
+      await progress.saveProgress(
+        mediaItemUuid: id,
+        chapterUuid: episode.uuid,
+        pageIndex: 0,
+        totalPages: 1,
+        scrollFraction: .60,
+        progressRatio: .60,
+      );
+      expect((await progress.getProgress(id))!.pageIndex, 1);
+    });
+
     for (final withChapterId in [true, false]) {
       test(
         'splits and migrates series with legacy chapter ID present: $withChapterId',

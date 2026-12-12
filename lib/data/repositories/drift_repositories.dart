@@ -900,7 +900,8 @@ class DriftReadingProgressRepository implements ReadingProgressRepository {
         ])..where(
           chapters.uuid.equals(chapterUuid) &
               chapters.isDeleted.equals(false) &
-              items.videoSeriesPath.isNotNull(),
+              (items.videoSeriesPath.isNotNull() |
+                  items.subType.equals(MediaSubType.videoCollection.value)),
         );
     final row = await query.getSingleOrNull();
     if (row == null) return null;

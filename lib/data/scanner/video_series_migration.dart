@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/entities/media_enums.dart';
 import '../database/app_database.dart';
 import '../database/video_playlist.dart';
 import 'scan_plan.dart';
@@ -16,6 +17,14 @@ VideoSeriesMigration planVideoSeriesMigration(
   Map<String, List<MediaChaptersTableData>> chaptersByItem,
 ) {
   final split = VideoSeriesMigration();
+  // Rebuild standalone checkpoints against the new playlist even if
+  // this series has no related films or spin-offs.
+  for (final item in plan) {
+    if (item.node.subType == MediaSubType.videoCollection &&
+        item.existing?.subType == MediaSubType.videoSingle.value) {
+      split.originalOwners.add(item.existing!.uuid);
+    }
+  }
   final related = plan.where((p) => p.node.videoSeriesPath != null);
   if (related.isEmpty) return split;
   final byPath = {
@@ -59,7 +68,7 @@ VideoSeriesMigration planVideoSeriesMigration(
     }
   }
   for (final owner in split.originalOwners) {
-    chaptersByItem[owner]!.removeWhere((ch) => transferred.contains(ch.uuid));
+    chaptersByItem[owner]?.removeWhere((ch) => transferred.contains(ch.uuid));
   }
   return split;
 }

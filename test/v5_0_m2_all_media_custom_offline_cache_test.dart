@@ -82,7 +82,10 @@ void main() {
         tsPayload[12 + 188] = 0x47;
         tsPayload[12 + 376] = 0x47;
 
+        final hits = <String, int>{};
+        var failSecond = false;
         server.listen((req) async {
+          hits.update(req.uri.path, (n) => n + 1, ifAbsent: () => 1);
           switch (req.uri.path) {
             case '/ep1.mp4':
               req.response.headers.contentType = ContentType('video', 'mp4');
@@ -104,12 +107,20 @@ void main() {
                 '#EXT-X-KEY:METHOD=AES-128,URI="secret.key"\n'
                 '#EXTINF:6.0,\n'
                 'seg0.ts\n'
+                '#EXTINF:6.0,\n'
+                'seg1.ts\n'
                 '#EXT-X-ENDLIST\n',
               );
             case '/secret.key':
               req.response.add(Uint8List.fromList(List.filled(16, 0xAA)));
             case '/seg0.ts':
               req.response.add(tsPayload);
+            case '/seg1.ts':
+              if (failSecond) {
+                req.response.statusCode = 503;
+              } else {
+                req.response.add(tsPayload);
+              }
             case '/track1.mp3':
               req.response.headers.contentType = ContentType('audio', 'mpeg');
               req.response.add(Uint8List.fromList(List.filled(1024, 0x33)));
@@ -173,6 +184,49 @@ void main() {
         expect(stats.cachedVideoEpisodes, 2);
         expect(stats.cachedAudioTracks, 1);
         expect(stats.totalCachedUnits, 3);
+
+        // Missing parts and truncated direct files must not be counted or
+        // played. Retrying an unchanged playlist only fetches failed parts.
+        final hlsUrl = '$baseUrl/ep2.m3u8';
+        final dir = segFile.parent.path;
+        final otherSegment = File('$dir/seg_00001.ts');
+        await otherSegment.delete();
+        await File(mp4Rec.localPath).writeAsBytes([1]);
+        await File(audioRec.localPath).delete();
+        expect((await cache.getStats()).totalCachedUnits, 0);
+        expect(await cache.listCachedMediaStreamUrls(
+          sourceUuid: 'src-v',
+          mediaType: MediaType.video,
+          candidateUrls: ['$baseUrl/ep1.mp4', hlsUrl],
+        ), isEmpty);
+        expect(await cache.readCachedMediaStream(
+          sourceUuid: 'src-v', chapterUrl: hlsUrl, mediaType: MediaType.video,
+        ), isNull);
+        Future<void> repair() async {
+          await cache.downloadAndCacheMediaStream(
+            sourceUuid: 'src-v',
+            chapterUrl: hlsUrl,
+            mediaType: MediaType.video,
+            streamUrl: hlsUrl,
+            followSystemProxy: false,
+          );
+        }
+        failSecond = true;
+        await expectLater(repair(), throwsA(isA<HttpException>()));
+        expect((await cache.getStats()).cachedVideoEpisodes, 0);
+        failSecond = false;
+        await repair();
+        expect(hits['/seg0.ts'], 1);
+        expect(hits['/seg1.ts'], 3);
+        expect(hits['/secret.key'], 1);
+        expect((await cache.getStats()).cachedVideoEpisodes, 1);
+        await File('$dir/key_0.bin').delete();
+        await segFile.writeAsBytes([1]);
+        expect((await cache.getStats()).cachedVideoEpisodes, 0);
+        await repair();
+        expect(hits['/secret.key'], 2);
+        expect(hits['/seg0.ts'], 2);
+        expect(hits['/seg1.ts'], 3);
 
         // 4. Selective single-episode removal leaves the other episode intact
         await cache.clearCachedChapters(

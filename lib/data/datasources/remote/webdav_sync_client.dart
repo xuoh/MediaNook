@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../domain/datasources/webdav_sync_service.dart';
 import '../../../domain/entities/reader_settings.dart';
@@ -283,6 +284,10 @@ class HttpWebDavSyncClient implements WebDavSyncService {
             lockToken = lock.lockToken;
             continue;
           }
+          final body = utf8.encode(merge.merged.toJsonString());
+          if (body.length > _maxPayloadBytes) {
+            throw StateError('WebDAV snapshot exceeds 32 MiB limit');
+          }
           final put = await _sendRequest(
             method: 'PUT',
             uri: uri,
@@ -291,7 +296,7 @@ class HttpWebDavSyncClient implements WebDavSyncService {
               'Content-Type': 'application/json; charset=utf-8',
               ...conditions,
             },
-            bodyBytes: utf8.encode(merge.merged.toJsonString()),
+            bodyBytes: body,
             httpProxy: httpProxy,
             followSystemProxy: followSystemProxy,
           );
@@ -359,6 +364,29 @@ class HttpWebDavSyncClient implements WebDavSyncService {
         'uuid': row.uuid,
         ...index.identity(item),
         if (ch != null) 'chapterRelativePath': ch.relativePath,
+        'pageIndex': row.pageIndex,
+        'totalPages': row.totalPages,
+        'scrollFraction': row.scrollFraction,
+        'progressRatio': row.progressRatio,
+        if (row.locatorJson != null) 'locatorJson': row.locatorJson,
+        'lastReadAtMs': row.lastReadAt,
+        'createdAtMs': row.createdAt,
+        'updatedAtMs': row.updatedAt,
+        'isDeleted': row.isDeleted,
+      });
+    }
+
+    final exportedChapters = <Map<String, dynamic>>[];
+    final checkpoints = await _db.select(_db.chapterReadingProgressTable).get();
+    for (final row in checkpoints) {
+      final item = itemByUuid[row.mediaItemUuid];
+      final chapter = chapterByUuid[row.chapterUuid];
+      if (item == null || chapter == null || chapter.mediaItemUuid != item.uuid) {
+        continue;
+      }
+      exportedChapters.add({
+        ...index.identity(item),
+        'chapterRelativePath': chapter.relativePath,
         'pageIndex': row.pageIndex,
         'totalPages': row.totalPages,
         'scrollFraction': row.scrollFraction,
@@ -446,6 +474,7 @@ class HttpWebDavSyncClient implements WebDavSyncService {
     return WebDavSyncPayload(
       exportedAtMs: DateTime.now().toUtc().millisecondsSinceEpoch,
       readingProgress: exportedProgress,
+      chapterProgress: exportedChapters,
       bookmarks: exportedBookmarks,
       onlineFavorites: exportedFavs,
       onlineProgress: exportedOnlineProg,
@@ -461,9 +490,10 @@ class HttpWebDavSyncClient implements WebDavSyncService {
     final chapters = await (_db.select(_db.mediaChaptersTable)
           ..where((t) => t.isDeleted.equals(false)))
         .get();
+    String? chapterPath(String? path) => path?.replaceAll('\\', '/').toLowerCase();
     final chapterByKey = <String, String>{
       for (final c in chapters)
-        '${c.mediaItemUuid}::${c.relativePath.toLowerCase()}': c.uuid,
+        '${c.mediaItemUuid}::${chapterPath(c.relativePath)}': c.uuid,
     };
 
     await _db.transaction(() async {
@@ -471,9 +501,12 @@ class HttpWebDavSyncClient implements WebDavSyncService {
       for (final row in merge.remoteNewerProgress) {
         final item = index.resolve(row);
         if (item == null) continue;
-        final chRel = (row['chapterRelativePath'] as String?)?.toLowerCase();
+        final chRel = chapterPath(row['chapterRelativePath'] as String?);
         final chUuid =
             chRel != null ? chapterByKey['${item.uuid}::$chRel'] : null;
+        if (chRel != null && chUuid == null && row['isDeleted'] != true) {
+          continue;
+        }
         final existing = await (_db.select(_db.readingProgressTable)
               ..where((t) => t.mediaItemUuid.equals(item.uuid)))
             .getSingleOrNull();
@@ -506,6 +539,40 @@ class HttpWebDavSyncClient implements WebDavSyncService {
             );
       }
 
+      // Episode IDs differ across devices. Only apply checkpoints that
+      // resolve to an active chapter of this particular local work.
+      for (final row in merge.remoteNewerChapterProgress) {
+        final item = index.resolve(row);
+        final path = chapterPath(row['chapterRelativePath'] as String?);
+        if (item == null || path == null || path.isEmpty) continue;
+        final chapter = chapterByKey['${item.uuid}::$path'];
+        if (chapter == null) continue;
+        final table = _db.chapterReadingProgressTable;
+        final existing = await (_db.select(table)
+              ..where((t) =>
+                  t.mediaItemUuid.equals(item.uuid) &
+                  t.chapterUuid.equals(chapter)))
+            .getSingleOrNull();
+        final updated = (row['updatedAtMs'] as num?)?.toInt() ?? 0;
+        await _db.into(table).insertOnConflictUpdate(
+          ChapterReadingProgressTableCompanion.insert(
+            uuid: existing?.uuid ?? const Uuid().v4(),
+            mediaItemUuid: item.uuid,
+            chapterUuid: chapter,
+            pageIndex: Value((row['pageIndex'] as num?)?.toInt() ?? 0),
+            totalPages: Value((row['totalPages'] as num?)?.toInt() ?? 0),
+            scrollFraction: Value((row['scrollFraction'] as num?)?.toDouble() ?? 0),
+            progressRatio: Value((row['progressRatio'] as num?)?.toDouble() ?? 0),
+            locatorJson: Value(row['locatorJson'] as String?),
+            lastReadAt: (row['lastReadAtMs'] as num?)?.toInt() ?? updated,
+            createdAt: existing?.createdAt ?? (row['createdAtMs'] as num?)?.toInt() ?? updated,
+            updatedAt: updated,
+            isDeleted: Value(row['isDeleted'] as bool? ?? false),
+          ),
+        );
+        applied++;
+      }
+
       // 2. Bookmarks & Highlights (both local portable items and online `online::...` UUIDs)
       for (final row in merge.remoteNewerBookmarks) {
         final bmUuid = (row['uuid'] as String?)?.trim() ?? '';
@@ -520,7 +587,7 @@ class HttpWebDavSyncClient implements WebDavSyncService {
         }
         if (targetItemUuid == null) continue;
 
-        final chRel = (row['chapterRelativePath'] as String?)?.toLowerCase();
+        final chRel = chapterPath(row['chapterRelativePath'] as String?);
         final chUuid = rawMediaUuid.startsWith('online::')
             ? row['chapterUuid'] as String?
             : (chRel != null ? chapterByKey['$targetItemUuid::$chRel'] : null);

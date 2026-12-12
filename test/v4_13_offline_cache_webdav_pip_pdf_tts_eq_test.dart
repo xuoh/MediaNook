@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -563,13 +563,40 @@ void main() {
         expect(await freshDiskCache.listCachedComicChapterUrls(
           sourceUuid: comicSource.uuid, candidateUrls: [comicChapters.first.url],
         ), isEmpty);
+        // Reopening the app must restore failures with current chapter
+        // metadata, even though no previous download job exists in memory.
+        ProviderContainer restarted() {
+          final next = ProviderContainer(overrides: [
+            onlineOfflineCacheServiceProvider.overrideWithValue(freshDiskCache),
+            onlineSourceServiceProvider.overrideWithValue(fakeService),
+          ]);
+          addTearDown(next.dispose);
+          return next;
+        }
+        final key = OnlineOfflineDownloadController.workKeyFor(
+          comicSource.uuid, comicDetail.detailUrl,
+        );
+        final second = restarted();
+        final restored = second.read(onlineOfflineDownloadProvider.notifier);
+        await restored.restoreFailures(comicDetail);
+        expect(second.read(onlineOfflineDownloadProvider)[key]!.failedChapters,
+            [comicChapters.first]);
+        await restored.restoreFailures(bookDetail);
+        expect(second.read(onlineOfflineDownloadProvider).length, 1);
         fakeService.missingImage = null;
-        final comicRes = await dlCtrl.downloadChapters(
+        final comicRes = await restored.downloadChapters(
           detail: comicDetail,
           chapters: comicChapters,
         );
         expect(comicRes.completedCount, 2);
         expect(comicRes.failedCount, 0);
+        final third = restarted();
+        await third.read(onlineOfflineDownloadProvider.notifier).restoreFailures(comicDetail);
+        expect(third.read(onlineOfflineDownloadProvider), isEmpty);
+        await freshDiskCache.setChapterFailure(comicDetail, comicChapters.first, failed: true);
+        expect(await freshDiskCache.failedChapters(comicDetail), hasLength(1));
+        await freshDiskCache.clearFailures(comicDetail);
+        expect(await freshDiskCache.failedChapters(comicDetail), isEmpty);
         expect(fakeService.comicPageListFetchCount, 3);
         expect(fakeService.imageFetchCount, 5);
 
@@ -612,6 +639,96 @@ void main() {
   });
 
   group('v4.13.0 (2): WebDAV Smart Cloud Sync & DPAPI / Backup Security', () {
+    test('WebDAV merges episode checkpoints by work and path across devices', () async {
+      await HttpOverrides.runWithHttpOverrides(() async {
+        final server = await _LoopbackWebDavServer.start();
+        addTearDown(server.close);
+        final a = AppDatabase.inMemory();
+        final b = AppDatabase.inMemory();
+        addTearDown(a.close);
+        addTearDown(b.close);
+        for (final (db, pc) in [(a, 'A'), (b, 'B')]) {
+          final src = await DriftMediaSourceRepository(db).addSource(
+            name: 'Videos',
+            rootPath: '$pc:/Videos',
+            mediaType: MediaType.video,
+          );
+          await db.into(db.mediaItemsTable).insert(MediaItemsTableCompanion.insert(
+            uuid: pc,
+            sourceUuid: src.uuid,
+            mediaType: MediaType.video.value,
+            subType: MediaSubType.videoCollection.value,
+            title: 'Series',
+            relativePath: 'Series',
+            fileModifiedAt: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          ));
+          for (final ep in [1, 2]) {
+            await db.into(db.mediaChaptersTable).insert(MediaChaptersTableCompanion.insert(
+              uuid: '$pc-$ep',
+              mediaItemUuid: pc,
+              title: 'Episode $ep',
+              relativePath: 'Series/S01E0$ep.mkv',
+              containerType: ChapterContainerType.videoFile.value,
+              fileModifiedAt: 1,
+              createdAt: 1,
+              updatedAt: 1,
+            ));
+            // A has the newer first episode, B the newer second one.
+            final newer = (pc == 'A') == (ep == 1);
+            await db.into(db.chapterReadingProgressTable).insert(
+              ChapterReadingProgressTableCompanion.insert(
+                uuid: 'cp-$pc-$ep',
+                mediaItemUuid: pc,
+                chapterUuid: '$pc-$ep',
+                locatorJson: Value(jsonEncode({
+                  'positionMs': newer ? ep * 42000 : 10000,
+                  'durationMs': 100000,
+                })),
+                lastReadAt: newer ? 200 : 100,
+                createdAt: 1,
+                updatedAt: newer ? 200 : 100,
+              ),
+            );
+          }
+        }
+        final goodCfg = WebDavSyncSettings(
+          enabled: true,
+          serverUrl: server.baseUrl,
+          username: server.username,
+          password: server.password,
+          remoteDir: '/MediaNook/Sync',
+        );
+
+        Future<WebDavSyncResult> sync(AppDatabase db) =>
+            HttpWebDavSyncClient(db: db).syncNow(goodCfg, followSystemProxy: false);
+        expect((await sync(a)).pushedToRemote, 2);
+        final result = await sync(b);
+        expect(result.appliedFromRemote, 1);
+        expect(result.pushedToRemote, 1);
+        expect((await sync(a)).appliedFromRemote, 1);
+        for (final db in [a, b]) {
+          final rows = await db.select(db.chapterReadingProgressTable).get();
+          expect(rows, hasLength(2));
+          expect(rows.map((r) => r.lastReadAt), [200, 200]);
+          for (final row in rows) {
+            final ep = int.parse(row.chapterUuid.split('-').last);
+            expect(jsonDecode(row.locatorJson!)['positionMs'], ep * 42000);
+          }
+          expect(rows.every((r) => r.chapterUuid.startsWith(r.mediaItemUuid)), isTrue);
+        }
+        final repeat = await sync(b);
+        expect(repeat.appliedFromRemote, 0);
+        expect(repeat.pushedToRemote, 0);
+        await DriftMediaLibraryRepository(a).clearRecentHistory(mediaItemUuid: 'A');
+        await sync(a);
+        await sync(b);
+        expect(await DriftReadingProgressRepository(b).getChapterProgress('B', 'B-1'), isNull);
+        expect((await sync(b)).pushedToRemote, 0);
+      }, _DirectHttpOverrides());
+    });
+
     test('syncs duplicate relative paths independently and preserves ambiguous v1 rows', () async {
       await HttpOverrides.runWithHttpOverrides(() async {
         final server = await _LoopbackWebDavServer.start();

@@ -360,6 +360,9 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
         _loading = false;
       });
       unawaited(_refreshCachedChapterSet(fetched));
+      unawaited(
+        ref.read(onlineOfflineDownloadProvider.notifier).restoreFailures(fetched),
+      );
       if (fetched.source.mediaType == MediaType.video) {
         unawaited(_probeAvailableVideoResolutions());
       }

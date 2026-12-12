@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -39,7 +41,25 @@ class ScanUiState {
 
 class ScanController extends Notifier<ScanUiState> {
   @override
-  ScanUiState build() => const ScanUiState();
+  ScanUiState build() {
+    ref.onDispose(() {
+      for (final request in _pending.values) {
+        request.complete(null);
+      }
+      _pending.clear();
+    });
+    return const ScanUiState();
+  }
+
+  // Changes during a rescan should enqueue another pass for that source.
+  final _pending = <String, Completer<ScanResult?>>{};
+
+  void _startNextScan() {
+    if (!ref.mounted || _pending.isEmpty || state.isScanning) return;
+    final uuid = _pending.keys.first;
+    final request = _pending.remove(uuid)!;
+    request.complete(scanSource(uuid));
+  }
 
   Future<void> _enforceCoverCacheLimitIfConfigured() async {
     final maxMb =
@@ -93,11 +113,15 @@ class ScanController extends Notifier<ScanUiState> {
         errorMessage: e.toString(),
       );
       return null;
+    } finally {
+      _startNextScan();
     }
   }
 
   Future<ScanResult?> scanSource(String sourceUuid) async {
-    if (state.isScanning) return null;
+    if (state.isScanning) {
+      return (_pending[sourceUuid] ??= Completer<ScanResult?>()).future;
+    }
     state = ScanUiState(
       isScanning: true,
       scanningSourceUuid: sourceUuid,
@@ -127,6 +151,8 @@ class ScanController extends Notifier<ScanUiState> {
         errorMessage: e.toString(),
       );
       return null;
+    } finally {
+      _startNextScan();
     }
   }
 
@@ -311,6 +337,7 @@ class ScanController extends Notifier<ScanUiState> {
   }
 
   Future<void> removeSource(String sourceUuid) async {
+    _pending.remove(sourceUuid)?.complete(null);
     await ref.read(mediaSourceRepositoryProvider).softDeleteSource(sourceUuid);
   }
 }
@@ -339,10 +366,9 @@ final sourceAutoWatchLifecycleProvider = Provider<void>((ref) {
   );
 
   final sub = watcher.changes.listen((event) {
-    final scanState = ref.read(scanControllerProvider);
-    if (!scanState.isScanning) {
-      ref.read(scanControllerProvider.notifier).scanSource(event.sourceUuid);
-    }
+    unawaited(
+      ref.read(scanControllerProvider.notifier).scanSource(event.sourceUuid),
+    );
   });
   ref.onDispose(sub.cancel);
 });

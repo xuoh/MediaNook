@@ -11,6 +11,7 @@ class WebDavSyncPayload {
     this.schemaVersion = 1,
     required this.exportedAtMs,
     this.readingProgress = const [],
+    this.chapterProgress = const [],
     this.bookmarks = const [],
     this.onlineFavorites = const [],
     this.onlineProgress = const [],
@@ -19,6 +20,7 @@ class WebDavSyncPayload {
   final int schemaVersion;
   final int exportedAtMs;
   final List<Map<String, dynamic>> readingProgress;
+  final List<Map<String, dynamic>> chapterProgress;
   final List<Map<String, dynamic>> bookmarks;
   final List<Map<String, dynamic>> onlineFavorites;
   final List<Map<String, dynamic>> onlineProgress;
@@ -27,6 +29,7 @@ class WebDavSyncPayload {
         'schemaVersion': schemaVersion,
         'exportedAtMs': exportedAtMs,
         'readingProgress': readingProgress,
+        'chapterProgress': chapterProgress,
         'bookmarks': bookmarks,
         'onlineFavorites': onlineFavorites,
         'onlineProgress': onlineProgress,
@@ -48,6 +51,7 @@ class WebDavSyncPayload {
       schemaVersion: (json['schemaVersion'] as num?)?.toInt() ?? 1,
       exportedAtMs: (json['exportedAtMs'] as num?)?.toInt() ?? 0,
       readingProgress: parseList('readingProgress'),
+      chapterProgress: parseList('chapterProgress'),
       bookmarks: parseList('bookmarks'),
       onlineFavorites: parseList('onlineFavorites'),
       onlineProgress: parseList('onlineProgress'),
@@ -59,6 +63,7 @@ class WebDavMergeResult {
   const WebDavMergeResult({
     required this.merged,
     required this.remoteNewerProgress,
+    this.remoteNewerChapterProgress = const [],
     required this.remoteNewerBookmarks,
     required this.remoteNewerFavorites,
     required this.remoteNewerOnlineProgress,
@@ -67,6 +72,7 @@ class WebDavMergeResult {
 
   final WebDavSyncPayload merged;
   final List<Map<String, dynamic>> remoteNewerProgress;
+  final List<Map<String, dynamic>> remoteNewerChapterProgress;
   final List<Map<String, dynamic>> remoteNewerBookmarks;
   final List<Map<String, dynamic>> remoteNewerFavorites;
   final List<Map<String, dynamic>> remoteNewerOnlineProgress;
@@ -74,6 +80,7 @@ class WebDavMergeResult {
 
   int get appliedFromRemoteCount =>
       remoteNewerProgress.length +
+      remoteNewerChapterProgress.length +
       remoteNewerBookmarks.length +
       remoteNewerFavorites.length +
       remoteNewerOnlineProgress.length;
@@ -89,7 +96,11 @@ bool _sameSyncContent(Map<String, dynamic> a, Map<String, dynamic> b) {
     'mediaType',
     'relativePath',
     'createdAtMs',
+    'chapterRelativePath',
   };
+  String normalizedChapter(Map<String, dynamic> row) =>
+      (row['chapterRelativePath'] ?? '').toString().replaceAll('\\', '/').toLowerCase();
+  if (normalizedChapter(a) != normalizedChapter(b)) return false;
   return {
     ...a.keys,
     ...b.keys,
@@ -106,6 +117,7 @@ WebDavMergeResult mergeWebDavSyncPayloads({
   final ts = nowMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
   if (remote == null) {
     final totalLocal = local.readingProgress.length +
+        local.chapterProgress.length +
         local.bookmarks.length +
         local.onlineFavorites.length +
         local.onlineProgress.length;
@@ -113,6 +125,7 @@ WebDavMergeResult mergeWebDavSyncPayloads({
       merged: WebDavSyncPayload(
         exportedAtMs: ts,
         readingProgress: local.readingProgress,
+        chapterProgress: local.chapterProgress,
         bookmarks: local.bookmarks,
         onlineFavorites: local.onlineFavorites,
         onlineProgress: local.onlineProgress,
@@ -192,7 +205,12 @@ WebDavMergeResult mergeWebDavSyncPayloads({
     row['mediaType'],
     (row['relativePath'] ?? '').toString().replaceAll('\\', '/').toLowerCase(),
   ]);
-  for (final row in [...local.readingProgress, ...remote.readingProgress]) {
+  for (final row in [
+    ...local.readingProgress,
+    ...remote.readingProgress,
+    ...local.chapterProgress,
+    ...remote.chapterProgress,
+  ]) {
     final key = row['workId'];
     if (key is! String) continue;
     final path = pathOf(row);
@@ -211,6 +229,14 @@ WebDavMergeResult mergeWebDavSyncPayloads({
     local.readingProgress,
     remote.readingProgress,
     progressKey,
+  );
+  final chaptersMerged = mergeFamily(
+    local.chapterProgress,
+    remote.chapterProgress,
+    (row) => jsonEncode([
+      progressKey(row),
+      (row['chapterRelativePath'] ?? '').toString().replaceAll('\\', '/').toLowerCase(),
+    ]),
   );
   final bookmarksMerged = mergeFamily(
     local.bookmarks,
@@ -232,11 +258,13 @@ WebDavMergeResult mergeWebDavSyncPayloads({
     merged: WebDavSyncPayload(
       exportedAtMs: ts,
       readingProgress: progressMerged.merged,
+      chapterProgress: chaptersMerged.merged,
       bookmarks: bookmarksMerged.merged,
       onlineFavorites: favMerged.merged,
       onlineProgress: onlineProgMerged.merged,
     ),
     remoteNewerProgress: progressMerged.remoteNewer,
+    remoteNewerChapterProgress: chaptersMerged.remoteNewer,
     remoteNewerBookmarks: bookmarksMerged.remoteNewer,
     remoteNewerFavorites: favMerged.remoteNewer,
     remoteNewerOnlineProgress: onlineProgMerged.remoteNewer,

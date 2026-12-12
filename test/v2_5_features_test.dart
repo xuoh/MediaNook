@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -23,6 +24,8 @@ import 'package:media_nook/data/scanner/media_library_scanner.dart';
 import 'package:media_nook/data/storage/secret_cipher.dart';
 import 'package:media_nook/data/storage/storage_path_resolver.dart';
 import 'package:media_nook/domain/datasources/platform_services.dart';
+import 'package:media_nook/domain/datasources/media_source_watcher.dart';
+import 'package:media_nook/domain/repositories/repositories.dart';
 import 'package:media_nook/domain/entities/media_enums.dart';
 import 'package:media_nook/domain/entities/media_item.dart';
 import 'package:media_nook/domain/entities/media_source.dart';
@@ -106,7 +109,80 @@ class _NoOpVideoThumb implements VideoThumbnailExtractor {
       null;
 }
 
+class _TestWatcher implements MediaSourceWatcher {
+  final events = StreamController<MediaSourceChangeEvent>.broadcast(sync: true);
+
+  @override
+  Stream<MediaSourceChangeEvent> get changes => events.stream;
+
+  @override
+  Future<void> dispose() => events.close();
+
+  @override
+  void syncWatchedSources(
+    Map<String, String> sources, {
+    Map<String, List<String>> excludedBySource = const {},
+    Map<String, List<String>> includedFilesBySource = const {},
+  }) {}
+}
+
+class _QueuedScanner implements LibraryScanService {
+  final all = Completer<ScanResult>();
+  final calls = <String>[];
+  final first = Completer<ScanResult>();
+
+  @override
+  Future<ScanResult> scanAllSources({
+    MediaType? filterType,
+    void Function(ScanProgressUpdate)? onProgress,
+  }) => all.future;
+
+  @override
+  Future<ScanResult> scanSource(
+    String sourceUuid, {
+    void Function(ScanProgressUpdate)? onProgress,
+  }) async {
+    calls.add(sourceUuid);
+    if (calls.length == 1) return first.future;
+    return const ScanResult(added: 1);
+  }
+}
+
 void main() {
+  test('watch changes coalesce and drain across failed and active scans', () async {
+    final scanner = _QueuedScanner();
+    final watcher = _TestWatcher();
+    addTearDown(watcher.dispose);
+    final db = AppDatabase.inMemory();
+    addTearDown(db.close);
+    final container = ProviderContainer(overrides: [
+      appDatabaseProvider.overrideWithValue(db),
+      libraryScanServiceProvider.overrideWithValue(scanner),
+      mediaSourceWatcherProvider.overrideWithValue(watcher),
+      mediaSourcesProvider.overrideWith((ref) => const Stream.empty()),
+    ]);
+    addTearDown(container.dispose);
+    container.read(sourceAutoWatchLifecycleProvider);
+    final ctl = container.read(scanControllerProvider.notifier);
+    final all = ctl.scanAll();
+    void change(String id) => watcher.events.add(
+      MediaSourceChangeEvent(sourceUuid: id, rootPath: id),
+    );
+    change('a');
+    change('a');
+    change('b');
+    expect(scanner.calls, isEmpty);
+    scanner.all.completeError(StateError('offline'));
+    expect(await all, isNull);
+    expect(scanner.calls, ['a']);
+    change('a');
+    final last = ctl.scanSource('a');
+    scanner.first.complete(const ScanResult());
+    expect((await last)?.added, 1);
+    expect(scanner.calls, ['a', 'b', 'a']);
+    expect(container.read(scanControllerProvider).isScanning, isFalse);
+  });
+
   group('1. Fail-Closed Backup Secret Sanitization & WAL Self-Heal', () {
     late Directory tempRoot;
 

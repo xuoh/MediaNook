@@ -119,6 +119,17 @@ abstract interface class OnlineOfflineCacheService {
     required List<String> candidateUrls,
   });
 
+  /// Resolve persisted failures against the current table of contents.
+  Future<List<OnlineChapter>> failedChapters(OnlineWorkDetail detail);
+
+  Future<void> setChapterFailure(
+    OnlineWorkDetail detail,
+    OnlineChapter chapter, {
+    required bool failed,
+  });
+
+  Future<void> clearFailures(OnlineWorkDetail detail);
+
   Future<OnlineOfflineCacheStats> getStats();
 
   Future<void> clearCachedChapters({

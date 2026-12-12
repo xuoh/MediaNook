@@ -212,6 +212,28 @@ SourceScanPlan planSourceScan({
     }
   }
 
+  // A folder containing one video is indexed by its file path. When a
+  // second episode arrives the folder becomes the work. Reuse the sole
+  // matching file's identity before considering moves by signature.
+  fresh.removeWhere((node) {
+    if (node.subType != MediaSubType.videoCollection) return false;
+    MediaItemsTableData? single;
+    for (final chapter in node.chapters) {
+      final old = activeByPath[_normPath(chapter.relativePath)];
+      if (old == null ||
+          old.subType != MediaSubType.videoSingle.value ||
+          !gone.containsKey(old.uuid)) {
+        continue;
+      }
+      if (single != null) return false;
+      single = old;
+    }
+    if (single == null) return false;
+    matched[node] = single;
+    gone.remove(single.uuid);
+    return true;
+  });
+
   // Pass 2: Pair vanished active works with fresh ones by content signature.
   final movedNodes = <ScannedItemNode>{};
   if (fresh.isNotEmpty && gone.isNotEmpty) {

@@ -176,6 +176,14 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
             const VideoPlayerSettings();
     final isCollection = liveEntry.item.subType == MediaSubType.videoCollection &&
         orderedEpisodes.isNotEmpty;
+    // Carry a single file's chapter ID so a rescan can promote the work
+    // to a collection even while this player still has a one-item playlist.
+    final singleChapter = isCollection
+        ? null
+        : (await ref.read(itemChaptersProvider(liveEntry.item.uuid).future))
+            .where((ch) => ch.relativePath == liveEntry.item.relativePath)
+            .firstOrNull;
+    if (!context.mounted) return;
 
     final playlist = isCollection
         ? [
@@ -191,6 +199,7 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
             VideoPlaylistItem(
               title: liveEntry.item.title,
               relativePath: liveEntry.item.relativePath,
+              chapterUuid: singleChapter?.uuid,
             ),
           ];
 

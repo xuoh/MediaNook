@@ -5,6 +5,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../application/online/online_download_controller.dart';
 import '../../../../application/providers/app_providers.dart';
 import '../../../../core/constants/app_info.dart';
 import '../../../../core/l10n/app_localizations.dart';
@@ -1366,6 +1367,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 : () async {
                     setState(() => _clearingOnlineCache = true);
                     try {
+                      ref.invalidate(onlineOfflineDownloadProvider);
                       await ref
                           .read(onlineOfflineCacheServiceProvider)
                           .clearAll();

@@ -1437,6 +1437,7 @@ abstract final class AiToolRegistry {
   }
 
   static Future<AiToolExecResult> _execClearOfflineCache(Ref ref) async {
+    ref.invalidate(onlineOfflineDownloadProvider);
     await ref.read(onlineOfflineCacheServiceProvider).clearAll();
     return (ok: true, summary: '已清空全部离线缓存', data: {'cleared': true});
   }

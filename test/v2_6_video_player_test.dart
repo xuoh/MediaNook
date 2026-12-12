@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -755,6 +756,61 @@ Dialogue: 0,0:00:07.25,0:00:11.25,Bottom,,0,0,0,,{\\an2}底部提示
   });
 
   group('7. Per-episode progress, resume resolution & error classification', () {
+    testWidgets('manual interaction cancels queued auto-advance during save or delay',
+        (tester) async {
+      final auto = EpisodeAutoAdvance();
+      var advances = 0;
+      var notices = 0;
+      Future<void> finish(Future<void> save) => auto.complete(
+        save: () => save,
+        canAdvance: () => true,
+        showNotice: () => notices++,
+        advance: () async { advances++; },
+      );
+      final pending = Completer<void>();
+      final first = finish(pending.future);
+      auto.cancel();
+      pending.complete();
+      await first;
+      expect(notices, 0);
+      final second = finish(Future.value());
+      await tester.pump();
+      expect(notices, 1);
+      auto.cancel();
+      await tester.pump(const Duration(seconds: 1));
+      await second;
+      expect(advances, 0);
+      final last = finish(Future.value());
+      await finish(Future.value());
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await last;
+      expect(advances, 1);
+    });
+
+    test('resume honors a newer same-episode work record including completion', () {
+      ReadingProgress record(int position, int updated) {
+        final time = DateTime.fromMillisecondsSinceEpoch(updated);
+        return ReadingProgress(
+          uuid: 'progress',
+          mediaItemUuid: 'item',
+          chapterUuid: 'ep',
+          lastReadAt: time,
+          createdAt: time,
+          updatedAt: time,
+          locatorJson: jsonEncode({'positionMs': position, 'durationMs': 100000}),
+        );
+      }
+
+      Duration? resume(int position) => VideoPlayerPage.resolveEpisodeResume(
+        workProgress: record(position, 2),
+        chapterProgress: record(10000, 1),
+        chapterUuid: 'ep',
+      );
+      expect(resume(42000), const Duration(seconds: 42));
+      expect(resume(100000), isNull);
+    });
+
     test('resolveEpisodeResume prefers chapter progress and keeps work-level fallback', () {
       ReadingProgress makeProgress(
         String uuid,
@@ -802,6 +858,23 @@ Dialogue: 0,0:00:07.25,0:00:11.25,Bottom,,0,0,0,,{\\an2}底部提示
           chapterUuid: 'ch-2',
         ),
         const Duration(minutes: 3),
+      );
+    });
+
+    test('single videos resume from the original checkpoint without a chapter ID', () {
+      final now = DateTime.utc(2026);
+      final single = ReadingProgress(
+        uuid: 'old',
+        mediaItemUuid: 'video',
+        totalPages: 1,
+        locatorJson: '{"positionMs":25000,"durationMs":60000}',
+        createdAt: now,
+        updatedAt: now,
+        lastReadAt: now,
+      );
+      expect(
+        VideoPlayerPage.resolveEpisodeResume(workProgress: single, chapterUuid: 'file'),
+        const Duration(seconds: 25),
       );
     });
 

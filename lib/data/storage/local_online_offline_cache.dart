@@ -69,11 +69,8 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     final tmp = File(
       '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
     );
-    await tmp.writeAsBytes(bytes, flush: true);
     try {
-      if (await target.exists()) {
-        await target.delete();
-      }
+      await tmp.writeAsBytes(bytes, flush: true);
       await tmp.rename(target.path);
     } catch (_) {
       try {
@@ -242,15 +239,65 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     required String chapterUrl,
     required MediaType mediaType,
   }) async {
-    final manifest = _mediaManifestFile(mediaType, sourceUuid, chapterUrl);
-    if (!await manifest.exists()) return null;
+    return _validatedStream(_mediaManifestFile(mediaType, sourceUuid, chapterUrl));
+  }
+
+  Future<Map<String, dynamic>?> _readStreamManifest(File manifest) async {
     try {
       final decoded = jsonDecode(await manifest.readAsString(encoding: utf8));
-      if (decoded is! Map<String, dynamic>) return null;
+      return decoded is Map<String, dynamic> ? decoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Used by the player, download queue, cache badges and storage statistics.
+  // Older playlists have a total size but no per-part lengths.
+  Future<CachedMediaStreamRecord?> _validatedStream(File manifest) async {
+    try {
+      final decoded = await _readStreamManifest(manifest);
+      if (decoded == null) return null;
       final relEntry = decoded['entryFile'] as String? ?? '';
-      if (relEntry.isEmpty) return null;
+      final hls = decoded['isHls'] == true;
+      if (hls ? relEntry != 'index.m3u8' : !RegExp(r'^media\.[a-z0-9]+$').hasMatch(relEntry)) {
+        return null;
+      }
       final entryFile = File(p.join(manifest.parent.path, relEntry));
-      if (!await entryFile.exists()) return null;
+      var size = await entryFile.length();
+      if (size <= 0) return null;
+      if (hls) {
+        final text = await entryFile.readAsString();
+        if (!text.trimLeft().startsWith('#EXTM3U')) return null;
+        if (decoded['indexHash'] != null && decoded['indexHash'] != _hashKey(text)) {
+          return null;
+        }
+        final parts = <String>{};
+        var segments = 0;
+        for (final raw in const LineSplitter().convert(text)) {
+          final line = raw.trim();
+          if (line.isEmpty) continue;
+          if (line.startsWith('#EXT-X-KEY') || line.startsWith('#EXT-X-MAP')) {
+            if (line.contains('METHOD=NONE')) continue;
+            final key = _keyUriRegex.firstMatch(line)?.group(1);
+            if (key == null || !_keyFile.hasMatch(key)) return null;
+            parts.add(key);
+          } else if (!line.startsWith('#')) {
+            if (!_segmentFile.hasMatch(line)) return null;
+            parts.add(line);
+            segments++;
+          }
+        }
+        final lengths = decoded['partSizes'] as Map?;
+        if (segments == 0 || (lengths != null && lengths.length != parts.length)) {
+          return null;
+        }
+        for (final name in parts) {
+          final length = await File(p.join(manifest.parent.path, name)).length();
+          if (length <= 0 || (lengths != null && lengths[name] != length)) return null;
+          size += length;
+        }
+      }
+      if (size != decoded['sizeBytes']) return null;
       return CachedMediaStreamRecord(
         localPath: entryFile.path,
         isHlsPlaylist: decoded['isHls'] as bool? ?? false,
@@ -275,7 +322,8 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     if (!await baseDir.exists()) return const {};
     final out = <String>{};
     for (final url in candidateUrls) {
-      if (await _mediaManifestFile(mediaType, sourceUuid, url).exists()) {
+      final file = _mediaManifestFile(mediaType, sourceUuid, url);
+      if (await _validatedStream(file) != null) {
         out.add(url);
       }
     }
@@ -352,7 +400,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
 
   /// Strips fake PNG/JPG header padding prepended before MPEG-TS sync byte `0x47`.
   static Uint8List _stripDisguisedTsHeader(Uint8List bytes) {
-    if (bytes.length < 188) return bytes;
+    if (bytes.length <= 188) return bytes;
     if (bytes[0] == 0x47 && bytes[188] == 0x47) return bytes;
     final limit = bytes.length - 376;
     final scanEnd = limit > 4096 ? 4096 : limit;
@@ -450,21 +498,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
             isCancelled: isCancelled,
           );
         }
-        // Fallback: save bytes directly if content wasn't actually M3U8.
-        final bytes = utf8.encode(rawText);
-        final ext = _guessMediaExtension(targetUri, mime, mediaType);
-        final mediaFile = File(p.join(dir.path, 'media$ext'));
-        await _atomicWriteBytes(mediaFile, bytes);
-        return await _writeStreamManifest(
-          mediaType: mediaType,
-          sourceUuid: sourceUuid,
-          chapterUrl: chapterUrl,
-          entryFileName: 'media$ext',
-          isHls: false,
-          mimeType: mime,
-          lyrics: lyrics,
-          sizeBytes: bytes.length,
-        );
+        throw const FormatException('Invalid HLS playlist');
       }
 
       // Direct stream (MP4 / MP3 / FLAC / etc.): stream straight to disk.
@@ -487,9 +521,6 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
         await sink.close();
         if (totalBytes == 0) {
           throw StateError('Empty media stream response');
-        }
-        if (await mediaFile.exists()) {
-          await mediaFile.delete();
         }
         await tmpFile.rename(mediaFile.path);
       } catch (_) {
@@ -516,6 +547,10 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
       client.close(force: true);
     }
   }
+
+  static final _keyUriRegex = RegExp(r'URI="([^"]+)"');
+  static final _segmentFile = RegExp(r'^seg_\d+\.ts$');
+  static final _keyFile = RegExp(r'^key_\d+\.bin$');
 
   Future<CachedMediaStreamRecord> _cacheHlsPlaylist({
     required HttpClient client,
@@ -567,13 +602,19 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     var keyCounter = 0;
 
     final rewritten = List<String>.of(lines);
-    final keyUriRegex = RegExp(r'URI="([^"]+)"');
+    if (!activeText.trimLeft().startsWith('#EXTM3U') ||
+        activeText.contains('#EXT-X-STREAM-INF')) {
+      throw const FormatException('Invalid HLS media playlist');
+    }
 
     for (var i = 0; i < lines.length; i++) {
       final trimmed = lines[i].trim();
       if (trimmed.isEmpty) continue;
       if (trimmed.startsWith('#EXT-X-KEY') || trimmed.startsWith('#EXT-X-MAP')) {
-        final m = keyUriRegex.firstMatch(trimmed);
+        final m = _keyUriRegex.firstMatch(trimmed);
+        if (m == null && !trimmed.contains('METHOD=NONE')) {
+          throw const FormatException('Missing HLS resource URI');
+        }
         if (m != null) {
           final rawKeyUri = m.group(1)!;
           final resolved = activeUri.resolve(rawKeyUri).toString();
@@ -600,13 +641,35 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
       throw StateError('HLS playlist contains zero media segments');
     }
 
-    var totalBytes = 0;
-    // Download encryption keys / init segments first.
-    for (final entry in keyUrls.entries) {
+    // Never reuse numbered segments across different variants/playlists.
+    // Store only a fingerprint, not potentially signed network URLs.
+    final manifest = File(p.join(dir.path, 'manifest.json'));
+    final sourceHash = _hashKey(jsonEncode([activeUri.toString(), activeText]));
+    final previous = await _readStreamManifest(manifest);
+    final previousSizes = previous?['sourceHash'] == sourceHash &&
+            previous?['partSizes'] is Map
+        ? previous!['partSizes'] as Map
+        : const {};
+    final sizes = <String, int>{};
+
+    Future<void> cachePart(String name, Uri uri, {bool segment = false}) async {
       if (isCancelled?.call() == true) throw StateError('Cancelled');
-      final bytes = await _downloadBytes(client, Uri.parse(entry.key), headers);
-      await _atomicWriteBytes(File(p.join(dir.path, entry.value)), bytes);
-      totalBytes += bytes.length;
+      final file = File(p.join(dir.path, name));
+      final expected = previousSizes[name];
+      if (expected is int && expected > 0 && (await file.stat()).size == expected) {
+        sizes[name] = expected;
+        return;
+      }
+      final raw = await _downloadBytes(client, uri, headers);
+      final bytes = segment ? _stripDisguisedTsHeader(raw) : raw;
+      if (bytes.isEmpty) throw const FormatException('Empty HLS resource');
+      await _atomicWriteBytes(file, bytes);
+      sizes[name] = bytes.length;
+    }
+
+    // Keys and initialization data have the same retry semantics as segments.
+    for (final entry in keyUrls.entries) {
+      await cachePart(entry.value, Uri.parse(entry.key));
     }
 
     // Download media segments with bounded 3-way concurrency.
@@ -621,10 +684,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
         if (nextSeg >= segmentTasks.length) return;
         final task = segmentTasks[nextSeg++];
         try {
-          final raw = await _downloadBytes(client, task.uri, headers);
-          final cleaned = _stripDisguisedTsHeader(raw);
-          await _atomicWriteBytes(File(p.join(dir.path, task.fileName)), cleaned);
-          totalBytes += cleaned.length;
+          await cachePart(task.fileName, task.uri, segment: true);
         } catch (e) {
           firstError ??= e;
           return;
@@ -634,21 +694,27 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
 
     await Future.wait([for (var w = 0; w < 3; w++) worker()]);
     if (firstError != null) {
-      try {
-        if (await dir.exists()) await dir.delete(recursive: true);
-      } catch (_) {}
+      // A partial manifest has no entry file and cannot pass validation.
+      await _atomicWriteBytes(manifest, utf8.encode(jsonEncode({
+        'sourceHash': sourceHash,
+        'partSizes': {...previousSizes, ...sizes},
+      })));
       throw firstError!;
     }
 
-    final playlistBytes = utf8.encode('${rewritten.join('\n')}\n');
+    final indexText = '${rewritten.join('\n')}\n';
+    final playlistBytes = utf8.encode(indexText);
     await _atomicWriteBytes(File(p.join(dir.path, 'index.m3u8')), playlistBytes);
-    totalBytes += playlistBytes.length;
+    final totalBytes = sizes.values.fold<int>(playlistBytes.length, (a, b) => a + b);
 
     return _writeStreamManifest(
       mediaType: mediaType,
       sourceUuid: sourceUuid,
       chapterUrl: chapterUrl,
       entryFileName: 'index.m3u8',
+      sourceHash: sourceHash,
+      indexHash: _hashKey(indexText),
+      partSizes: sizes,
       isHls: true,
       mimeType: 'application/vnd.apple.mpegurl',
       lyrics: lyrics,
@@ -665,6 +731,9 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     required String mimeType,
     String? lyrics,
     required int sizeBytes,
+    String? sourceHash,
+    String? indexHash,
+    Map<String, int>? partSizes,
   }) async {
     final manifestFile = _mediaManifestFile(mediaType, sourceUuid, chapterUrl);
     final payload = jsonEncode({
@@ -673,6 +742,9 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
       'mimeType': mimeType,
       if (lyrics != null && lyrics.isNotEmpty) 'lyrics': lyrics,
       'sizeBytes': sizeBytes,
+      'sourceHash': ?sourceHash,
+      'indexHash': ?indexHash,
+      'partSizes': ?partSizes,
     });
     await _atomicWriteBytes(manifestFile, utf8.encode(payload));
     return CachedMediaStreamRecord(
@@ -682,6 +754,48 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
       lyrics: lyrics,
       sizeBytes: sizeBytes,
     );
+  }
+
+  // Independent marker files allow concurrent chapter workers to update
+  // failures without storing signed chapter URLs or overwriting each other.
+  Directory _failures(OnlineWorkDetail detail) => Directory(p.join(
+        _rootDirPath,
+        'failures',
+        _hashKey(jsonEncode([detail.source.uuid, detail.detailUrl])),
+      ));
+
+  @override
+  Future<List<OnlineChapter>> failedChapters(OnlineWorkDetail detail) async {
+    final dir = _failures(detail);
+    if (!await dir.exists()) return const [];
+    final keys = <String>{};
+    await for (final file in dir.list(followLinks: false)) {
+      if (file is File) keys.add(p.basename(file.path));
+    }
+    return [
+      for (final chapter in detail.chapters)
+        if (keys.remove(_hashKey(chapter.url))) chapter,
+    ];
+  }
+
+  @override
+  Future<void> setChapterFailure(
+    OnlineWorkDetail detail,
+    OnlineChapter chapter, {
+    required bool failed,
+  }) async {
+    final marker = File(p.join(_failures(detail).path, _hashKey(chapter.url)));
+    if (failed) {
+      await marker.create(recursive: true);
+    } else if (await marker.exists()) {
+      await marker.delete();
+    }
+  }
+
+  @override
+  Future<void> clearFailures(OnlineWorkDetail detail) async {
+    final dir = _failures(detail);
+    if (await dir.exists()) await dir.delete(recursive: true);
   }
 
   @override
@@ -710,7 +824,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
       await for (final entity in dir.list(followLinks: false)) {
         if (entity is! Directory) continue;
         final manifest = File(p.join(entity.path, 'manifest.json'));
-        if (await manifest.exists()) count++;
+        if (await _validatedStream(manifest) != null) count++;
         await for (final child in entity.list(recursive: true, followLinks: false)) {
           if (child is File && !child.path.endsWith('.tmp')) {
             try {

@@ -106,6 +106,31 @@ class OnlineOfflineDownloadController
     state = {...state, key: progress};
   }
 
+  Future<void> restoreFailures(OnlineWorkDetail detail) async {
+    final key = workKeyFor(detail.source.uuid, detail.detailUrl);
+    final before = state[key];
+    if (before?.isRunning == true) return;
+    try {
+      final failures = await ref
+          .read(onlineOfflineCacheServiceProvider)
+          .failedChapters(detail);
+      if (!ref.mounted || !identical(state[key], before)) return;
+      if (failures.isEmpty && before == null) return;
+      final job = before ?? OnlineOfflineDownloadProgress(
+        workKey: key,
+        workTitle: detail.title,
+        isComic: detail.source.mediaType == MediaType.comic,
+        mediaType: detail.source.mediaType,
+      );
+      _putState(key, job.copyWith(
+        failedChapters: List.unmodifiable(failures),
+        failedCount: failures.length,
+      ));
+    } catch (_) {
+      // An unavailable cache must not block opening the online detail page.
+    }
+  }
+
   void cancel(String workKey) {
     final flag = _cancelFlags.remove(workKey);
     if (flag != null) {
@@ -169,6 +194,17 @@ class OnlineOfflineDownloadController
     );
     _putState(key, progress);
 
+    // Publish the running job before any disk access so it can be
+    // cancelled immediately and duplicate requests cannot race it.
+    if (existing == null) {
+      try {
+        for (final chapter in await diskCache.failedChapters(detail)) {
+          remainingFailures[chapter.url] = chapter;
+        }
+      } catch (_) {
+        // Still allow downloads if failure markers cannot be read.
+      }
+    }
     final urls = [for (final c in uniqueChapters) c.url];
     Set<String> alreadyCached;
     try {
@@ -197,12 +233,27 @@ class OnlineOfflineDownloadController
     var skipped = 0;
     var failed = 0;
 
+    Future<void> recordFailure(OnlineChapter chapter, bool failed) async {
+      if (!failed && !remainingFailures.containsKey(chapter.url)) return;
+      try {
+        await diskCache.setChapterFailure(detail, chapter, failed: failed);
+      } catch (_) {
+        // Keep retries available in memory even when storage is full.
+      }
+      if (failed) {
+        remainingFailures[chapter.url] = chapter;
+      } else {
+        remainingFailures.remove(chapter.url);
+      }
+    }
+
     final pending = <OnlineChapter>[];
     for (final ch in uniqueChapters) {
+      if (flag.cancelled || !ref.mounted) break;
       if (alreadyCached.contains(ch.url)) {
         completed++;
         skipped++;
-        remainingFailures.remove(ch.url);
+        await recordFailure(ch, false);
       } else {
         pending.add(ch);
       }
@@ -352,11 +403,12 @@ class OnlineOfflineDownloadController
         if (flag.cancelled || !ref.mounted) break;
         if (success) {
           completed++;
-          remainingFailures.remove(ch.url);
+          await recordFailure(ch, false);
         } else {
           failed++;
-          remainingFailures[ch.url] = ch;
+          await recordFailure(ch, true);
         }
+        if (flag.cancelled || !ref.mounted) break;
         progress = progress.copyWith(
           completedCount: completed,
           skippedAlreadyCached: skipped,
@@ -406,11 +458,10 @@ class OnlineOfflineDownloadController
           mediaType: detail.source.mediaType,
           chapterUrls: [for (final c in detail.chapters) c.url],
         );
-    final next = Map<String, OnlineOfflineDownloadProgress>.of(state)
-      ..remove(key);
-    if (ref.mounted) {
-      state = next;
-    }
+    if (!ref.mounted) return;
+    await ref.read(onlineOfflineCacheServiceProvider).clearFailures(detail);
+    if (!ref.mounted) return;
+    state = Map<String, OnlineOfflineDownloadProgress>.of(state)..remove(key);
   }
 }
 

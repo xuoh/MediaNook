@@ -38,6 +38,35 @@ import '../../widgets/modern_ui.dart';
 import 'danmaku_overlay.dart';
 import 'video_player_dialogs.dart';
 
+/// Only the completion that started the delay may advance the playlist.
+/// Manual navigation can also happen while the final checkpoint is saving.
+class EpisodeAutoAdvance {
+  int _generation = 0;
+  bool _completing = false;
+  bool get completing => _completing;
+
+  void cancel() {
+    _generation++;
+    _completing = false;
+  }
+
+  Future<void> complete({
+    required Future<void> Function() save,
+    required bool Function() canAdvance,
+    required void Function() showNotice,
+    required Future<void> Function() advance,
+  }) async {
+    if (completing) return;
+    _completing = true;
+    final generation = _generation;
+    await save();
+    if (generation != _generation || !canAdvance()) return;
+    showNotice();
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (generation == _generation && canAdvance()) await advance();
+  }
+}
+
 /// A single playable entry inside [VideoPlayerPage]'s playlist (either a
 /// standalone movie, one episode of a local TV/anime series, or an online
 /// rule-resolved stream episode).
@@ -179,16 +208,30 @@ class VideoPlayerPage extends ConsumerStatefulWidget {
     }
   }
 
-  /// Prefers [chapterProgress] (per-episode). Falls back to work-level
-  /// [workProgress] only when that row belongs to the same [chapterUuid].
+  /// Compare only checkpoints for this episode. A newer completed or
+  /// restarted position must also supersede a stale, resumable position.
   static Duration? resolveEpisodeResume({
     ReadingProgress? workProgress,
     ReadingProgress? chapterProgress,
     String? chapterUuid,
   }) {
-    final fromChapter = extractResumePosition(chapterProgress);
-    if (fromChapter != null) return fromChapter;
-    return extractResumePosition(workProgress, chapterUuid: chapterUuid);
+    final sameEpisode = chapterUuid ?? chapterProgress?.chapterUuid;
+    // Older standalone players only wrote a work checkpoint with no chapter.
+    if (sameEpisode != null &&
+        workProgress != null &&
+        workProgress.chapterUuid != sameEpisode &&
+        (workProgress.chapterUuid != null || workProgress.totalPages > 1)) {
+      workProgress = null;
+    }
+    if (chapterProgress != null && chapterProgress.chapterUuid != sameEpisode) {
+      chapterProgress = null;
+    }
+    final latest = chapterProgress == null ||
+            (workProgress != null &&
+                workProgress.updatedAt.isAfter(chapterProgress.updatedAt))
+        ? workProgress
+        : chapterProgress;
+    return extractResumePosition(latest);
   }
 
   /// Conservative classifier for libmpv / I/O error messages.
@@ -440,7 +483,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   Timer? _osdTimer;
   String? _osdMessage;
   bool _appliedInitialSeek = false;
-  bool _handlingCompletion = false;
+  final _autoAdvance = EpisodeAutoAdvance();
   bool _isClosing = false;
   bool _progressSourcesDisposed = false;
   bool _allowWindowClose = false;
@@ -810,7 +853,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
         });
       }),
       player.stream.completed.listen((completed) {
-        if (completed && !_handlingCompletion && mounted) {
+        if (completed && !_switchingSource && !_isClosing && mounted) {
           _onPlaybackCompleted();
         }
       }),
@@ -871,11 +914,13 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     Duration? initialResumePos,
   }) async {
     if (index < 0 || index >= _playlist.length) return;
-    if (index != _currentIndex) {
+    final completed = _autoAdvance.completing;
+    _autoAdvance.cancel();
+    if (index != _currentIndex && !completed) {
       await _persistProgress();
     }
+    if (!mounted || _isClosing) return;
     _currentIndex = index;
-    _handlingCompletion = false;
     _appliedIntroSkip = false;
     _appliedOutroSkip = false;
     _subtitleDelaySec = 0.0;
@@ -1366,6 +1411,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   }
 
   void _markManualSeek(Duration target) {
+    _autoAdvance.cancel();
     _lastManualSeekAt = DateTime.now();
     _lastStableMainPosition = target;
     if (_positionBeforeUnexpectedReset != null && mounted) {
@@ -1451,7 +1497,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   }
 
   void _evaluateAutoSkip(Duration pos, Duration dur) {
-    if (!mounted || _handlingCompletion || _isScrubbing || _player == null) {
+    if (!mounted || _autoAdvance.completing || _isScrubbing || _player == null) {
       return;
     }
     final settings = _playerSettings;
@@ -1489,18 +1535,22 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     }
   }
 
-  Future<void> _onPlaybackCompleted({String? customOsd}) async {
-    _handlingCompletion = true;
-    await _persistProgress(completed: true);
-    if (!mounted) return;
-    if (_playerSettings.autoPlayNextEpisode &&
-        _currentIndex + 1 < _playlist.length) {
-      _showOsd(customOsd ?? AppLocalizations.of(context).vpOsdAutoNextEpisode);
-      await Future<void>.delayed(const Duration(milliseconds: 900));
-      if (mounted) {
-        await _openEpisode(_currentIndex + 1);
-      }
-    }
+  Future<void> _onPlaybackCompleted({String? customOsd}) {
+    final finished = _currentIndex;
+    return _autoAdvance.complete(
+      save: () => _persistProgress(completed: true),
+      canAdvance: () =>
+          mounted &&
+          !_isClosing &&
+          !_switchingSource &&
+          _currentIndex == finished &&
+          _playerSettings.autoPlayNextEpisode &&
+          finished + 1 < _playlist.length,
+      showNotice: () => _showOsd(
+        customOsd ?? AppLocalizations.of(context).vpOsdAutoNextEpisode,
+      ),
+      advance: () => _openEpisode(finished + 1),
+    );
   }
 
   _PlaybackProgressSnapshot _captureProgressSnapshot({bool completed = false}) {
@@ -1544,7 +1594,9 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
     if (_playlist.isEmpty) {
       return Future<void>.value();
     }
-    final snapshot = _captureProgressSnapshot(completed: completed);
+    final snapshot = _captureProgressSnapshot(
+      completed: completed || _autoAdvance.completing,
+    );
     _persistChain = _persistChain.then((_) => _persistSnapshot(snapshot));
     return _persistChain;
   }
@@ -1692,6 +1744,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   }
 
   Future<void> _togglePlayPause() async {
+    _autoAdvance.cancel();
     if (_player == null) {
       setState(() => _isPlaying = !_isPlaying);
       return;
@@ -2264,6 +2317,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   Future<void> _closePlayer() async {
     if (_isClosing) return;
     _isClosing = true;
+    _autoAdvance.cancel();
     if (_isMiniWindow) {
       _restoreWindowStateFromMini();
       _isMiniWindow = false;
@@ -2478,6 +2532,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
 
   Future<void> _switchOnlineVideoSource(OnlineResultPair target) async {
     if (_switchingSource || _isActiveOnlineSourcePair(target)) return;
+    _autoAdvance.cancel();
     final l10n = AppLocalizations.of(context);
     final resumePos = _positionNotifier.value;
     final prevIndex = _currentIndex;
@@ -2599,6 +2654,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
 
   @override
   void dispose() {
+    _autoAdvance.cancel();
     if (_activityPlaybackToken != 0) {
       _activityTracker?.endSession(_activityPlaybackToken);
       _activityPlaybackToken = 0;
@@ -3213,6 +3269,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                 progress: ratio,
                 buffered: bufRatio,
                 onChangeStart: (v) {
+                  _autoAdvance.cancel();
                   _hudHideTimer?.cancel();
                   setState(() {
                     _isScrubbing = true;
@@ -3225,6 +3282,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                     milliseconds: (durMs * v).round(),
                   );
                   setState(() => _isScrubbing = false);
+                  _markManualSeek(target);
                   _positionNotifier.value = target;
                   await _player?.seek(target);
                   _scheduleHudAutoHide();
@@ -3433,6 +3491,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
                     progress: ratio,
                     buffered: bufRatio,
                     onChangeStart: (v) {
+                      _autoAdvance.cancel();
                       _hudHideTimer?.cancel();
                       setState(() {
                         _isScrubbing = true;
