@@ -6,6 +6,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_nook/application/online/download_center.dart';
+import 'package:media_nook/application/online/download_metrics.dart';
 import 'package:media_nook/application/online/online_download_controller.dart';
 import 'package:media_nook/domain/entities/download_task.dart';
 import 'package:media_nook/presentation/windows/pages/online/download_center_page.dart';
@@ -141,8 +142,10 @@ void main() {
         final baseUrl = 'http://127.0.0.1:${server.port}';
         final cache = LocalOnlineOfflineCache(dataDirectoryPath: tempDir.path);
 
+        var transferred = 0;
         // 1. Direct MP4 episode
         final mp4Rec = await cache.downloadAndCacheMediaStream(
+          onBytes: (amount, _) => transferred += amount,
           sourceUuid: 'src-v',
           chapterUrl: '$baseUrl/ep1.mp4',
           mediaType: MediaType.video,
@@ -152,9 +155,29 @@ void main() {
         expect(mp4Rec.isHlsPlaylist, isFalse);
         expect(File(mp4Rec.localPath).existsSync(), isTrue);
         expect(mp4Rec.sizeBytes, 2048);
+        expect(transferred, 2048);
+        expect(
+          await cache.taskBytes(
+            DownloadTask(
+              sourceUuid: 'src-v',
+              detailUrl: 'work',
+              title: 'Sample',
+              mediaType: MediaType.video,
+              chapters: [
+                OnlineChapter(index: 0, title: 'One', url: '$baseUrl/ep1.mp4'),
+              ],
+              status: DownloadStatus.completed,
+            ),
+          ),
+          greaterThanOrEqualTo(2048),
+        );
+        transferred = 0;
 
         // 2. HLS Master -> Media -> Key + Disguised TS stripping -> local index.m3u8
+        final parts = <int>[];
         final hlsRec = await cache.downloadAndCacheMediaStream(
+          onParts: (done, total) => parts.add(total - done),
+          onBytes: (amount, _) => transferred += amount,
           sourceUuid: 'src-v',
           chapterUrl: '$baseUrl/ep2.m3u8',
           mediaType: MediaType.video,
@@ -162,6 +185,8 @@ void main() {
           followSystemProxy: false,
         );
         expect(hlsRec.isHlsPlaylist, isTrue);
+        expect(parts.last, 0);
+        expect(transferred, greaterThan(0));
         final localPlaylist = await File(hlsRec.localPath).readAsString();
         expect(localPlaylist, contains('URI="key_0.bin"'));
         expect(localPlaylist, contains('seg_00000.ts'));
@@ -340,6 +365,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
 
       expect(fakeService.resolvedChapterUrls, ['$baseUrl/ep1.mp4', '$baseUrl/ep3.mp4']);
+      await tester.runAsync(()async{
+        final saved=await diskCache.loadTask('vid-src-1::$baseUrl/work/1');
+        expect(saved!.failures,{'$baseUrl/ep3.mp4':'invalid'});
+      });
       final failedBtn = find.byKey(const Key('online_detail_offline_failed_btn'));
       await tester.ensureVisible(failedBtn);
       await tester.tap(failedBtn);
@@ -357,6 +386,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(fakeService.resolvedChapterUrls, ['$baseUrl/ep1.mp4', '$baseUrl/ep3.mp4', '$baseUrl/ep3.mp4']);
       expect(failedBtn, findsNothing);
+      await tester.runAsync(()async{
+        final saved=await diskCache.loadTask('vid-src-1::$baseUrl/work/1');
+        expect(saved!.failures,isEmpty);
+      });
       final cached = await tester.runAsync(
         () => diskCache.listCachedMediaStreamUrls(
           sourceUuid: 'vid-src-1',
@@ -515,7 +548,75 @@ void main() {
     });
 
     test(
-      'batch pause prevents waiting works from starting network requests',
+      'cache ahead only downloads following chapters from enabled sources',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('mn_auto_');
+        addTearDown(() => dir.delete(recursive: true));
+        final cache = LocalOnlineOfflineCache(dataDirectoryPath: dir.path);
+        final db = AppDatabase.inMemory();
+        addTearDown(db.close);
+        final content = Completer<OnlineBookChapterContent>()
+          ..complete(
+            const OnlineBookChapterContent(
+              title: 'Chapter',
+              paragraphs: ['Text'],
+            ),
+          );
+        final service = _FakeSlowBookService(content);
+        final container = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            onlineSourceServiceProvider.overrideWithValue(service),
+            onlineOfflineCacheServiceProvider.overrideWithValue(cache),
+          ],
+        );
+        addTearDown(container.dispose);
+        final repo = container.read(onlineSourceRepositoryProvider);
+        final source = await repo.upsertSource(
+          const OnlineRuleSource(
+            uuid: 'src',
+            name: 'Example',
+            baseUrl: 'https://example.invalid',
+            mediaType: MediaType.book,
+          ),
+        );
+        final detail = OnlineWorkDetail(
+          source: source,
+          title: 'Example',
+          detailUrl: 'work',
+          chapters: List.generate(
+            4,
+            (i) => OnlineChapter(index: i, title: '$i', url: 'chapter$i'),
+          ),
+        );
+        final controller = container.read(
+          onlineOfflineDownloadProvider.notifier,
+        );
+        await controller.cacheAhead(detail, 0);
+        expect(service.calls, 0);
+        await container
+            .read(mediaPreferencesProvider)
+            .put(cacheAheadKey(detail), 1);
+        await controller.cacheAhead(detail, 0);
+        expect(service.calls, 1);
+        final job = (await cache.loadTasks()).single;
+        expect(job.chapters.single.url, 'chapter1');
+        expect(job.status, DownloadStatus.completed);
+        await controller.cacheAhead(detail, 0);
+        expect(service.calls, 1);
+        await cache.saveTask(job.withStatus(DownloadStatus.paused));
+        container.invalidate(downloadCenterProvider);
+        await controller.cacheAhead(detail, 1);
+        expect(service.calls, 1);
+        await cache.saveTask(job);
+        await repo.upsertSource(source.copyWith(enabled: false));
+        await controller.cacheAhead(detail, 1);
+        expect(service.calls, 1);
+      },
+    );
+
+    test(
+      'priority takes the next slot and batch pause skips the rest of the queue',
       () async {
         final dir = await Directory.systemTemp.createTemp('mn_queue_');
         addTearDown(() => dir.delete(recursive: true));
@@ -564,6 +665,11 @@ void main() {
         }
         await service.thirdStarted.future;
         expect(service.calls, 3);
+        expect(container.read(onlineOfflineDownloadProvider)['src::work4']!.queued,isTrue);
+        controller.promote('src::work4');
+        expect(container.read(onlineOfflineDownloadProvider)['src::work4']!.priority,isTrue);
+        await controller.pause('src::work0');
+        expect(await service.fourthStarted.future.timeout(const Duration(seconds:5)),'https://example.invalid/4');
         await Future.wait([
           for (var i = 0; i < 5; i++) controller.pause('src::work$i'),
         ]);
@@ -574,7 +680,7 @@ void main() {
           (await Future.wait(jobs)).every((job) => job.isCancelled),
           isTrue,
         );
-        expect(service.calls, 3);
+        expect(service.calls, 4);
         final saved = await cache.loadTasks();
         expect(saved, hasLength(5));
         expect(
@@ -630,6 +736,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('示例任务'), findsOneWidget);
         expect(find.text('全部恢复'), findsOneWidget);
+        await tester.enterText(
+          find.byKey(const Key('download_search')),
+          'nothing',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('示例任务'), findsNothing);
+        await tester.enterText(find.byKey(const Key('download_search')), 'one');
+        await tester.pumpAndSettle();
+        expect(find.text('示例任务'), findsOneWidget);
         expect(find.textContaining('可用空间'), findsOneWidget);
         await tester.tap(find.text('失败  0'));
         await tester.pumpAndSettle();
@@ -724,6 +839,7 @@ class _FakeSlowBookService implements OnlineSourceService {
   final Completer<OnlineBookChapterContent> _completer;
   final started = Completer<void>();
   final thirdStarted = Completer<void>();
+  final fourthStarted = Completer<String>();
   int calls = 0;
 
   @override
@@ -734,6 +850,7 @@ class _FakeSlowBookService implements OnlineSourceService {
   }) {
     if (!started.isCompleted) started.complete();
     if (++calls == 3) thirdStarted.complete();
+    if (calls == 4) fourthStarted.complete(chapter.url);
     return _completer.future;
   }
 

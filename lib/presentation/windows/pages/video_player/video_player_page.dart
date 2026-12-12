@@ -19,6 +19,7 @@ import '../../../../application/audio_player/audio_playback_controller.dart';
 import '../../../../application/audio_player/system_media_coordinator.dart';
 import '../../../../application/book_reader/tts_playback_controller.dart';
 import '../../../../application/online/online_work_aggregator.dart';
+import '../../../../application/online/source_health.dart';
 import '../../../../application/providers/app_providers.dart';
 import '../../../../application/stats/media_activity_tracker.dart';
 import '../../../../core/l10n/app_localizations.dart';
@@ -440,6 +441,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   );
 
   late int _currentIndex;
+  final _observation = PlaybackObservation();
+  HealthRecorder _health() => ref.read(healthRecorderProvider);
   bool _isPlaying = false;
   bool _isBuffering = false;
   bool _isMuted = false;
@@ -801,6 +804,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
         }
       }),
       player.stream.position.listen((pos) {
+        if (mounted) _observation.position(pos, _health);
         _lastKnownPos = pos;
         _maybeReportFilteredAds();
         _trackTimelineJumpProtection(pos);
@@ -923,6 +927,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
       await _persistProgress();
     }
     if (!mounted || _isClosing) return;
+    _observation.begin(null);
     _currentIndex = index;
     _appliedIntroSkip = false;
     _appliedOutroSkip = false;
@@ -1061,6 +1066,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
           if (ep.offlineTotalChapters != null || !ep.onlineSource!.enabled) {
             throw StateError('Offline video unavailable');
           }
+          _observation.begin(ep.onlineSource!.uuid);
           final stream = await ref
               .read(onlineSourceServiceProvider)
               .resolveStream(
@@ -1144,6 +1150,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
           await native.setProperty('http-proxy', directProxy ?? '');
         }
 
+        _observation.opening();
         await _player!.open(
           Media(playbackUrl, httpHeaders: playbackHeaders),
           play: true,
@@ -1354,6 +1361,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> {
   }) {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context);
+    _observation.finish(false, _health);
     final message = directMessage
         ? detail.trim()
         : (missingFile

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../application/online/online_chapter_cache.dart';
 import '../../../../application/online/online_source_validator.dart';
+import '../../../../application/online/source_health.dart';
 import '../../../../application/providers/app_providers.dart';
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../domain/entities/media_enums.dart';
@@ -16,6 +17,7 @@ import '../../../../domain/entities/online_source_entities.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/desktop_horizontal_scroll.dart';
+import '../../widgets/source_health_dialog.dart';
 import '../../widgets/modern_ui.dart';
 
 String onlineMediaTypeLabel(MediaType type, [AppLocalizations? l10n]) =>
@@ -400,6 +402,9 @@ class _OnlineSourceManagerDialogState
                 httpProxy: _httpProxy,
               );
       if (!mounted) return;
+      ref
+          .read(healthRecorderProvider)
+          .record(parsed.uuid, HealthEvent.probe, report.ok, report.latencyMs);
       setState(() => _spotCheckReport = report);
     } finally {
       if (mounted) setState(() => _spotChecking = false);
@@ -1288,6 +1293,24 @@ class _OnlineSourceManagerDialogState
           setState(() {
             _checkResults[result.sourceUuid] = result;
           });
+          if (result.latencyMs != null &&
+              result.failureKind !=
+                  OnlineSourceCheckFailureKind.unconfiguredRule &&
+              result.failureKind !=
+                  OnlineSourceCheckFailureKind.jsSandboxDisabled &&
+              result.failureKind !=
+                  OnlineSourceCheckFailureKind.incompatibleNativeApi) {
+            ref
+                .read(healthRecorderProvider)
+                .record(
+                  result.sourceUuid,
+                  HealthEvent.request,
+                  result.isValid ||
+                      result.failureKind ==
+                          OnlineSourceCheckFailureKind.noResults,
+                  result.latencyMs,
+                );
+          }
           final errText =
               result.isValid ? null : _formatCheckFailureReason(result, l10n);
           unawaited(
@@ -1638,6 +1661,18 @@ class _OnlineSourceManagerDialogState
                   variant: ModernButtonVariant.subtle,
                   onPressed: () => _exportSources(filtered),
                 ),
+                if (filtered.isNotEmpty)
+                  ModernPillButton(
+                    key: const Key('source_health'),
+                    icon: AppIcons.history,
+                    label: l10n.healthTitle,
+                    compact: true,
+                    variant: ModernButtonVariant.subtle,
+                    onPressed: () async {
+                      final chosen = await showSourceHealth(context, filtered);
+                      if (mounted && chosen != null) _selectSource(chosen);
+                    },
+                  ),
                 if (filtered.isNotEmpty || _validating)
                   ModernPillButton(
                     key: const Key('online_validate_sources_btn'),

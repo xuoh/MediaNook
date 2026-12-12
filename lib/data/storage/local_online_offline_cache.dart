@@ -429,8 +429,9 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
   Future<Uint8List> _downloadBytes(
     HttpClient client,
     Uri uri,
-    Map<String, String> headers,
-  ) async {
+    Map<String, String> headers, {
+    void Function(int bytes)? onChunk,
+  }) async {
     final resp = await _openGet(client, uri, headers);
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       await resp.drain<void>();
@@ -439,6 +440,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     final builder = BytesBuilder(copy: false);
     await for (final chunk in resp) {
       builder.add(chunk);
+      onChunk?.call(chunk.length);
     }
     return builder.takeBytes();
   }
@@ -505,6 +507,8 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     String? httpProxy,
     bool followSystemProxy = true,
     bool Function()? isCancelled,
+    void Function(int bytes, int expected)? onBytes,
+    void Function(int completed, int total)? onParts,
   }) async {
     final targetUri = Uri.parse(streamUrl.trim());
     final dir = _mediaStreamDir(mediaType, sourceUuid, chapterUrl);
@@ -541,6 +545,8 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
             chapterUrl: chapterUrl,
             lyrics: lyrics,
             isCancelled: isCancelled,
+            onBytes: onBytes,
+            onParts: onParts,
           );
         }
         throw const FormatException('Invalid HLS playlist');
@@ -561,6 +567,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
           }
           sink.add(chunk);
           totalBytes += chunk.length;
+          onBytes?.call(chunk.length, resp.contentLength);
         }
         await sink.flush();
         await sink.close();
@@ -608,6 +615,8 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     required String chapterUrl,
     String? lyrics,
     bool Function()? isCancelled,
+    void Function(int bytes, int expected)? onBytes,
+    void Function(int completed, int total)? onParts,
   }) async {
     var activeUri = playlistUri;
     var activeText = playlistText;
@@ -705,7 +714,12 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
         sizes[name] = expected;
         return;
       }
-      final raw = await _downloadBytes(client, uri, headers);
+      final raw = await _downloadBytes(
+        client,
+        uri,
+        headers,
+        onChunk: (bytes) => onBytes?.call(bytes, 0),
+      );
       final bytes = segment ? _stripDisguisedTsHeader(raw) : raw;
       if (bytes.isEmpty) throw const FormatException('Empty HLS resource');
       await _atomicWriteBytes(file, bytes);
@@ -719,6 +733,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
 
     // Download media segments with bounded 3-way concurrency.
     var nextSeg = 0;
+    var completedSegments = 0;
     Object? firstError;
     Future<void> worker() async {
       while (firstError == null) {
@@ -730,6 +745,7 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
         final task = segmentTasks[nextSeg++];
         try {
           await cachePart(task.fileName, task.uri, segment: true);
+          onParts?.call(++completedSegments, segmentTasks.length);
         } catch (e) {
           firstError ??= e;
           return;
@@ -899,6 +915,41 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
   }
 
   @override
+  Future<int> taskBytes(DownloadTask task) async {
+    var size = 0;
+    final seen = <String>{};
+    Future<void> count(File f) async {
+      if (!seen.add(f.path) || f.path.endsWith('.tmp')) return;
+      final stat = await f.stat();
+      if (stat.type == FileSystemEntityType.file) size += stat.size;
+    }
+
+    for (final chapter in task.chapters) {
+      final url = chapter.url;
+      switch (task.mediaType) {
+        case MediaType.book:
+          await count(_bookFile(task.sourceUuid, url));
+        case MediaType.comic:
+          final file = _comicFile(task.sourceUuid, url);
+          await count(file);
+          final pages = await _readComicManifest(file);
+          for (final image in pages?.imageUrls ?? const <String>[]) {
+            await count(_imageFile(image));
+          }
+        case MediaType.audio:
+        case MediaType.video:
+          final dir = _mediaStreamDir(task.mediaType, task.sourceUuid, url);
+          if (await dir.exists()) {
+            await for (final f in dir.list(followLinks: false)) {
+              if (f is File) await count(f);
+            }
+          }
+      }
+    }
+    return size;
+  }
+
+  @override
   Future<int?> freeBytes() async {
     if (!Platform.isWindows) return null;
     return using((arena) {
@@ -1004,34 +1055,23 @@ class LocalOnlineOfflineCache implements OnlineOfflineCacheService {
     for (final url in chapterUrls) {
       switch (mediaType) {
         case MediaType.book:
-          try {
-            final f = _bookFile(sourceUuid, url);
-            if (await f.exists()) await f.delete();
-          } catch (_) {}
+          final f = _bookFile(sourceUuid, url);
+          if (await f.exists()) await f.delete();
         case MediaType.comic:
-          final manifest = await readComicChapter(
-            sourceUuid: sourceUuid,
-            chapterUrl: url,
-          );
+          final f = _comicFile(sourceUuid, url);
+          final manifest = await _readComicManifest(f);
           if (manifest != null) {
             for (final imgUrl in manifest.imageUrls) {
               if (retainedImages.contains(imgUrl)) continue;
-              try {
-                final imgFile = _imageFile(imgUrl);
-                if (await imgFile.exists()) await imgFile.delete();
-              } catch (_) {}
+              final imgFile = _imageFile(imgUrl);
+              if (await imgFile.exists()) await imgFile.delete();
             }
           }
-          try {
-            final f = _comicFile(sourceUuid, url);
-            if (await f.exists()) await f.delete();
-          } catch (_) {}
+          if (await f.exists()) await f.delete();
         case MediaType.video:
         case MediaType.audio:
-          try {
-            final d = _mediaStreamDir(mediaType, sourceUuid, url);
-            if (await d.exists()) await d.delete(recursive: true);
-          } catch (_) {}
+          final d = _mediaStreamDir(mediaType, sourceUuid, url);
+          if (await d.exists()) await d.delete(recursive: true);
       }
     }
   }

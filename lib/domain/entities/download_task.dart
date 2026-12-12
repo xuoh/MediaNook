@@ -12,6 +12,7 @@ class DownloadTask {
     required this.chapters,
     required this.status,
     this.totalChapters,
+    this.failures = const {},
   });
   final String sourceUuid;
   final String detailUrl;
@@ -20,16 +21,21 @@ class DownloadTask {
   final List<OnlineChapter> chapters;
   final DownloadStatus status;
   final int? totalChapters;
+  final Map<String, String> failures;
 
   String get key => '$sourceUuid::$detailUrl';
 
-  DownloadTask withStatus(DownloadStatus status) => DownloadTask(
+  DownloadTask withStatus(
+    DownloadStatus status, {
+    Map<String, String>? errors,
+  }) => DownloadTask(
     sourceUuid: sourceUuid,
     detailUrl: detailUrl,
     title: title,
     mediaType: mediaType,
     chapters: chapters,
     status: status,
+    failures: errors ?? failures,
     totalChapters: totalChapters,
   );
 
@@ -47,6 +53,7 @@ class DownloadTask {
     'mediaType': mediaType.value,
     'status': status.name,
     if (totalChapters != null) 'totalChapters': totalChapters,
+    if (failures.isNotEmpty) 'failures': failures,
     'chapters': [
       for (final c in chapters)
         {'url': c.url, 'index': c.index, 'title': c.title},
@@ -59,6 +66,7 @@ class DownloadTask {
     mediaType: MediaType.fromValue(json['mediaType'] as String),
     totalChapters: json['totalChapters'] as int?,
     status: DownloadStatus.values.byName(json['status'] as String),
+    failures: (json['failures'] as Map?)?.cast<String, String>() ?? const {},
     chapters: [
       for (final c in json['chapters'] as List)
         OnlineChapter(

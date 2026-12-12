@@ -6,6 +6,7 @@ import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/online_source_entities.dart';
 import '../providers/app_providers.dart';
 import 'bounded_host_task_queue.dart';
+import 'source_health.dart';
 import 'online_work_aggregator.dart';
 
 export 'bounded_host_task_queue.dart';
@@ -411,6 +412,7 @@ class OnlineDiscoverController extends Notifier<OnlineDiscoverState> {
         if (gen != _requestGen || token.isCancelled || !ref.mounted) return;
         List<OnlineResultPair> batch = const [];
         String? errMsg;
+        final timer = Stopwatch()..start();
         try {
           final list = await svc
               .search(
@@ -434,8 +436,17 @@ class OnlineDiscoverController extends Notifier<OnlineDiscoverState> {
         }
 
         if (gen != _requestGen || token.isCancelled || !ref.mounted) return;
-        final nextResults =
-            batch.isEmpty ? state.results : [...state.results, ...batch];
+        ref
+            .read(healthRecorderProvider)
+            .record(
+              src.uuid,
+              HealthEvent.request,
+              errMsg == null,
+              timer.elapsedMilliseconds,
+            );
+        final nextResults = batch.isEmpty
+            ? state.results
+            : [...state.results, ...batch];
         state = state.copyWith(
           results: nextResults,
           aggregatedResults: batch.isEmpty
@@ -517,6 +528,7 @@ class OnlineDiscoverController extends Notifier<OnlineDiscoverState> {
         if (gen != _requestGen || token.isCancelled || !ref.mounted) return;
         List<OnlineResultPair> batch = const [];
         String? errMsg;
+        final timer = Stopwatch()..start();
         try {
           String? exploreUrl;
           final srcEntries = src.exploreEntries;
@@ -547,8 +559,17 @@ class OnlineDiscoverController extends Notifier<OnlineDiscoverState> {
         }
 
         if (gen != _requestGen || token.isCancelled || !ref.mounted) return;
-        final nextResults =
-            batch.isEmpty ? state.results : [...state.results, ...batch];
+        ref
+            .read(healthRecorderProvider)
+            .record(
+              src.uuid,
+              HealthEvent.request,
+              errMsg == null,
+              timer.elapsedMilliseconds,
+            );
+        final nextResults = batch.isEmpty
+            ? state.results
+            : [...state.results, ...batch];
         state = state.copyWith(
           results: nextResults,
           aggregatedResults: batch.isEmpty

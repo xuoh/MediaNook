@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../application/audio_player/audio_playback_controller.dart';
 import '../../../../application/online/download_center.dart';
+import '../../../../application/online/download_metrics.dart';
 import '../../../../application/online/online_download_controller.dart';
 import '../../../../application/online/online_work_aggregator.dart';
 import '../../../../application/providers/app_providers.dart';
@@ -99,6 +100,13 @@ Future<void> openOnlineChapter({
   if (detail.chapters.isEmpty) return;
   final safeIdx = index.clamp(0, detail.chapters.length - 1);
   final chapter = detail.chapters[safeIdx];
+  if (!detail.isOffline && safeIdx + 1 < detail.chapters.length) {
+    unawaited(
+      ref
+          .read(onlineOfflineDownloadProvider.notifier)
+          .cacheAhead(detail, safeIdx),
+    );
+  }
   final saved =
       progress != null &&
           (progress.chapterKey.isEmpty
@@ -594,6 +602,39 @@ class _OnlineDetailPageState extends ConsumerState<OnlineDetailPage> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      Consumer(
+                        builder: (context, ref, _) {
+                          final key = cacheAheadKey(detail);
+                          final count =
+                              ref
+                                  .watch(cacheAheadProvider(key))
+                                  .asData
+                                  ?.value ??
+                              0;
+                          return Tooltip(
+                            message: l10n.downloadNextHint,
+                            child: ModernDropdownPill<int>(
+                              key: const Key('download_cache_ahead'),
+                              value: count,
+                              compact: true,
+                              options: [
+                                ModernOption(
+                                  value: 0,
+                                  label: l10n.downloadNextOff,
+                                ),
+                                for (final n in [1, 3, 5])
+                                  ModernOption(
+                                    value: n,
+                                    label: l10n.downloadNextCount(n),
+                                  ),
+                              ],
+                              onChanged: (n) => ref
+                                  .read(mediaPreferencesProvider)
+                                  .put(key, n == 0 ? null : n),
+                            ),
+                          );
+                        },
+                      ),
                       ModernPillButton(
                         key: const Key('online_cache_next_50_btn'),
                         icon: AppIcons.download,

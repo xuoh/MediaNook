@@ -3608,5 +3608,140 @@
         "type": "String"
       }
     }
+  },
+  "moveRoot": "重新关联目录",
+  "moveOffline": "目录失联，点击重新关联",
+  "moveInvalid": "目录不可用、已关联或预览已过期，请重新选择。",
+  "moveSummary": "共 {total} 部，完整匹配 {exact} 部，大小变化 {changed} 项，缺失 {missing} 项",
+  "@moveSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "exact": {
+        "type": "int"
+      },
+      "changed": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "moveNone": "未找到原目录中的文件，请选择正确的上级目录。",
+  "moveHint": "按相对路径和大小核对。只更新目录位置，保留进度和整理记录。",
+  "moveMissing": "缺失 · {file}",
+  "@moveMissing": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "moveChanged": "大小变化 · {file}",
+  "@moveChanged": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "moveReview": "我已核对差异，了解缺失项在下次扫描后可能隐藏。",
+  "moveDone": "已更新媒体源位置。可重新扫描核对内容。",
+  "checkLibrary": "分集检查",
+  "checkHint": "按季核对已入库的正篇集号。操作只修改片库记录，原文件保持不变。",
+  "checkShowReviewed": "显示已忽略和多版本记录",
+  "checkClear": "没有待处理的分集问题",
+  "checkVersions": "标为多版本",
+  "checkVersioned": "已标为多版本",
+  "checkIgnored": "已忽略",
+  "checkGap": "可能缺集",
+  "checkDuplicate": "集号重复",
+  "checkAdjacent": "相邻分集",
+  "checkIgnore": "忽略",
+  "checkRestore": "恢复提示",
+  "checkCount": "有 {count} 处集号需要核对",
+  "@checkCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthTitle": "来源健康度",
+  "healthNotes": "每项保留最近 30 次结果。响应时间取请求平均值，空结果也算响应。播放进度开始推进时记为启动成功，抽检单独统计。",
+  "healthSpeed": "平均响应时间",
+  "healthRequests": "请求成功率",
+  "healthPlayback": "播放成功率",
+  "healthProbe": "播放抽检",
+  "healthSelect": "定位到来源",
+  "downloadFind": "搜索作品或章节",
+  "downloadFinished": "清理已看完的作品",
+  "downloadFinishedHint": "将清理以下 {count} 部已读完、看完或听完作品的离线文件与任务，保留进度和收藏。",
+  "@downloadFinishedHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadNoFinished": "没有已完成阅读或播放的缓存作品",
+  "downloadPromote": "优先下载",
+  "downloadCleared": "已清理 {count} 部作品的离线缓存",
+  "@downloadCleared": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadNextOff": "关闭自动缓存",
+  "downloadNextCount": "自动缓存后续 {count} 项",
+  "@downloadNextCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadNextHint": "打开本作品的在线章节时，自动下载其后的内容。可能占用网络和磁盘空间。",
+  "downloadTime": "约剩 {time}",
+  "@downloadTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadUsed": "占用 {size}",
+  "@downloadUsed": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadWait": "正在排队",
+  "downloadBytes": "已传输 {size}",
+  "@downloadBytes": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadNetwork": "网络连接失败，请检查来源或代理",
+  "downloadTimeout": "请求超时，请稍后重试",
+  "downloadDisk": "磁盘空间不足或无法写入",
+  "downloadInvalid": "内容不完整或格式无效",
+  "downloadUnknown": "无法获取内容，请检查来源",
+  "downloadStatusCode": "服务器返回 HTTP {code}",
+  "@downloadStatusCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
   }
 }

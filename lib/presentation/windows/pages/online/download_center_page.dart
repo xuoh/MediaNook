@@ -4,6 +4,7 @@ import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../application/online/download_center.dart';
+import '../../../../application/online/download_metrics.dart';
 import '../../../../application/online/online_download_controller.dart';
 import '../../../../application/providers/app_providers.dart';
 import '../../../../core/l10n/app_localizations.dart';
@@ -14,6 +15,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/modern_ui.dart';
 import 'online_detail_page.dart';
+import 'online_source_manager_dialog.dart';
 
 class DownloadCenterPage extends ConsumerStatefulWidget {
   const DownloadCenterPage({super.key});
@@ -23,6 +25,8 @@ class DownloadCenterPage extends ConsumerStatefulWidget {
 }
 
 class _DownloadsState extends ConsumerState<DownloadCenterPage> {
+  MediaType? type;
+  String query = '';
   DownloadStatus? filter;
   final busy = <String>{};
 
@@ -84,6 +88,116 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
       }
     } finally {
       if (mounted) setState(() => busy.remove(task.key));
+    }
+  }
+
+  String _reason(AppLocalizations l, String? code) => switch (code) {
+    'timeout' => l.downloadTimeout,
+    'network' => l.downloadNetwork,
+    'disk' => l.downloadDisk,
+    'invalid' => l.downloadInvalid,
+    _ =>
+      code != null && RegExp(r'^[45]\d\d$').hasMatch(code)
+          ? l.downloadStatusCode(code)
+          : l.downloadUnknown,
+  };
+
+  Future<void> _clearFinished(List<DownloadRecord> records) async {
+    final l = AppLocalizations.of(context);
+    try {
+      final repo = ref.read(onlineReadingProgressRepositoryProvider);
+      final finished = <DownloadTask>[];
+      for (final record in records) {
+        final task = record.task;
+        if (task.status != DownloadStatus.completed) continue;
+        final progress = await repo.getProgress(
+          sourceUuid: task.sourceUuid,
+          workKey: task.detailUrl,
+        );
+        if (finishedDownload(task, progress)) finished.add(task);
+      }
+      if (!mounted) return;
+      if (finished.isEmpty) {
+        showModernToast(
+          context,
+          title: l.downloadFinished,
+          message: l.downloadNoFinished,
+          severity: ModernToastSeverity.info,
+        );
+        return;
+      }
+      final yes = await showModernModalDialog<bool>(
+        context: context,
+        builder: (ctx) => ModernModalDialog(
+          title: l.downloadFinished,
+          subtitle: l.downloadFinishedHint(finished.length),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [for (final task in finished) Text(task.title)],
+          ),
+          actions: [
+            ModernPillButton(
+              label: l.cancel,
+              onPressed: () => Navigator.of(ctx).pop(false),
+            ),
+            ModernPillButton(
+              label: l.delete,
+              variant: ModernButtonVariant.danger,
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+      var cleared = 0;
+      for (final task in finished) {
+        final current = await repo.getProgress(
+          sourceUuid: task.sourceUuid,
+          workKey: task.detailUrl,
+        );
+        if (!mounted) return;
+        if (!finishedDownload(task, current) ||
+            !identical(
+              ref.read(downloadCenterProvider)[task.key]?.task,
+              task,
+            ) ||
+            ref.read(onlineOfflineDownloadProvider)[task.key]?.isRunning ==
+                true) {
+          continue;
+        }
+        await ref
+            .read(onlineOfflineDownloadProvider.notifier)
+            .clearWorkCache(
+              task.detail(
+                OnlineRuleSource(
+                  uuid: task.sourceUuid,
+                  name: '',
+                  baseUrl: '',
+                  mediaType: task.mediaType,
+                  enabled: false,
+                ),
+              ),
+            );
+        cleared++;
+      }
+      if (mounted) {
+        showModernToast(
+          context,
+          title: l.downloadFinished,
+          message: l.downloadCleared(cleared),
+          severity: ModernToastSeverity.success,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        showModernToast(
+          context,
+          title: l.downloadFinished,
+          message: l.cacheClearError,
+          severity: ModernToastSeverity.error,
+        );
+      }
     }
   }
 
@@ -206,15 +320,19 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
                 itemCount: task.chapters.length,
                 itemBuilder: (_, i) {
                   final c = task.chapters[i];
+                  final code = live?.isRunning == true
+                      ? live?.failures[c.url]
+                      : current.task.failures[c.url];
                   final status =
                       current.cached.contains(c.url) ||
                           controller.isCached(task.key, c.url)
                       ? l.dlCompleted
-                      : failures.contains(c.url)
-                      ? l.dlFailed
                       : live?.isRunning == true &&
-                            live?.currentChapterTitle == c.title
+                            live?.currentChapterTitle == c.title &&
+                            code == null
                       ? l.dlActive
+                      : failures.contains(c.url) || code != null
+                      ? l.dlFailed
                       : current.task.status == DownloadStatus.active
                       ? l.dlWaiting
                       : _label(current.task.status, l);
@@ -241,12 +359,14 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
                               unawaited(_open(task, chapterUrl: c.url));
                             },
                           ),
-                        Text(
-                          status,
-                          style: TextStyle(
-                            color: status == l.dlFailed
-                                ? ctx.palette.danger
-                                : ctx.palette.textSecondary,
+                        Flexible(
+                          child: Text(
+                            status == l.dlFailed ? _reason(l, code) : status,
+                            style: TextStyle(
+                              color: status == l.dlFailed
+                                  ? ctx.palette.danger
+                                  : ctx.palette.textSecondary,
+                            ),
                           ),
                         ),
                       ],
@@ -278,8 +398,33 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
     final p = context.palette;
     final restored = ref.watch(restoreDownloadsProvider);
     final storage = ref.watch(downloadStorageProvider).asData?.value;
-    final records = ref.watch(downloadCenterProvider).values.toList()
-      ..sort((a, b) => a.task.status.index.compareTo(b.task.status.index));
+    ref.watch(
+      onlineOfflineDownloadProvider.select(
+        (jobs) =>
+            jobs.values.where((job) => job.queued && job.isRunning).length,
+      ),
+    );
+    final queue = ref.watch(
+      onlineOfflineDownloadProvider.select(
+        (jobs) => jobs.values
+            .where((job) => job.isRunning && job.priority && job.queued)
+            .firstOrNull
+            ?.workKey,
+      ),
+    );
+    final records =
+        ref.watch(downloadCenterProvider).values.where((r) {
+          final t = r.task;
+          return (type == null || type == t.mediaType) &&
+              (query.isEmpty ||
+                  t.title.toLowerCase().contains(query) ||
+                  t.chapters.any((c) => c.title.toLowerCase().contains(query)));
+        }).toList()..sort((a, b) {
+          if (a.task.key == b.task.key) return 0;
+          if (queue == a.task.key) return -1;
+          if (queue == b.task.key) return 1;
+          return a.task.status.index.compareTo(b.task.status.index);
+        });
     final filtered = records
         .where((e) => filter == null || e.task.status == filter)
         .toList();
@@ -345,7 +490,40 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextBox(
+                  key: const Key('download_search'),
+                  placeholder: l.downloadFind,
+                  onChanged: (value) =>
+                      setState(() => query = value.trim().toLowerCase()),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ModernDropdownPill<MediaType?>(
+                value: type,
+                compact: true,
+                options: [
+                  ModernOption<MediaType?>(value: null, label: l.all),
+                  for (final t in MediaType.values)
+                    ModernOption<MediaType?>(
+                      value: t,
+                      label: onlineMediaTypeLabel(t, l),
+                    ),
+                ],
+                onChanged: (t) => setState(() => type = t),
+              ),
+              if (records.any((r) => r.task.status == DownloadStatus.completed))
+                ModernIconButton(
+                  icon: AppIcons.broom,
+                  tooltip: l.downloadFinished,
+                  onPressed: () => _clearFinished(records),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -386,7 +564,9 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
                               Text(
                                 restored.hasError
                                     ? l.dlOffline
-                                    : records.isEmpty
+                                    : records.isEmpty &&
+                                          type == null &&
+                                          query.isEmpty
                                     ? l.dlEmpty
                                     : l.dlNoMatches,
                                 style: TextStyle(
@@ -445,6 +625,8 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
       MediaType.book => AppIcons.bookFilled,
       MediaType.audio => AppIcons.audioFilled,
     };
+    final waiting =
+        ref.read(onlineOfflineDownloadProvider)[t.key]?.queued == true;
     final controls = Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -463,6 +645,14 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
           onPressed: () => _details(row),
         ),
         if (running) ...[
+          if (waiting)
+            ModernIconButton(
+              icon: AppIcons.arrowUp,
+              tooltip: l.downloadPromote,
+              onPressed: () => ref
+                  .read(onlineOfflineDownloadProvider.notifier)
+                  .promote(t.key),
+            ),
           ModernPillButton(
             icon: AppIcons.pause,
             label: l.dlPause,
@@ -501,10 +691,15 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
             ? live?.totalCount ?? t.chapters.length
             : t.chapters.length;
         final done = running ? live?.completedCount ?? 0 : row.cached.length;
+        final stored = running
+            ? null
+            : ref.watch(workBytesProvider(t)).asData?.value;
+        final time = live?.secondsLeft;
         final label = [
-          _label(t.status, l),
+          if (running && waiting) l.downloadWait else _label(t.status, l),
+          if (stored != null) l.downloadUsed(_bytes(stored)),
           '$done / $total',
-          if (running && live != null)
+          if (running && !waiting && live != null)
             live.currentChapterTitle.isEmpty
                 ? l.dlWaiting
                 : live.currentChapterTitle,
@@ -524,10 +719,27 @@ class _DownloadsState extends ConsumerState<DownloadCenterPage> {
                 fontSize: 15,
               ),
             ),
+            if (running && live != null && live.bytes > 0)
+              Text(
+                [
+                  l.downloadBytes(_bytes(live.bytes)),
+                  if (live.rate > 0) '${_bytes(live.rate)}/s',
+                  if (time != null && time > 0)
+                    l.downloadTime(
+                      '${time ~/ 60}:${(time % 60).toString().padLeft(2, "0")}',
+                    ),
+                ].join(' · '),
+                style: TextStyle(fontSize: 12, color: p.accentText),
+              ),
+            if (isFailed && t.failures.isNotEmpty)
+              Text(
+                _reason(l, t.failures.values.first),
+                style: TextStyle(fontSize: 12, color: p.danger),
+              ),
             const SizedBox(height: 5),
             Text(
               label,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: isFailed ? p.danger : p.textSecondary,

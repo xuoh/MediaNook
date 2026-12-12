@@ -3490,5 +3490,140 @@
         "type": "String"
       }
     }
+  },
+  "moveRoot": "Relink folder",
+  "moveOffline": "Folder unavailable. Select a new location",
+  "moveInvalid": "Folder unavailable, already linked or preview expired. Choose again.",
+  "moveSummary": "{exact} of {total} works match fully · {changed} changed · {missing} missing",
+  "@moveSummary": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "exact": {
+        "type": "int"
+      },
+      "changed": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "moveNone": "No original files found. Choose the corresponding parent folder.",
+  "moveHint": "Checks paths and sizes. Only the folder location changes. Progress and organization are preserved.",
+  "moveMissing": "Missing · {file}",
+  "@moveMissing": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "moveChanged": "Size changed · {file}",
+  "@moveChanged": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "moveReview": "I reviewed the differences. Missing items may be hidden on the next scan.",
+  "moveDone": "Folder relinked. Rescan to verify the library.",
+  "checkLibrary": "Episode check",
+  "checkHint": "Checks regular episode numbers within each season. Changes affect the library only.",
+  "checkShowReviewed": "Include dismissed issues and alternate versions",
+  "checkClear": "No episode issues to review",
+  "checkVersions": "Mark as versions",
+  "checkVersioned": "Alternate versions",
+  "checkIgnored": "Dismissed",
+  "checkGap": "Possible gap",
+  "checkDuplicate": "Duplicate episode number",
+  "checkAdjacent": "Adjacent episodes",
+  "checkIgnore": "Dismiss",
+  "checkRestore": "Restore warning",
+  "checkCount": "Review episode numbering ({count})",
+  "@checkCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "healthTitle": "Source health",
+  "healthNotes": "Last 30 results per metric. Requests include empty responses. Playback starts when the timeline advances. Spot checks are separate.",
+  "healthSpeed": "Average response time",
+  "healthRequests": "Request success",
+  "healthPlayback": "Playback starts",
+  "healthProbe": "Spot checks",
+  "healthSelect": "Show source",
+  "downloadFind": "Search titles or chapters",
+  "downloadFinished": "Clear finished works",
+  "downloadFinishedHint": "Remove offline files and tasks for {count} finished works. Keep progress and favorites.",
+  "@downloadFinishedHint": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadNoFinished": "No finished works with completed downloads",
+  "downloadPromote": "Move to front",
+  "downloadCleared": "Cleared offline files for {count} works",
+  "@downloadCleared": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadNextOff": "Cache ahead off",
+  "downloadNextCount": "Cache next {count} items",
+  "@downloadNextCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadNextHint": "Downloads following items when opening this work online. Uses data and disk space.",
+  "downloadTime": "About {time} left",
+  "@downloadTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadUsed": "On disk {size}",
+  "@downloadUsed": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadWait": "Queued",
+  "downloadBytes": "Transferred {size}",
+  "@downloadBytes": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadNetwork": "Connection failed. Check the source or proxy",
+  "downloadTimeout": "Request timed out. Try again later",
+  "downloadDisk": "Insufficient space or unable to write",
+  "downloadInvalid": "Incomplete or invalid content",
+  "downloadUnknown": "Content unavailable. Check the source",
+  "downloadStatusCode": "Server returned HTTP {code}",
+  "@downloadStatusCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
   }
 }

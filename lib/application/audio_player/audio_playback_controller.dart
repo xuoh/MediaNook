@@ -17,6 +17,7 @@ import '../../domain/entities/online_source_adapters.dart';
 import '../../domain/entities/online_source_entities.dart';
 import '../../domain/entities/reader_settings.dart';
 import '../../domain/entities/reading_progress.dart';
+import '../online/source_health.dart';
 import '../providers/app_providers.dart';
 import '../stats/media_activity_tracker.dart';
 
@@ -204,6 +205,8 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
   bool _replayGainTouched = false;
   Duration? _pendingInitialSeek;
   bool _handlingComplete = false;
+  final _observation = PlaybackObservation();
+  HealthRecorder _health() => ref.read(healthRecorderProvider);
   int _lyricLoadGeneration = 0;
   Future<void> _lyricLoadFuture = Future<void>.value();
   MediaActivityTracker? _activityTracker;
@@ -510,6 +513,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
             low.contains('timeout') ||
             low.contains('invalid data');
         if (!isFatal) return;
+        _observation.finish(false, _health);
         String detail = msg;
         final proxyUrl = _activeProxyUrl;
         if (proxyUrl != null) {
@@ -566,6 +570,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
         }
       }),
       player.stream.position.listen((pos) {
+        _observation.position(pos, _health);
         state = state.copyWith(position: pos);
       }),
       player.stream.duration.listen((dur) {
@@ -899,6 +904,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     _pendingInitialSeek = initialPosition;
 
     final gen = ++_lyricLoadGeneration;
+    _observation.begin(null);
     _currentResolvedQuality = null;
     _currentResolvedByLx = false;
     _activeProxyUrl = null;
@@ -1057,6 +1063,10 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
         }
       } catch (_) {}
 
+      if (!isLocalCachedFile && resolvedUrl.isNotEmpty &&
+          track.offlineTotalChapters == null) {
+        _observation.begin(track.onlineSourceUuid);
+      }
       if (resolvedUrl.isEmpty && track.offlineTotalChapters == null) {
         try {
           primarySource = await ref
@@ -1064,6 +1074,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
               .getByUuid(track.onlineSourceUuid!);
           if (generation != _lyricLoadGeneration) return;
           if (primarySource != null && primarySource.enabled) {
+            _observation.begin(primarySource.uuid);
             final stream = await ref
                 .read(onlineSourceServiceProvider)
                 .resolveStream(
@@ -1102,15 +1113,19 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
           preferredQuality == OnlineAudioQuality.flac ||
               preferredQuality == OnlineAudioQuality.flac24bit;
       if (canUseLx && (resolvedUrl.isEmpty || wantsLosslessUpgrade)) {
+        String? resolvedBy;
         final lxStream = await _tryResolveWithLxMusic(
           primarySource: primarySource,
           track: track,
           preferredQuality: preferredQuality,
           httpProxy: httpProxy,
           generation: generation,
+          onResolved: (uuid) => resolvedBy = uuid,
         );
         if (generation != _lyricLoadGeneration) return;
         if (lxStream != null && lxStream.streamUrl.trim().isNotEmpty) {
+          if (resolvedUrl.isEmpty) _observation.finish(false, _health);
+          _observation.begin(resolvedBy);
           resolvedUrl = lxStream.streamUrl.trim();
           resolvedHeaders = {...resolvedHeaders, ...lxStream.headers};
           resolvedQuality = lxStream.resolvedQuality ?? resolvedQuality;
@@ -1126,6 +1141,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
 
     if (generation != _lyricLoadGeneration) return;
     if (resolvedUrl.isEmpty) {
+      _observation.finish(false, _health);
       state = state.copyWith(
         isPlaying: false,
         isBuffering: false,
@@ -1201,6 +1217,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
         }
         await player.setVolume(state.isMuted ? 0.0 : state.volume);
         await player.setRate(state.playbackRate);
+        _observation.opening();
         await player.open(
           Media(playbackUrl, httpHeaders: playbackHeaders),
           play: true,
@@ -1213,6 +1230,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
       }
     } catch (e) {
       if (generation != _lyricLoadGeneration) return;
+      _observation.finish(false, _health);
       state = state.copyWith(
         isPlaying: false,
         isBuffering: false,
@@ -1282,6 +1300,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     final wasPlaying = state.isPlaying;
     final prevUrl = _lastResolvedOnlineStreamUrl;
     final gen = ++_lyricLoadGeneration;
+    _observation.begin(null);
 
     String resolvedUrl = '';
     var resolvedHeaders = Map<String, String>.from(track.httpHeaders);
@@ -1498,6 +1517,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
     required OnlineAudioQuality preferredQuality,
     required String? httpProxy,
     required int generation,
+    void Function(String uuid)? onResolved,
   }) async {
     try {
       final audioSources = await ref
@@ -1547,6 +1567,7 @@ class AudioPlaybackController extends Notifier<AudioPlaybackState> {
             httpProxy: httpProxy,
           );
           if (stream.streamUrl.trim().isNotEmpty) {
+            onResolved?.call(lxSource.uuid);
             return stream;
           }
         } catch (_) {

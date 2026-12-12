@@ -114,6 +114,8 @@ abstract interface class OnlineOfflineCacheService {
     String? httpProxy,
     bool followSystemProxy = true,
     bool Function()? isCancelled,
+    void Function(int bytes, int expected)? onBytes,
+    void Function(int completed, int total)? onParts,
   });
 
   Future<Set<String>> listCachedMediaStreamUrls({
@@ -137,6 +139,7 @@ abstract interface class OnlineOfflineCacheService {
   Future<List<DownloadTask>> loadTasks();
   Future<void> saveTask(DownloadTask task);
   Future<void> removeTask(String key);
+  Future<int> taskBytes(DownloadTask task);
   Future<int?> freeBytes();
   Future<OnlineOfflineCacheStats> getStats();
 

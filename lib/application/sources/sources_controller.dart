@@ -4,12 +4,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/utils/path_exclusion.dart';
+import '../../data/repositories/source_relocation.dart';
 import '../../domain/entities/video_grouping_change.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/media_source.dart';
 import '../../domain/repositories/repositories.dart';
 import '../providers/app_providers.dart';
 import '../library/library_controller.dart';
+
+final sourceRelocationProvider = Provider(
+  (ref) => SourceRelocation(
+    ref.watch(appDatabaseProvider),
+    ref.watch(mediaFileSourceProvider),
+  ),
+);
+final rootReachableProvider = FutureProvider.autoDispose.family<bool, String>((
+  ref,
+  path,
+) {
+  ref.watch(scanControllerProvider.select((s) => s.isScanning));
+  return ref.watch(sourceRelocationProvider).reachable(path);
+});
 
 final mediaSourcesProvider = StreamProvider<List<MediaSource>>((ref) {
   return ref.watch(mediaSourceRepositoryProvider).watchActiveSources();
@@ -82,6 +97,28 @@ class ScanController extends Notifier<ScanUiState> {
       coverTotal: p.phase == ScanPhase.covers ? p.total : 0,
       lastResult: state.lastResult,
     );
+  }
+
+  Future<void> relocate(
+    RootPreview plan, {
+    required bool acceptDifferences,
+  }) async {
+    if (state.isScanning) throw StateError('scan active');
+    state = ScanUiState(isScanning: true, scanningSourceUuid: plan.source.uuid);
+    try {
+      await ref
+          .read(sourceRelocationProvider)
+          .apply(plan, acceptDifferences: acceptDifferences);
+      if (ref.mounted) {
+        ref.invalidate(itemChaptersProvider);
+        ref.invalidate(rootReachableProvider);
+      }
+    } finally {
+      if (ref.mounted) {
+        state = const ScanUiState();
+        _startNextScan();
+      }
+    }
   }
 
   Future<ScanResult?> scanAll({MediaType? filterType}) async {

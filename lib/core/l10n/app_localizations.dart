@@ -9544,6 +9544,300 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'当前仅显示已下载的内容'**
   String get dlOfflineOnly;
+
+  /// No description provided for @moveRoot.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新关联目录'**
+  String get moveRoot;
+
+  /// No description provided for @moveOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'目录失联，点击重新关联'**
+  String get moveOffline;
+
+  /// No description provided for @moveInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'目录不可用、已关联或预览已过期，请重新选择。'**
+  String get moveInvalid;
+
+  /// No description provided for @moveSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {total} 部，完整匹配 {exact} 部，大小变化 {changed} 项，缺失 {missing} 项'**
+  String moveSummary(int total, int exact, int changed, int missing);
+
+  /// No description provided for @moveNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到原目录中的文件，请选择正确的上级目录。'**
+  String get moveNone;
+
+  /// No description provided for @moveHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按相对路径和大小核对。只更新目录位置，保留进度和整理记录。'**
+  String get moveHint;
+
+  /// No description provided for @moveMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺失 · {file}'**
+  String moveMissing(String file);
+
+  /// No description provided for @moveChanged.
+  ///
+  /// In zh, this message translates to:
+  /// **'大小变化 · {file}'**
+  String moveChanged(String file);
+
+  /// No description provided for @moveReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'我已核对差异，了解缺失项在下次扫描后可能隐藏。'**
+  String get moveReview;
+
+  /// No description provided for @moveDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新媒体源位置。可重新扫描核对内容。'**
+  String get moveDone;
+
+  /// No description provided for @checkLibrary.
+  ///
+  /// In zh, this message translates to:
+  /// **'分集检查'**
+  String get checkLibrary;
+
+  /// No description provided for @checkHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按季核对已入库的正篇集号。操作只修改片库记录，原文件保持不变。'**
+  String get checkHint;
+
+  /// No description provided for @checkShowReviewed.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示已忽略和多版本记录'**
+  String get checkShowReviewed;
+
+  /// No description provided for @checkClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有待处理的分集问题'**
+  String get checkClear;
+
+  /// No description provided for @checkVersions.
+  ///
+  /// In zh, this message translates to:
+  /// **'标为多版本'**
+  String get checkVersions;
+
+  /// No description provided for @checkVersioned.
+  ///
+  /// In zh, this message translates to:
+  /// **'已标为多版本'**
+  String get checkVersioned;
+
+  /// No description provided for @checkIgnored.
+  ///
+  /// In zh, this message translates to:
+  /// **'已忽略'**
+  String get checkIgnored;
+
+  /// No description provided for @checkGap.
+  ///
+  /// In zh, this message translates to:
+  /// **'可能缺集'**
+  String get checkGap;
+
+  /// No description provided for @checkDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'集号重复'**
+  String get checkDuplicate;
+
+  /// No description provided for @checkAdjacent.
+  ///
+  /// In zh, this message translates to:
+  /// **'相邻分集'**
+  String get checkAdjacent;
+
+  /// No description provided for @checkIgnore.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略'**
+  String get checkIgnore;
+
+  /// No description provided for @checkRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复提示'**
+  String get checkRestore;
+
+  /// No description provided for @checkCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {count} 处集号需要核对'**
+  String checkCount(int count);
+
+  /// No description provided for @healthTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源健康度'**
+  String get healthTitle;
+
+  /// No description provided for @healthNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'每项保留最近 30 次结果。响应时间取请求平均值，空结果也算响应。播放进度开始推进时记为启动成功，抽检单独统计。'**
+  String get healthNotes;
+
+  /// No description provided for @healthSpeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'平均响应时间'**
+  String get healthSpeed;
+
+  /// No description provided for @healthRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求成功率'**
+  String get healthRequests;
+
+  /// No description provided for @healthPlayback.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放成功率'**
+  String get healthPlayback;
+
+  /// No description provided for @healthProbe.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放抽检'**
+  String get healthProbe;
+
+  /// No description provided for @healthSelect.
+  ///
+  /// In zh, this message translates to:
+  /// **'定位到来源'**
+  String get healthSelect;
+
+  /// No description provided for @downloadFind.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索作品或章节'**
+  String get downloadFind;
+
+  /// No description provided for @downloadFinished.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理已看完的作品'**
+  String get downloadFinished;
+
+  /// No description provided for @downloadFinishedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'将清理以下 {count} 部已读完、看完或听完作品的离线文件与任务，保留进度和收藏。'**
+  String downloadFinishedHint(int count);
+
+  /// No description provided for @downloadNoFinished.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有已完成阅读或播放的缓存作品'**
+  String get downloadNoFinished;
+
+  /// No description provided for @downloadPromote.
+  ///
+  /// In zh, this message translates to:
+  /// **'优先下载'**
+  String get downloadPromote;
+
+  /// No description provided for @downloadCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清理 {count} 部作品的离线缓存'**
+  String downloadCleared(int count);
+
+  /// No description provided for @downloadNextOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭自动缓存'**
+  String get downloadNextOff;
+
+  /// No description provided for @downloadNextCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动缓存后续 {count} 项'**
+  String downloadNextCount(int count);
+
+  /// No description provided for @downloadNextHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开本作品的在线章节时，自动下载其后的内容。可能占用网络和磁盘空间。'**
+  String get downloadNextHint;
+
+  /// No description provided for @downloadTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'约剩 {time}'**
+  String downloadTime(String time);
+
+  /// No description provided for @downloadUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'占用 {size}'**
+  String downloadUsed(String size);
+
+  /// No description provided for @downloadWait.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在排队'**
+  String get downloadWait;
+
+  /// No description provided for @downloadBytes.
+  ///
+  /// In zh, this message translates to:
+  /// **'已传输 {size}'**
+  String downloadBytes(String size);
+
+  /// No description provided for @downloadNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络连接失败，请检查来源或代理'**
+  String get downloadNetwork;
+
+  /// No description provided for @downloadTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求超时，请稍后重试'**
+  String get downloadTimeout;
+
+  /// No description provided for @downloadDisk.
+  ///
+  /// In zh, this message translates to:
+  /// **'磁盘空间不足或无法写入'**
+  String get downloadDisk;
+
+  /// No description provided for @downloadInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容不完整或格式无效'**
+  String get downloadInvalid;
+
+  /// No description provided for @downloadUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法获取内容，请检查来源'**
+  String get downloadUnknown;
+
+  /// No description provided for @downloadStatusCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务器返回 HTTP {code}'**
+  String downloadStatusCode(String code);
 }
 
 class _AppLocalizationsDelegate

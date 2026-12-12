@@ -775,6 +775,11 @@ class _MemLibraryRepo implements MediaLibraryRepository {
   Future<MediaItemWithProgress?> getItemByUuid(String uuid) async => null;
 
   @override
+  Future<List<MediaChapter>> getChaptersForItems(
+    List<String> itemUuids,
+  ) async => const [];
+
+  @override
   Future<List<MediaChapter>> getChaptersForItem(String mediaItemUuid) async =>
       const [];
 
@@ -847,7 +852,10 @@ class _MemLibraryRepo implements MediaLibraryRepository {
   Future<void> batchAddTag(List<String> mediaItemUuids, String tagName) async {}
 
   @override
-  Future<List<MediaItemWithProgress>> getAllActiveItems() async => items;
+  Future<List<MediaItemWithProgress>> getAllActiveItems({
+    MediaType? type,
+  }) async =>
+      items.where((e) => type == null || e.item.mediaType == type).toList();
 }
 
 class _MemCollectionRepo implements BookCollectionRepository {

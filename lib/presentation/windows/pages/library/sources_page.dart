@@ -33,6 +33,139 @@ const List<String> _commonExcludePresets = [
 class SourcesPage extends ConsumerWidget {
   const SourcesPage({super.key});
 
+  Future<void> _relocate(
+    BuildContext context,
+    WidgetRef ref,
+    MediaSource source,
+  ) async {
+    final l = AppLocalizations.of(context);
+    final target = await getDirectoryPath();
+    if (target == null || !context.mounted) return;
+    final operation = ref
+        .read(sourceRelocationProvider)
+        .preview(source, target);
+    try {
+      final accepted = await showModernModalDialog<bool>(
+        context: context,
+        builder: (ctx) => FutureBuilder(
+          future: operation,
+          builder: (ctx, result) {
+            final plan = result.data;
+            var reviewed = false;
+            return StatefulBuilder(
+              builder: (ctx, refresh) => ModernModalDialog(
+                title: l.moveRoot,
+                icon: AppIcons.link,
+                maxWidth: 580,
+                subtitle: source.name,
+                content: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(source.rootPath),
+                      const SizedBox(height: 4),
+                      Text(
+                        '→ $target',
+                        style: TextStyle(color: ctx.palette.accentText),
+                      ),
+                      const SizedBox(height: 16),
+                      if (result.hasError)
+                        Text(l.moveInvalid)
+                      else if (plan == null)
+                        const Center(child: ProgressRing())
+                      else ...[
+                        Text(
+                          l.moveSummary(
+                            plan.total,
+                            plan.exact,
+                            plan.changed.length,
+                            plan.missing.length,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (!plan.canApply)
+                          Text(l.moveNone)
+                        else
+                          Text(l.moveHint),
+                        if (plan.needsReview) ...[
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            height: 132,
+                            child: ListView.builder(
+                              itemCount:
+                                  plan.missing.length + plan.changed.length,
+                              itemBuilder: (_, i) => Text(
+                                i < plan.missing.length
+                                    ? l.moveMissing(plan.missing[i])
+                                    : l.moveChanged(
+                                        plan.changed[i - plan.missing.length],
+                                      ),
+                                style: TextStyle(
+                                  color: ctx.palette.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (plan.canApply)
+                            Checkbox(
+                              checked: reviewed,
+                              content: Text(l.moveReview),
+                              onChanged: (value) =>
+                                  refresh(() => reviewed = value == true),
+                            ),
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+                actions: [
+                  ModernPillButton(
+                    label: l.cancel,
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                  ),
+                  ModernPillButton(
+                    label: l.confirm,
+                    variant: ModernButtonVariant.primary,
+                    onPressed:
+                        plan != null &&
+                            plan.canApply &&
+                            (!plan.needsReview || reviewed)
+                        ? () => Navigator.of(ctx).pop(true)
+                        : null,
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+      if (accepted != true || !context.mounted) return;
+      final plan = await operation;
+      if (!context.mounted) return;
+      await ref
+          .read(scanControllerProvider.notifier)
+          .relocate(plan, acceptDifferences: plan.needsReview);
+      if (context.mounted) {
+        showModernToast(
+          context,
+          title: l.moveRoot,
+          message: l.moveDone,
+          severity: ModernToastSeverity.success,
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        showModernToast(
+          context,
+          title: l.moveRoot,
+          message: l.moveInvalid,
+          severity: ModernToastSeverity.error,
+        );
+      }
+    }
+  }
+
   Future<void> _showAddSourceDialog(BuildContext context, WidgetRef ref) async {
     final l10n = AppLocalizations.of(context);
     final nameController = TextEditingController();
@@ -820,6 +953,9 @@ class SourcesPage extends ConsumerWidget {
                         sourceName: source.name,
                       );
                     },
+                    onRelocate: scanState.isScanning
+                        ? null
+                        : () => _relocate(context, ref, source),
                     onEdit: () => _showEditSourceDialog(context, ref, source),
                     onShowWarning: () =>
                         _showScanWarningDetails(context, source),
@@ -1100,6 +1236,7 @@ class _SourceCard extends StatefulWidget {
     this.scanPhaseLabel,
     required this.onScan,
     required this.onEdit,
+    required this.onRelocate,
     required this.onShowWarning,
     required this.onDelete,
   });
@@ -1109,6 +1246,7 @@ class _SourceCard extends StatefulWidget {
   final String? scanPhaseLabel;
   final VoidCallback onScan;
   final VoidCallback onEdit;
+  final VoidCallback? onRelocate;
   final VoidCallback onShowWarning;
   final VoidCallback onDelete;
 
@@ -1350,6 +1488,25 @@ class _SourceCardState extends State<_SourceCard> {
                   ),
                 ),
                 const SizedBox(width: 12),
+                Consumer(
+                  builder: (context, ref, _) {
+                    final lost =
+                        ref
+                            .watch(
+                              rootReachableProvider(widget.source.rootPath),
+                            )
+                            .asData
+                            ?.value ==
+                        false;
+                    return ModernIconButton(
+                      key: ValueKey('relocate_${widget.source.uuid}'),
+                      icon: lost ? AppIcons.warning : AppIcons.link,
+                      tooltip: lost ? l10n.moveOffline : l10n.moveRoot,
+                      onPressed: widget.onRelocate,
+                    );
+                  },
+                ),
+                const SizedBox(width: 6),
                 ModernIconButton(
                   icon: AppIcons.edit,
                   tooltip: l10n.editSource,

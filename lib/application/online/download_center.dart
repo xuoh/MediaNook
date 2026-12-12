@@ -17,6 +17,10 @@ final downloadCenterProvider =
       DownloadCenter.new,
     );
 
+final workBytesProvider = FutureProvider.autoDispose.family<int, DownloadTask>(
+  (ref, task) => ref.watch(onlineOfflineCacheServiceProvider).taskBytes(task),
+);
+
 final downloadStorageProvider = FutureProvider.autoDispose((ref) async {
   final cache = ref.watch(onlineOfflineCacheServiceProvider);
   final stats = await cache.getStats();
@@ -153,9 +157,21 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
             DownloadStatus.completed => DownloadStatus.failed,
             _ => task.status,
           };
+    final failures = Map.of(task.failures)
+      ..removeWhere((url, _) => valid.contains(url));
+    if (status == DownloadStatus.failed) {
+      for (final c in task.chapters) {
+        if (!valid.contains(c.url)) {
+          failures.putIfAbsent(c.url, () => 'invalid');
+        }
+      }
+    }
     state = {
       ...state,
-      task.key: (task: task.withStatus(status), cached: valid),
+      task.key: (
+        task: task.withStatus(status, errors: failures),
+        cached: valid,
+      ),
     };
   }
 
@@ -205,6 +221,7 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
         title: detail.title,
         mediaType: detail.source.mediaType,
         chapters: selection.values.toList(),
+        failures: old?.failures ?? const {},
         totalChapters: selection.values.fold<int>(
           math.max(old?.totalChapters ?? 0, detail.totalChapters),
           (n, c) => math.max(n, c.index + 1),
@@ -219,7 +236,7 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
     });
   }
 
-  Future<void> finish(String key, DownloadStatus status) =>
+  Future<void> finish(String key, DownloadStatus status,{Map<String,String> errors=const {}}) =>
       _serialize(key, () async {
         if (!ref.mounted) return;
         final old = state[key];
@@ -235,7 +252,8 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
               (c) => valid.contains(c.url) || pending.urls.contains(c.url),
             );
         _publish(
-          old.task.withStatus(keepPending ? pending.status : status),
+          old.task.withStatus(keepPending ? pending.status : status,
+            errors:{...old.task.failures,...errors}),
           valid,
         );
         ref.invalidate(downloadStorageProvider);
@@ -289,6 +307,8 @@ class DownloadCenter extends Notifier<Map<String, DownloadRecord>> {
             title: current.title,
             mediaType: current.mediaType,
             chapters: remaining,
+            failures: Map.of(current.failures)
+              ..removeWhere((k, _) => only.contains(k)),
             totalChapters: current.totalChapters,
             status: current.status,
           );

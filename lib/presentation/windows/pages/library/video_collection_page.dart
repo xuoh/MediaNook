@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../application/library/episode_check.dart';
 import '../../../../application/library/library_controller.dart';
 import '../../../../application/library/continue_history.dart';
 import '../../../../application/library/home_dashboard_provider.dart';
@@ -21,6 +22,7 @@ import '../../theme/app_icons.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/desktop_horizontal_scroll.dart';
 import '../../widgets/modern_ui.dart';
+import '../../widgets/episode_check_dialog.dart';
 import '../../widgets/video_episode_edit_dialog.dart';
 import '../../widgets/video_grouping_dialog.dart';
 import '../../widgets/video_scrape_dialog.dart';
@@ -798,6 +800,41 @@ class _VideoCollectionPageState extends ConsumerState<VideoCollectionPage> {
                   ),
                 ),
 
+            if (isCollection && item.videoSeriesRole != VideoSeriesRole.movie)
+              SliverToBoxAdapter(
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final reviewed =
+                        ref.watch(episodeReviewProvider).asData?.value ??
+                        const {};
+                    final count = ref
+                        .watch(episodeIssuesProvider(chapters))
+                        .where(
+                          (issue) =>
+                              !reviewed.containsKey(issue.key(item.uuid)),
+                        )
+                        .length;
+                    if (count == 0) return const SizedBox.shrink();
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPad,
+                        0,
+                        horizontalPad,
+                        12,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ModernPillButton(
+                          icon: AppIcons.warning,
+                          label: l10n.checkCount(count),
+                          onPressed: () =>
+                              showEpisodeCheck(context, id: item.uuid),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
                 if (related.isNotEmpty)
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(horizontalPad, 0, horizontalPad, 12),

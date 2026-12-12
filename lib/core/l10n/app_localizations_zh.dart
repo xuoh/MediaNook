@@ -5355,4 +5355,174 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get dlOfflineOnly => '当前仅显示已下载的内容';
+
+  @override
+  String get moveRoot => '重新关联目录';
+
+  @override
+  String get moveOffline => '目录失联，点击重新关联';
+
+  @override
+  String get moveInvalid => '目录不可用、已关联或预览已过期，请重新选择。';
+
+  @override
+  String moveSummary(int total, int exact, int changed, int missing) {
+    return '共 $total 部，完整匹配 $exact 部，大小变化 $changed 项，缺失 $missing 项';
+  }
+
+  @override
+  String get moveNone => '未找到原目录中的文件，请选择正确的上级目录。';
+
+  @override
+  String get moveHint => '按相对路径和大小核对。只更新目录位置，保留进度和整理记录。';
+
+  @override
+  String moveMissing(String file) {
+    return '缺失 · $file';
+  }
+
+  @override
+  String moveChanged(String file) {
+    return '大小变化 · $file';
+  }
+
+  @override
+  String get moveReview => '我已核对差异，了解缺失项在下次扫描后可能隐藏。';
+
+  @override
+  String get moveDone => '已更新媒体源位置。可重新扫描核对内容。';
+
+  @override
+  String get checkLibrary => '分集检查';
+
+  @override
+  String get checkHint => '按季核对已入库的正篇集号。操作只修改片库记录，原文件保持不变。';
+
+  @override
+  String get checkShowReviewed => '显示已忽略和多版本记录';
+
+  @override
+  String get checkClear => '没有待处理的分集问题';
+
+  @override
+  String get checkVersions => '标为多版本';
+
+  @override
+  String get checkVersioned => '已标为多版本';
+
+  @override
+  String get checkIgnored => '已忽略';
+
+  @override
+  String get checkGap => '可能缺集';
+
+  @override
+  String get checkDuplicate => '集号重复';
+
+  @override
+  String get checkAdjacent => '相邻分集';
+
+  @override
+  String get checkIgnore => '忽略';
+
+  @override
+  String get checkRestore => '恢复提示';
+
+  @override
+  String checkCount(int count) {
+    return '有 $count 处集号需要核对';
+  }
+
+  @override
+  String get healthTitle => '来源健康度';
+
+  @override
+  String get healthNotes =>
+      '每项保留最近 30 次结果。响应时间取请求平均值，空结果也算响应。播放进度开始推进时记为启动成功，抽检单独统计。';
+
+  @override
+  String get healthSpeed => '平均响应时间';
+
+  @override
+  String get healthRequests => '请求成功率';
+
+  @override
+  String get healthPlayback => '播放成功率';
+
+  @override
+  String get healthProbe => '播放抽检';
+
+  @override
+  String get healthSelect => '定位到来源';
+
+  @override
+  String get downloadFind => '搜索作品或章节';
+
+  @override
+  String get downloadFinished => '清理已看完的作品';
+
+  @override
+  String downloadFinishedHint(int count) {
+    return '将清理以下 $count 部已读完、看完或听完作品的离线文件与任务，保留进度和收藏。';
+  }
+
+  @override
+  String get downloadNoFinished => '没有已完成阅读或播放的缓存作品';
+
+  @override
+  String get downloadPromote => '优先下载';
+
+  @override
+  String downloadCleared(int count) {
+    return '已清理 $count 部作品的离线缓存';
+  }
+
+  @override
+  String get downloadNextOff => '关闭自动缓存';
+
+  @override
+  String downloadNextCount(int count) {
+    return '自动缓存后续 $count 项';
+  }
+
+  @override
+  String get downloadNextHint => '打开本作品的在线章节时，自动下载其后的内容。可能占用网络和磁盘空间。';
+
+  @override
+  String downloadTime(String time) {
+    return '约剩 $time';
+  }
+
+  @override
+  String downloadUsed(String size) {
+    return '占用 $size';
+  }
+
+  @override
+  String get downloadWait => '正在排队';
+
+  @override
+  String downloadBytes(String size) {
+    return '已传输 $size';
+  }
+
+  @override
+  String get downloadNetwork => '网络连接失败，请检查来源或代理';
+
+  @override
+  String get downloadTimeout => '请求超时，请稍后重试';
+
+  @override
+  String get downloadDisk => '磁盘空间不足或无法写入';
+
+  @override
+  String get downloadInvalid => '内容不完整或格式无效';
+
+  @override
+  String get downloadUnknown => '无法获取内容，请检查来源';
+
+  @override
+  String downloadStatusCode(String code) {
+    return '服务器返回 HTTP $code';
+  }
 }

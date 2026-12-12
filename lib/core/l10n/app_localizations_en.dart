@@ -5503,4 +5503,181 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dlOfflineOnly => 'Showing downloaded chapters only';
+
+  @override
+  String get moveRoot => 'Relink folder';
+
+  @override
+  String get moveOffline => 'Folder unavailable. Select a new location';
+
+  @override
+  String get moveInvalid =>
+      'Folder unavailable, already linked or preview expired. Choose again.';
+
+  @override
+  String moveSummary(int total, int exact, int changed, int missing) {
+    return '$exact of $total works match fully · $changed changed · $missing missing';
+  }
+
+  @override
+  String get moveNone =>
+      'No original files found. Choose the corresponding parent folder.';
+
+  @override
+  String get moveHint =>
+      'Checks paths and sizes. Only the folder location changes. Progress and organization are preserved.';
+
+  @override
+  String moveMissing(String file) {
+    return 'Missing · $file';
+  }
+
+  @override
+  String moveChanged(String file) {
+    return 'Size changed · $file';
+  }
+
+  @override
+  String get moveReview =>
+      'I reviewed the differences. Missing items may be hidden on the next scan.';
+
+  @override
+  String get moveDone => 'Folder relinked. Rescan to verify the library.';
+
+  @override
+  String get checkLibrary => 'Episode check';
+
+  @override
+  String get checkHint =>
+      'Checks regular episode numbers within each season. Changes affect the library only.';
+
+  @override
+  String get checkShowReviewed =>
+      'Include dismissed issues and alternate versions';
+
+  @override
+  String get checkClear => 'No episode issues to review';
+
+  @override
+  String get checkVersions => 'Mark as versions';
+
+  @override
+  String get checkVersioned => 'Alternate versions';
+
+  @override
+  String get checkIgnored => 'Dismissed';
+
+  @override
+  String get checkGap => 'Possible gap';
+
+  @override
+  String get checkDuplicate => 'Duplicate episode number';
+
+  @override
+  String get checkAdjacent => 'Adjacent episodes';
+
+  @override
+  String get checkIgnore => 'Dismiss';
+
+  @override
+  String get checkRestore => 'Restore warning';
+
+  @override
+  String checkCount(int count) {
+    return 'Review episode numbering ($count)';
+  }
+
+  @override
+  String get healthTitle => 'Source health';
+
+  @override
+  String get healthNotes =>
+      'Last 30 results per metric. Requests include empty responses. Playback starts when the timeline advances. Spot checks are separate.';
+
+  @override
+  String get healthSpeed => 'Average response time';
+
+  @override
+  String get healthRequests => 'Request success';
+
+  @override
+  String get healthPlayback => 'Playback starts';
+
+  @override
+  String get healthProbe => 'Spot checks';
+
+  @override
+  String get healthSelect => 'Show source';
+
+  @override
+  String get downloadFind => 'Search titles or chapters';
+
+  @override
+  String get downloadFinished => 'Clear finished works';
+
+  @override
+  String downloadFinishedHint(int count) {
+    return 'Remove offline files and tasks for $count finished works. Keep progress and favorites.';
+  }
+
+  @override
+  String get downloadNoFinished => 'No finished works with completed downloads';
+
+  @override
+  String get downloadPromote => 'Move to front';
+
+  @override
+  String downloadCleared(int count) {
+    return 'Cleared offline files for $count works';
+  }
+
+  @override
+  String get downloadNextOff => 'Cache ahead off';
+
+  @override
+  String downloadNextCount(int count) {
+    return 'Cache next $count items';
+  }
+
+  @override
+  String get downloadNextHint =>
+      'Downloads following items when opening this work online. Uses data and disk space.';
+
+  @override
+  String downloadTime(String time) {
+    return 'About $time left';
+  }
+
+  @override
+  String downloadUsed(String size) {
+    return 'On disk $size';
+  }
+
+  @override
+  String get downloadWait => 'Queued';
+
+  @override
+  String downloadBytes(String size) {
+    return 'Transferred $size';
+  }
+
+  @override
+  String get downloadNetwork => 'Connection failed. Check the source or proxy';
+
+  @override
+  String get downloadTimeout => 'Request timed out. Try again later';
+
+  @override
+  String get downloadDisk => 'Insufficient space or unable to write';
+
+  @override
+  String get downloadInvalid => 'Incomplete or invalid content';
+
+  @override
+  String get downloadUnknown => 'Content unavailable. Check the source';
+
+  @override
+  String downloadStatusCode(String code) {
+    return 'Server returned HTTP $code';
+  }
 }

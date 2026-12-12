@@ -28,6 +28,7 @@ import '../../data/datasources/remote/video_scraper_client.dart';
 import '../../data/datasources/remote/webdav_sync_client.dart';
 import '../../data/repositories/continue_history.dart';
 import '../../data/repositories/drift_repositories.dart';
+import '../../data/repositories/media_preferences.dart';
 import '../../data/scanner/media_library_scanner.dart';
 import '../../data/scanner/video_grouping.dart';
 import '../../domain/datasources/ai_assistant_service.dart';
@@ -209,6 +210,10 @@ final audioRecorderServiceProvider = Provider<AudioRecorderService>((ref) {
 });
 
 // ---- Repositories & Services ----
+
+final mediaPreferencesProvider = Provider(
+  (ref) => MediaPreferences(ref.watch(appDatabaseProvider)),
+);
 
 final mediaSourceRepositoryProvider = Provider<MediaSourceRepository>(
   (ref) => DriftMediaSourceRepository(ref.watch(appDatabaseProvider)),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +7,7 @@ import '../../domain/entities/download_task.dart';
 import '../../domain/entities/media_enums.dart';
 import '../../domain/entities/online_source_entities.dart';
 import '../providers/app_providers.dart';
+import 'download_metrics.dart';
 import 'download_center.dart';
 import 'online_chapter_cache.dart';
 
@@ -27,6 +29,12 @@ class OnlineOfflineDownloadProgress {
     this.currentChapterTitle = '',
     this.cachedPages = 0,
     this.totalPages = 0,
+    this.bytes = 0,
+    this.rate = 0,
+    this.secondsLeft,
+    this.failures = const {},
+    this.queued = false,
+    this.priority = false,
   });
 
   final String workKey;
@@ -43,6 +51,10 @@ class OnlineOfflineDownloadProgress {
   final String currentChapterTitle;
   final int cachedPages;
   final int totalPages;
+  final int bytes, rate;
+  final int? secondsLeft;
+  final Map<String, String> failures;
+  final bool queued, priority;
 
   int get processedCount => completedCount + failedCount;
   double get fraction =>
@@ -59,6 +71,10 @@ class OnlineOfflineDownloadProgress {
     String? currentChapterTitle,
     int? cachedPages,
     int? totalPages,
+    DownloadMeter? meter,
+    Map<String, String>? failures,
+    bool? queued,
+    bool? priority,
   }) => OnlineOfflineDownloadProgress(
     workKey: workKey,
     workTitle: workTitle,
@@ -74,6 +90,12 @@ class OnlineOfflineDownloadProgress {
     currentChapterTitle: currentChapterTitle ?? this.currentChapterTitle,
     cachedPages: cachedPages ?? this.cachedPages,
     totalPages: totalPages ?? this.totalPages,
+    bytes: meter?.bytes ?? bytes,
+    rate: meter?.bytesPerSecond ?? rate,
+    secondsLeft: meter == null ? secondsLeft : meter.secondsLeft,
+    failures: failures ?? this.failures,
+    queued: queued ?? this.queued,
+    priority: priority ?? this.priority,
   );
 }
 
@@ -92,6 +114,7 @@ class OnlineOfflineDownloadController
   final Map<String, _CancelFlag> _cancelFlags = {};
   final _transferring = <_CancelFlag>{};
   final _clearing = <MediaType>{};
+  final _removing = <String>{};
 
   // "Resume all" must not start an unbounded number of requests. Each
   // admitted work also limits its own chapter and image workers.
@@ -102,6 +125,19 @@ class OnlineOfflineDownloadController
       _transferring.add(flag);
       flag.ready.complete();
     }
+  }
+
+  void promote(String key) {
+    final flag = _cancelFlags[key];
+    if (flag == null || flag.ready.isCompleted) return;
+    final all = {key: flag, ..._cancelFlags};
+    _cancelFlags
+      ..clear()
+      ..addAll(all);
+    state = {
+      for (final e in state.entries)
+        e.key: e.value.copyWith(priority: e.key == key),
+    };
   }
 
   void _release(_CancelFlag flag) {
@@ -176,6 +212,53 @@ class OnlineOfflineDownloadController
     }
   }
 
+  Future<void> cacheAhead(OnlineWorkDetail detail, int index) async {
+    if (detail.isOffline || !detail.source.enabled) return;
+    try {
+      final count = await ref
+          .read(mediaPreferencesProvider)
+          .get(cacheAheadKey(detail));
+      if (!ref.mounted || count is! int || count <= 0) return;
+      final targets = cacheAheadSelection(detail, index, count);
+      if (targets.isEmpty) return;
+      final key = workKeyFor(detail.source.uuid, detail.detailUrl);
+      final source = await ref
+          .read(onlineSourceRepositoryProvider)
+          .getByUuid(detail.source.uuid);
+      if (!ref.mounted ||
+          source == null ||
+          !source.enabled ||
+          source.mediaType != detail.source.mediaType) {
+        return;
+      }
+      final previous =
+          ref.read(downloadCenterProvider)[key]?.task ??
+          await ref.read(onlineOfflineCacheServiceProvider).loadTask(key);
+      if (!ref.mounted ||
+          state[key]?.isRunning == true ||
+          previous != null && previous.status != DownloadStatus.completed) {
+        return;
+      }
+      await downloadChapters(
+        detail: OnlineWorkDetail(
+          source: source,
+          title: detail.title,
+          detailUrl: detail.detailUrl,
+          chapters: detail.chapters,
+        ),
+        chapters: targets,
+        httpProxy: ref
+            .read(appSettingsProvider)
+            .asData
+            ?.value
+            .videoScraperSettings
+            .httpProxy,
+      );
+    } catch (_) {
+      // Optional background work should never block the requested chapter.
+    }
+  }
+
   /// Downloads arbitrary user-selected [chapters] (chapters, comic episodes,
   /// video episodes, or audio tracks) of [detail] to persistent offline cache.
   Future<OnlineOfflineDownloadProgress> downloadChapters({
@@ -201,7 +284,7 @@ class OnlineOfflineDownloadController
 
     final mediaType = detail.source.mediaType;
     final isComic = mediaType == MediaType.comic;
-    if (_clearing.contains(mediaType)) {
+    if (_clearing.contains(mediaType) || _removing.contains(key)) {
       return OnlineOfflineDownloadProgress(
         workKey: key,
         workTitle: detail.title,
@@ -235,6 +318,7 @@ class OnlineOfflineDownloadController
     );
     _cancelFlags[key] = flag;
     _admitWaiting();
+    progress = progress.copyWith(queued: !flag.ready.isCompleted);
     _putState(key, progress);
 
     final center = ref.read(downloadCenterProvider.notifier);
@@ -249,6 +333,18 @@ class OnlineOfflineDownloadController
     await flag.ready.future;
     if (flag.cancelled || !ref.mounted) {
       return progress.copyWith(isRunning: false, isCancelled: true);
+    }
+    final meter = DownloadMeter();
+    final errors = <String, String>{};
+    progress = progress.copyWith(queued: false);
+    _putState(key, progress);
+    void transferred(String url, int bytes, [int total = 0]) {
+      if (flag.cancelled || !ref.mounted) return;
+      meter.add(url, bytes, total);
+      if (meter.shouldPublish()) {
+        progress = progress.copyWith(meter: meter);
+        _putState(key, progress);
+      }
     }
     if (existing == null) {
       try {
@@ -323,6 +419,8 @@ class OnlineOfflineDownloadController
       _putState(key, progress);
     }
 
+    meter.planned = pending.length;
+    meter.start();
     final concurrency = switch (mediaType) {
       MediaType.book => 3,
       MediaType.audio => 2,
@@ -335,6 +433,10 @@ class OnlineOfflineDownloadController
         if (nextIdx >= pending.length) break;
         final ch = pending[nextIdx++];
         progress = progress.copyWith(
+          meter: (meter
+            ..completed = completed + failed - skipped
+            ..parts(0, 0)),
+          failures: Map.unmodifiable(errors),
           completedCount: completed,
           skippedAlreadyCached: skipped,
           failedCount: failed,
@@ -345,6 +447,7 @@ class OnlineOfflineDownloadController
         _putState(key, progress);
 
         var success = false;
+        String? errorCode;
         try {
           switch (mediaType) {
             case MediaType.book:
@@ -359,6 +462,10 @@ class OnlineOfflineDownloadController
                   sourceUuid: detail.source.uuid,
                   chapterUrl: ch.url,
                   content: content,
+                );
+                transferred(
+                  ch.url,
+                  utf8.encode(content.paragraphs.join()).length,
                 );
                 memCache.seedBookChapter(detail.source.uuid, ch.url, content);
                 success = true;
@@ -382,8 +489,10 @@ class OnlineOfflineDownloadController
                 var imgOk = 0;
                 void recordPage() {
                   imgOk++;
+                  meter.parts(imgOk, pages.imageUrls.length);
                   if (flag.cancelled || !ref.mounted) return;
                   progress = progress.copyWith(
+                    meter: meter,
                     cachedPages: imgOk,
                     totalPages: pages.imageUrls.length,
                   );
@@ -412,10 +521,13 @@ class OnlineOfflineDownloadController
                       );
                       if (flag.cancelled || !ref.mounted) break;
                       if (bytes != null && bytes.isNotEmpty) {
+                        transferred(ch.url, bytes.length);
                         await diskCache.writeComicImage(imgUrl, bytes);
                         recordPage();
                       }
-                    } catch (_) {}
+                    } catch (e) {
+                      errorCode ??= downloadFailure(e);
+                    }
                   }
                 }
 
@@ -447,12 +559,14 @@ class OnlineOfflineDownloadController
                   httpProxy: httpProxy,
                   followSystemProxy: followProxy,
                   isCancelled: () => flag.cancelled || !ref.mounted,
+                  onBytes: (bytes, total) => transferred(ch.url, bytes, total),
+                  onParts: meter.parts,
                 );
                 success = true;
               }
           }
-        } catch (_) {
-          // Leave the chapter available for a retry.
+        } catch (e) {
+          errorCode = downloadFailure(e);
         }
 
         if (flag.cancelled || !ref.mounted) break;
@@ -462,10 +576,15 @@ class OnlineOfflineDownloadController
           await recordFailure(ch, false);
         } else {
           failed++;
+          errors[ch.url] = errorCode ?? 'invalid';
           await recordFailure(ch, true);
         }
         if (flag.cancelled || !ref.mounted) break;
         progress = progress.copyWith(
+          meter: (meter
+            ..completed = completed + failed - skipped
+            ..parts(0, 0)),
+          failures: Map.unmodifiable(errors),
           completedCount: completed,
           skippedAlreadyCached: skipped,
           failedCount: failed,
@@ -480,6 +599,8 @@ class OnlineOfflineDownloadController
     ]);
 
     final finished = progress.copyWith(
+      meter: meter,
+      failures: Map.unmodifiable(errors),
       completedCount: completed,
       skippedAlreadyCached: skipped,
       failedCount: failed,
@@ -492,8 +613,13 @@ class OnlineOfflineDownloadController
       _release(flag);
       _putState(key, finished);
       try {
-        await center.finish(key, remainingFailures.isEmpty
-            ? DownloadStatus.completed : DownloadStatus.failed);
+        await center.finish(
+          key,
+          remainingFailures.isEmpty
+              ? DownloadStatus.completed
+              : DownloadStatus.failed,
+          errors: errors,
+        );
       } catch (_) {
         // Network results remain accessible even if persistence failed.
       }
@@ -548,26 +674,38 @@ class OnlineOfflineDownloadController
 
   Future<void> clearWorkCache(OnlineWorkDetail detail) async {
     final key = workKeyFor(detail.source.uuid, detail.detailUrl);
-    await cancel(key);
-    if (!ref.mounted) return;
-    await ref
-        .read(onlineOfflineCacheServiceProvider)
-        .clearCachedChapters(
-          sourceUuid: detail.source.uuid,
-          mediaType: detail.source.mediaType,
-          chapterUrls: [for (final c in detail.chapters) c.url],
-        );
-    if (!ref.mounted) return;
-    await ref.read(onlineOfflineCacheServiceProvider).clearFailures(detail);
-    if (!ref.mounted) return;
-    await ref.read(downloadCenterProvider.notifier).remove(key);
-    if (!ref.mounted) return;
-    state = Map<String, OnlineOfflineDownloadProgress>.of(state)..remove(key);
+    if (!_removing.add(key)) throw StateError('Already clearing cache');
+    try {
+      await cancel(key);
+      if (!ref.mounted) return;
+      await ref
+          .read(onlineOfflineCacheServiceProvider)
+          .clearCachedChapters(
+            sourceUuid: detail.source.uuid,
+            mediaType: detail.source.mediaType,
+            chapterUrls: [for (final c in detail.chapters) c.url],
+          );
+      if (!ref.mounted) return;
+      await ref.read(onlineOfflineCacheServiceProvider).clearFailures(detail);
+      if (!ref.mounted) return;
+      await ref.read(downloadCenterProvider.notifier).remove(key);
+      if (!ref.mounted) return;
+      state = Map<String, OnlineOfflineDownloadProgress>.of(state)..remove(key);
+    } catch (_) {
+      if (ref.mounted) {
+        await ref
+            .read(downloadCenterProvider.notifier)
+            .finish(key, DownloadStatus.failed);
+      }
+      rethrow;
+    } finally {
+      _removing.remove(key);
+    }
   }
 }
 
-final onlineOfflineDownloadProvider = NotifierProvider<
-    OnlineOfflineDownloadController,
-    Map<String, OnlineOfflineDownloadProgress>>(
-  OnlineOfflineDownloadController.new,
-);
+final onlineOfflineDownloadProvider =
+    NotifierProvider<
+      OnlineOfflineDownloadController,
+      Map<String, OnlineOfflineDownloadProgress>
+    >(OnlineOfflineDownloadController.new);

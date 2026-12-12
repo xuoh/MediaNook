@@ -19,6 +19,7 @@ import '../../widgets/library_organization_dialogs.dart';
 import '../../widgets/media_item_context_menu.dart';
 import '../../widgets/media_poster_card.dart';
 import '../../widgets/modern_ui.dart';
+import '../../widgets/episode_check_dialog.dart';
 import '../../widgets/scan_feedback_helper.dart';
 import '../book_reader/pdf_reader_page.dart';
 import '../book_reader/reflow_reader_page.dart';
@@ -818,6 +819,13 @@ class _MediaLibraryPageState extends ConsumerState<MediaLibraryPage> {
                             }
                           },
                         ),
+                        if (isVideoLibrary)
+                          ModernIconButton(
+                            key: const Key('check_video_library'),
+                            icon: AppIcons.checkCircle,
+                            tooltip: l10n.checkLibrary,
+                            onPressed: () => showEpisodeCheck(context),
+                          ),
                         if (isVideoLibrary)
                           FlyoutTarget(
                             controller: _scrapeFlyoutController,

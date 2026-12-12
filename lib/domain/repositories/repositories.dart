@@ -103,6 +103,7 @@ abstract interface class MediaLibraryRepository {
 
   Future<MediaItemWithProgress?> getItemByUuid(String uuid);
   Future<List<MediaChapter>> getChaptersForItem(String mediaItemUuid);
+  Future<List<MediaChapter>> getChaptersForItems(List<String> itemUuids);
   Future<void> touchLastOpened(String mediaItemUuid, DateTime when);
   Future<void> updateCoverCacheKey(String mediaItemUuid, String? coverCacheKey);
   Future<void> updateItemMetadata({
@@ -161,7 +162,7 @@ abstract interface class MediaLibraryRepository {
   );
   Future<void> updateItemTags(String mediaItemUuid, List<String> tags);
   Future<void> batchAddTag(List<String> mediaItemUuids, String tagName);
-  Future<List<MediaItemWithProgress>> getAllActiveItems();
+  Future<List<MediaItemWithProgress>> getAllActiveItems({MediaType? type});
 }
 
 abstract interface class ReadingProgressRepository {

@@ -435,16 +435,26 @@ class DriftMediaLibraryRepository implements MediaLibraryRepository {
   }
 
   @override
-  Future<List<MediaChapter>> getChaptersForItem(String mediaItemUuid) async {
-    final rows = await (_db.select(_db.mediaChaptersTable)
-          ..where(
-            (t) =>
-                t.mediaItemUuid.equals(mediaItemUuid) &
-                t.isDeleted.equals(false),
-          )
-          ..orderBy([(t) => OrderingTerm.asc(t.sortIndex)]))
-        .get();
-    return rows.map(_mapChapter).toList();
+  Future<List<MediaChapter>> getChaptersForItem(String mediaItemUuid) =>
+      getChaptersForItems([mediaItemUuid]);
+
+  @override
+  Future<List<MediaChapter>> getChaptersForItems(List<String> itemUuids) async {
+    final result = <MediaChapter>[];
+    // Bound the number of SQLite variables even on older SQLite builds.
+    for (var i = 0; i < itemUuids.length; i += 400) {
+      final batch = itemUuids.skip(i).take(400);
+      final rows =
+          await (_db.select(_db.mediaChaptersTable)
+                ..where(
+                  (t) =>
+                      t.mediaItemUuid.isIn(batch) & t.isDeleted.equals(false),
+                )
+                ..orderBy([(t) => OrderingTerm.asc(t.sortIndex)]))
+              .get();
+      result.addAll(rows.map(_mapChapter));
+    }
+    return result;
   }
 
   @override
@@ -838,14 +848,17 @@ class DriftMediaLibraryRepository implements MediaLibraryRepository {
   }
 
   @override
-  Future<List<MediaItemWithProgress>> getAllActiveItems() async {
-    final sources = await (_db.select(_db.mediaSourcesTable)
-          ..where((t) => t.isDeleted.equals(false)))
-        .get();
+  Future<List<MediaItemWithProgress>> getAllActiveItems({
+    MediaType? type,
+  }) async {
+    final sources = await (_db.select(
+      _db.mediaSourcesTable,
+    )..where((t) => t.isDeleted.equals(false))).get();
     final sourceMap = {for (final s in sources) s.uuid: s.rootPath};
-    final items = await (_db.select(_db.mediaItemsTable)
-          ..where((t) => t.isDeleted.equals(false)))
-        .get();
+    final query = _db.select(_db.mediaItemsTable)
+      ..where((t) => t.isDeleted.equals(false));
+    if (type != null) query.where((t) => t.mediaType.equals(type.value));
+    final items = await query.get();
     final progresses = await (_db.select(_db.readingProgressTable)
           ..where((t) => t.isDeleted.equals(false)))
         .get();
