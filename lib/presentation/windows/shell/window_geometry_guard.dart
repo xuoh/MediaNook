@@ -2,10 +2,9 @@ import 'dart:math' as math;
 
 import 'package:fluent_ui/fluent_ui.dart';
 
-/// Tracks whether the current window is in compact video Picture-in-Picture
-/// (PiP) mode so main/detached window bounds persistence never overwrites the
-/// user's normal desktop restore size with compact PiP dimensions.
-final ValueNotifier<bool> activeVideoPipMode = ValueNotifier<bool>(false);
+/// Both normal video and PiP use temporary, aspect-constrained bounds.
+/// Neither should replace the saved library or detached window geometry.
+final ValueNotifier<bool> activeVideoWindow = ValueNotifier<bool>(false);
 
 /// Holds the latest verified non-maximized, non-PiP logical window size for the
 /// active process so PiP exit and maximize/restore cycles always know the true

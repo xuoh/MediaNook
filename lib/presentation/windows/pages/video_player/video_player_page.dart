@@ -44,6 +44,7 @@ import 'danmaku_overlay.dart';
 import 'video_player_dialogs.dart';
 import 'video_subtitles.dart';
 import 'video_timeline.dart';
+import 'video_window.dart';
 
 part 'video_episode_panel.dart';
 
@@ -483,8 +484,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
   double _playbackRate = 1.0;
   bool _isFullscreen = false;
   bool _isMiniWindow = false;
-  Size? _preMiniWindowSize;
-  bool _preMiniWindowWasMaximized = false;
+  VideoWindow? _videoWindow;
+  Timer? _windowFitTimer;
   bool _hudVisible = true;
   final _timeline = GlobalKey<VideoTimelineState>();
   Timer? _spaceDelay;
@@ -639,7 +640,12 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     if (!_isWidgetTest) {
       // Pause any active background audio playback when entering video cinema mode.
       unawaited(ref.read(audioPlaybackProvider.notifier).pause());
-      _isFullscreen = WindowManager.instance.getCurrent()?.isFullScreen ?? false;
+      final window = WindowManager.instance.getCurrent();
+      if (window != null) {
+        _videoWindow = VideoWindow(window);
+        activeVideoWindow.value = true;
+        _isFullscreen = window.isFullScreen;
+      }
       _windowListenerId =
           WindowManager.instance.addListener(_onWindowEvent);
       _initMediaKit();
@@ -683,7 +689,29 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     _onlineSources = out;
   }
 
+  void _fitVideoWindow({bool restored = false}) {
+    if (_isWidgetTest || _isClosing || !mounted) return;
+    _windowFitTimer?.cancel();
+    // Width, height, rotation and pixel aspect may arrive separately.
+    _windowFitTimer = Timer(const Duration(milliseconds: 60), () {
+      if (!mounted || _isClosing) return;
+      final window = _videoWindow;
+      if (window == null) return;
+      window.update(videoWindowRatio(
+        _playerSettings.aspectRatioMode,
+        _naturalAspectRatio,
+      ));
+      if (restored) window.fit();
+    });
+  }
+
   void _onWindowEvent(WindowEvent event) {
+    if (_videoWindow != null && event.windowId != _videoWindow!.window.id) {
+      return;
+    }
+    if (event is WindowRestoredEvent || event is WindowExitedFullScreenEvent) {
+      _fitVideoWindow(restored: true);
+    }
     if (event is! WindowCloseRequestedEvent) return;
     if (_allowWindowClose) return;
     if (!event.request.isCancelable) {
@@ -796,6 +824,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
             _decodedVideoHeight = geom.height;
             _naturalAspectRatio = geom.aspectRatio;
           });
+          _fitVideoWindow();
         }
         // Work around `media_kit_video` 2.0.1 swapping native texture width/height
         // when `params.rotate == null` (missing rotation metadata on HLS/MP4/MKV).
@@ -829,6 +858,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
               _decodedVideoHeight = h;
               _naturalAspectRatio = w / h;
             });
+            _fitVideoWindow();
           }
         }
       }),
@@ -842,6 +872,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
               _decodedVideoHeight = h;
               _naturalAspectRatio = w / h;
             });
+            _fitVideoWindow();
           }
         }
       }),
@@ -1011,6 +1042,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     _geometryGen++;
     _danmakuLoadGen++;
     final danmakuLoadGen = _danmakuLoadGen;
+    _windowFitTimer?.cancel();
     _naturalAspectRatio = null;
     _decodedVideoWidth = null;
     _decodedVideoHeight = null;
@@ -2022,58 +2054,20 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       _restoreWindowStateFromMini();
       _isMiniWindow = false;
     }
-    if (!_isWidgetTest) {
-      final win = WindowManager.instance.getCurrent();
-      if (win != null) win.isFullScreen = next;
-    }
+    _videoWindow?.window.isFullScreen = next;
+    if (!next) _fitVideoWindow(restored: true);
     if (mounted) setState(() => _isFullscreen = next);
   }
 
   void _restoreWindowStateFromMini() {
     if (!_isMiniWindow) return;
-    final restoreSize = _preMiniWindowSize ?? lastNormalWindowSize.value;
-    final wasMaximized = _preMiniWindowWasMaximized;
-    _preMiniWindowSize = null;
-    _preMiniWindowWasMaximized = false;
-    if (!_isWidgetTest) {
-      final win = WindowManager.instance.getCurrent();
-      if (win != null) {
-        // Persist user-adjusted compact PiP dimensions before restoring.
-        final pipSz = win.size;
-        if (pipSz.width >= 320 &&
-            pipSz.width <= 960 &&
-            pipSz.height >= 180 &&
-            pipSz.height <= 540 &&
-            mounted) {
-          final vpSettings = ref
-                  .read(appSettingsProvider)
-                  .asData
-                  ?.value
-                  .videoPlayerSettings ??
-              const VideoPlayerSettings();
-          unawaited(
-            ref.read(appSettingsProvider.notifier).updateVideoPlayerSettings(
-                  vpSettings.copyWith(
-                    pipWidth: pipSz.width.toDouble(),
-                    pipHeight: pipSz.height.toDouble(),
-                  ),
-                ),
-          );
-        }
-        win.isAlwaysOnTop = false;
-        win.minimumSize = const Size(920, 620).toNative();
-        final safeRestore = (restoreSize != null &&
-                restoreSize.width >= 920 &&
-                restoreSize.height >= 620)
-            ? restoreSize
-            : const Size(1280, 820);
-        win.setSize(safeRestore.toNative(), false);
-        if (wasMaximized) {
-          win.maximize();
-        }
-      }
-    }
-    activeVideoPipMode.value = false;
+    final size = _videoWindow?.exitPip();
+    if (size == null || !mounted || size.isEmpty) return;
+    unawaited(
+      ref.read(appSettingsProvider.notifier).updateVideoPlayerSettings(
+            _playerSettings.copyWith(pipWidth: size.width, pipHeight: size.height),
+          ),
+    );
   }
 
   Future<void> _exitMiniWindow({bool showOsd = false}) async {
@@ -2095,41 +2089,11 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       return;
     }
     if (_isFullscreen) {
-      if (!_isWidgetTest) {
-        final win = WindowManager.instance.getCurrent();
-        if (win != null) win.isFullScreen = false;
-      }
+      _videoWindow?.window.isFullScreen = false;
       _isFullscreen = false;
     }
-    final vpSettings =
-        ref.read(appSettingsProvider).asData?.value.videoPlayerSettings ??
-            const VideoPlayerSettings();
-    final targetPipSize = Size(vpSettings.pipWidth, vpSettings.pipHeight);
-    if (!_isWidgetTest) {
-      final win = WindowManager.instance.getCurrent();
-      if (win != null) {
-        activeVideoPipMode.value = true;
-        _preMiniWindowWasMaximized = win.isMaximized;
-        if (!_preMiniWindowWasMaximized) {
-          final sz = Size(win.size.width.toDouble(), win.size.height.toDouble());
-          if (sz.width >= 920 && sz.height >= 620) {
-            _preMiniWindowSize = sz;
-            lastNormalWindowSize.value = sz;
-          }
-        } else {
-          // Use the verified pre-maximize normal size instead of reading the
-          // maximized screen size synchronously after unmaximize().
-          _preMiniWindowSize =
-              lastNormalWindowSize.value ?? const Size(1280, 820);
-          win.unmaximize();
-        }
-        win.minimumSize = const Size(320, 180).toNative();
-        win.setSize(targetPipSize.toNative(), false);
-        win.isAlwaysOnTop = true;
-      }
-    } else {
-      activeVideoPipMode.value = true;
-    }
+    final settings = _playerSettings;
+    _videoWindow?.enterPip(Size(settings.pipWidth, settings.pipHeight));
     if (mounted) {
       setState(() {
         _isMiniWindow = true;
@@ -2622,10 +2586,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       _restoreWindowStateFromMini();
       _isMiniWindow = false;
     }
-    if (_isFullscreen && !_isWidgetTest) {
-      final win = WindowManager.instance.getCurrent();
-      if (win != null) win.isFullScreen = false;
-    }
+    if (_isFullscreen) _videoWindow?.window.isFullScreen = false;
     await _persistProgress();
     if (mounted) Navigator.of(context).pop();
   }
@@ -2949,7 +2910,9 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       _restoreWindowStateFromMini();
       _isMiniWindow = false;
     }
-    activeVideoPipMode.value = false;
+    _windowFitTimer?.cancel();
+    _videoWindow?.restore();
+    if (_videoWindow != null) activeVideoWindow.value = false;
     WidgetsBinding.instance.removeObserver(this);
     _spaceDelay?.cancel();
     HardwareKeyboard.instance.removeHandler(_handleHardwareKey);
@@ -3000,8 +2963,12 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
             const VideoPlayerSettings();
     ref.listen(
       appSettingsProvider.select((value) => value.asData?.value.videoPlayerSettings),
-      (_, next) {
-        if (next != null) unawaited(_subtitles?.apply(next));
+      (previous, next) {
+        if (next == null) return;
+        unawaited(_subtitles?.apply(next));
+        if (previous?.aspectRatioMode != next.aspectRatioMode) {
+          _fitVideoWindow();
+        }
       },
     );
     _rememberPlaybackProgress = settings.rememberPlaybackProgress;
@@ -3967,8 +3934,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                     ),
                   _buildTimeline(ratio, bufRatio, dur),
                   const SizedBox(height: 6),
-                  Row(
-                    children: [
+                  _TransportControls(
+                    primary: [
                       // Play / Pause + Episode Nav + Seek +/-10s
                       _CinemaIconBtn(
                         icon: _isPlaying ? AppIcons.pause : AppIcons.play,
@@ -4015,9 +3982,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                         ),
                       ),
                       const SizedBox(width: 10),
-                      // Right control pills: Source Switch (Online), Speed, Danmaku, Subtitles, Episodes, Settings, Volume, Fullscreen
-                      Expanded(
-                        child: Align(
+                    ],
+                    secondary: Align(
                           alignment: Alignment.centerRight,
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
@@ -4140,9 +4106,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                               ],
                             ),
                           ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               );
@@ -5972,6 +5936,31 @@ class _CinemaQualityPill extends StatelessWidget {
   }
 }
 
+class _TransportControls extends StatelessWidget {
+  const _TransportControls({required this.primary, required this.secondary});
+
+  final List<Widget> primary;
+  final Widget secondary;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width >= 600) {
+      return Row(children: [...primary, Expanded(child: secondary)]);
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(mainAxisSize: MainAxisSize.min, children: primary),
+        ),
+        const SizedBox(height: 4),
+        secondary,
+      ],
+    );
+  }
+}
+
 class _CinemaHudButton extends StatefulWidget {
   const _CinemaHudButton({
     super.key,
@@ -5996,6 +5985,14 @@ class _CinemaHudButtonState extends State<_CinemaHudButton> {
   @override
   Widget build(BuildContext context) {
     final pal = context.palette;
+    if (MediaQuery.sizeOf(context).width < 600 && widget.icon != null) {
+      return _CinemaIconBtn(
+        icon: widget.icon!,
+        tooltip: widget.label,
+        active: widget.active,
+        onPressed: widget.onPressed,
+      );
+    }
     final bg = widget.active
         ? pal.accent.withValues(alpha: 0.30)
         : (_hovered ? const Color(0x33FFFFFF) : const Color(0x1FFFFFFF));
@@ -6052,6 +6049,7 @@ class _CinemaIconBtn extends StatefulWidget {
     required this.onPressed,
     this.size = 32,
     this.iconSize = 17,
+    this.active = false,
   });
 
   final IconData icon;
@@ -6059,6 +6057,7 @@ class _CinemaIconBtn extends StatefulWidget {
   final VoidCallback? onPressed;
   final double size;
   final double iconSize;
+  final bool active;
 
   @override
   State<_CinemaIconBtn> createState() => _CinemaIconBtnState();
@@ -6083,9 +6082,11 @@ class _CinemaIconBtnState extends State<_CinemaIconBtn> {
             width: widget.size,
             height: widget.size,
             decoration: BoxDecoration(
-              color: enabled && _hovered
-                  ? const Color(0x30FFFFFF)
-                  : Colors.transparent,
+              color: widget.active
+                  ? context.palette.accent.withValues(alpha: 0.30)
+                  : enabled && _hovered
+                      ? const Color(0x30FFFFFF)
+                      : Colors.transparent,
               borderRadius: AppRadii.fullAll,
             ),
             alignment: Alignment.center,

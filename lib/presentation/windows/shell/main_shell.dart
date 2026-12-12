@@ -163,10 +163,10 @@ class MainShellState extends ConsumerState<MainShell> {
   }
 
   void _scheduleSaveWindowBounds() {
-    if (_isWidgetTest || activeVideoPipMode.value) return;
+    if (_isWidgetTest || activeVideoWindow.value) return;
     _boundsSaveDebounce?.cancel();
     _boundsSaveDebounce = Timer(const Duration(milliseconds: 450), () {
-      if (!mounted || activeVideoPipMode.value) return;
+      if (!mounted || activeVideoWindow.value) return;
       final win = WindowManager.instance.getCurrent();
       if (win == null) return;
       final isMax = win.isMaximized;
@@ -188,7 +188,7 @@ class MainShellState extends ConsumerState<MainShell> {
         isMaximized: isMax,
         isMinimized: isMin,
         isFullScreen: isFs,
-        isPip: activeVideoPipMode.value,
+        isPip: activeVideoWindow.value,
         logicalScreenWidth: screenW,
         logicalScreenHeight: screenH,
       )) {

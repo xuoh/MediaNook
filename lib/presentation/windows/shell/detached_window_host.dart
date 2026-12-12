@@ -66,7 +66,7 @@ class _DetachedWindowHostState extends ConsumerState<DetachedWindowHost> {
           event is WindowRestoredEvent) {
         _boundsSaveDebounce?.cancel();
         _boundsSaveDebounce = Timer(const Duration(milliseconds: 400), () {
-          if (!mounted || activeVideoPipMode.value) return;
+          if (!mounted || activeVideoWindow.value) return;
           final cur = WindowManager.instance.getCurrent();
           if (cur == null) return;
           final isMax = cur.isMaximized;
@@ -90,7 +90,7 @@ class _DetachedWindowHostState extends ConsumerState<DetachedWindowHost> {
             isMaximized: isMax,
             isMinimized: isMin,
             isFullScreen: isFs,
-            isPip: activeVideoPipMode.value,
+            isPip: activeVideoWindow.value,
             logicalScreenWidth: screenW,
             logicalScreenHeight: screenH,
             minWidth: 540.0,

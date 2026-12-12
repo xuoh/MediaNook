@@ -105,6 +105,21 @@ Future<void> close(WidgetTester tester) async {
 
 void main() {
   testWidgets(
+    'portrait video keeps normal and mini controls inside the window',
+    (tester) async {
+      await player(tester);
+      tester.view.physicalSize = const Size(360, 640);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const Key('video_player_pip_btn')));
+      tester.view.physicalSize = const Size(320, 569);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await close(tester);
+    },
+  );
+
+  testWidgets(
     'timeline previews on hover, commits final coordinates once, and cancels without seeking',
     (tester) async {
       final commits = <double>[];
