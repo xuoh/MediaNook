@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../../core/utils/text_encoding.dart';
 import '../../../domain/datasources/video_enhancements_service.dart';
 import '../../../domain/entities/video_player_entities.dart';
+import '../local/subtitle_font_session.dart';
 import 'windows_proxy_resolver.dart';
 
 /// Implements local sidecar subtitle discovery (with CJK encoding auto-detection),
@@ -17,6 +18,9 @@ class LocalAndOnlineSubtitleClient implements SubtitleService {
   LocalAndOnlineSubtitleClient({this.followSystemProxy = true});
 
   final bool followSystemProxy;
+
+  @override
+  SubtitleFontSession createFontSession() => LocalSubtitleFontSession();
 
   static const Duration _timeout = Duration(seconds: 15);
   static const Set<String> supportedSubtitleExtensions = {

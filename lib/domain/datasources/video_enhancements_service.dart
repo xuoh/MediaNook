@@ -47,9 +47,17 @@ abstract interface class DanmakuService {
   });
 }
 
+/// A private directory of fonts for one player. Empty means system fonts only.
+abstract interface class SubtitleFontSession {
+  Future<String> prepare({String? videoPath, String? subtitlePath});
+  Future<void> dispose();
+}
+
 /// Abstracts local sidecar subtitle discovery, encoding-safe reading, and
 /// online subtitle searching/downloading (`dart:io` isolated in `lib/data/`).
 abstract interface class SubtitleService {
+  SubtitleFontSession createFontSession();
+
   /// Discovers `.srt`, `.ass`, `.ssa`, `.vtt`, and `.sub` files beside
   /// [nativeVideoPath] (and inside `Subs/` / `Subtitles/` subfolders).
   Future<List<LocalSubtitleFile>> discoverLocalSubtitles(

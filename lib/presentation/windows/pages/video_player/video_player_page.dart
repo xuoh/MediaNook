@@ -42,6 +42,7 @@ import '../../widgets/modern_ui.dart';
 import '../online/online_cover_image.dart';
 import 'danmaku_overlay.dart';
 import 'video_player_dialogs.dart';
+import 'video_subtitles.dart';
 import 'video_timeline.dart';
 
 part 'video_episode_panel.dart';
@@ -502,6 +503,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
   _PlayerDrawerTab _drawerTab = _PlayerDrawerTab.none;
 
   // Subtitle & Audio state
+  VideoSubtitles? _subtitles;
+  int _subtitleRequest = 0;
   List<SubtitleTrack> _embeddedSubtitles = const [];
   List<AudioTrack> _audioTracks = const [];
   SubtitleTrack _activeSubtitle = SubtitleTrack.auto();
@@ -716,6 +719,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     final player = Player(
       configuration: const PlayerConfiguration(
         title: 'MediaNook',
+        libass: true,
         protocolWhitelist: [
           'udp',
           'rtp',
@@ -746,6 +750,19 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       await native.setProperty('user-agent', _defaultStreamUserAgent);
       await native.setProperty('hwdec', hwdecMode);
       await native.setProperty('sub-delay', '0.0');
+      if (!mounted || _isClosing) {
+        await player.dispose();
+        return;
+      }
+      _subtitles = VideoSubtitles(
+        native,
+        ref.read(subtitleServiceProvider).createFontSession(),
+      );
+      await _subtitles!.apply(_playerSettings);
+      if (!mounted || _isClosing) {
+        await player.dispose();
+        return;
+      }
     }
     final controller = VideoController(
       player,
@@ -983,6 +1000,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     _showDiagnostics = false;
     _appliedIntroSkip = false;
     _appliedOutroSkip = false;
+    final subtitleRequest = ++_subtitleRequest;
     _subtitleDelaySec = 0.0;
     if (_player?.platform case final NativePlayer native) {
       unawaited(native.setProperty('sub-delay', '0.0'));
@@ -1064,6 +1082,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
 
     if (_player != null) {
       try {
+        await _subtitles?.prepareFonts(videoPath: nativePath);
+        if (!mounted || _isClosing || _currentEpisode != ep) return;
         await _player!.open(Media(nativePath), play: true);
         await _player!.setRate(_playbackRate);
         await _player!.setVolume(_isMuted ? 0.0 : _volume);
@@ -1083,7 +1103,12 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
 
     // Auto-discover local sidecar subtitles & sidecar danmaku asynchronously,
     // falling back to silent auto-match against enabled custom danmaku sources.
-    unawaited(_loadAutoSidecars(nativePath, ep: ep, loadGen: danmakuLoadGen));
+    unawaited(_loadAutoSidecars(
+      nativePath,
+      ep: ep,
+      loadGen: danmakuLoadGen,
+      subtitleRequest: subtitleRequest,
+    ));
   }
 
   Future<void> _openOnlineEpisode(
@@ -1211,6 +1236,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
           await native.setProperty('http-proxy', directProxy ?? '');
         }
 
+        await _subtitles?.prepareFonts();
+        if (!mounted || _isClosing || _currentEpisode != ep) return;
         _observation.opening();
         await _player!.open(
           Media(playbackUrl, httpHeaders: playbackHeaders),
@@ -1542,6 +1569,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     String nativePath, {
     required VideoPlaylistItem ep,
     required int loadGen,
+    required int subtitleRequest,
   }) async {
     try {
       final localSubs = await ref
@@ -1551,7 +1579,9 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
       setState(() => _localSubtitles = localSubs);
 
       // Auto-load exact-match sidecar subtitle if present.
-      if (localSubs.isNotEmpty && localSubs.first.isExactStemMatch) {
+      if (_subtitleRequest == subtitleRequest &&
+          localSubs.isNotEmpty &&
+          localSubs.first.isExactStemMatch) {
         await _selectLocalSubtitle(localSubs.first, silent: true);
       }
     } catch (_) {}
@@ -2113,34 +2143,55 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     }
   }
 
+  Future<bool> _loadSubtitleText(
+    int request,
+    String text,
+    String label, {
+    String? language,
+    String? path,
+  }) async {
+    if (!mounted || _isClosing || request != _subtitleRequest) return false;
+    final ep = _currentEpisode;
+    await _subtitles?.prepareFonts(
+      videoPath: ep.isOnline ? null : _nativePathFor(ep),
+      subtitlePath: path,
+    );
+    if (!mounted || _isClosing || request != _subtitleRequest) return false;
+    await _player?.setSubtitleTrack(
+      SubtitleTrack.data(text, title: label, language: language),
+    );
+    if (!mounted || _isClosing || request != _subtitleRequest) return false;
+    setState(() => _activeExternalSubLabel = label);
+    return true;
+  }
+
   Future<void> _selectLocalSubtitle(
     LocalSubtitleFile sub, {
     bool silent = false,
   }) async {
+    final request = ++_subtitleRequest;
     final text = await ref
         .read(subtitleServiceProvider)
         .readLocalSubtitleText(sub.nativePath);
+    if (!mounted || request != _subtitleRequest) return;
     if (text == null || text.trim().isEmpty) {
-      if (!silent && mounted) {
-        _showOsd(AppLocalizations.of(context).vpOsdSubReadFailed);
-      }
+      if (!silent) _showOsd(AppLocalizations.of(context).vpOsdSubReadFailed);
       return;
     }
-    await _player?.setSubtitleTrack(
-      SubtitleTrack.data(
-        text,
-        title: sub.displayLabel,
-        language: sub.languageHint,
-      ),
+    final loaded = await _loadSubtitleText(
+      request,
+      text,
+      sub.displayLabel,
+      language: sub.languageHint,
+      path: sub.nativePath,
     );
-    if (!mounted) return;
-    setState(() => _activeExternalSubLabel = sub.displayLabel);
-    if (!silent) {
+    if (loaded && mounted && !silent) {
       _showOsd(AppLocalizations.of(context).vpOsdSubLoaded(sub.fileName));
     }
   }
 
   Future<void> _pickLocalSubtitleFile() async {
+    final ep = _currentEpisode;
     final file = await openFile(
       acceptedTypeGroups: const [
         XTypeGroup(
@@ -2149,24 +2200,24 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
         ),
       ],
     );
-    if (file == null || !mounted) return;
+    if (file == null || !mounted || ep != _currentEpisode) return;
+    final request = ++_subtitleRequest;
     final l10n = AppLocalizations.of(context);
     final text = await ref
         .read(subtitleServiceProvider)
         .readLocalSubtitleText(file.path);
+    if (!mounted || request != _subtitleRequest) return;
     if (text == null || text.trim().isEmpty) {
       _showOsd(l10n.vpOsdSubEmpty);
       return;
     }
-    await _player?.setSubtitleTrack(
-      SubtitleTrack.data(text, title: file.name),
-    );
-    if (!mounted) return;
-    setState(() => _activeExternalSubLabel = file.name);
-    _showOsd(l10n.vpOsdLocalSubLoaded(file.name));
+    if (await _loadSubtitleText(request, text, file.name, path: file.path)) {
+      _showOsd(l10n.vpOsdLocalSubLoaded(file.name));
+    }
   }
 
   Future<void> _openOnlineSubtitleSearch() async {
+    final ep = _currentEpisode;
     final res = await showOnlineSubtitleSearchDialog(
       context: context,
       ref: ref,
@@ -2175,18 +2226,22 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
           ? '${widget.entry.item.title} ${_currentEpisode.title}'
           : widget.entry.item.title,
     );
-    if (res == null || !mounted) return;
-    await _player?.setSubtitleTrack(
-      SubtitleTrack.data(res.content, title: res.label),
+    if (res == null || !mounted || ep != _currentEpisode) return;
+    final request = ++_subtitleRequest;
+    final loaded = await _loadSubtitleText(
+      request,
+      res.content,
+      res.label,
+      path: res.savedPath,
     );
-    if (!mounted) return;
-    setState(() => _activeExternalSubLabel = res.label);
+    if (!loaded || !mounted) return;
     if (res.savedPath != null) {
       // Refresh discovered sidecar subtitles.
       final updated = await ref
           .read(subtitleServiceProvider)
           .discoverLocalSubtitles(_nativePathFor(_currentEpisode));
-      if (mounted) setState(() => _localSubtitles = updated);
+      if (!mounted || request != _subtitleRequest) return;
+      setState(() => _localSubtitles = updated);
     }
     if (!mounted) return;
     final l10n = AppLocalizations.of(context);
@@ -2923,7 +2978,11 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
         await _persistChain;
         await _persistSnapshot(snapshot);
       } finally {
-        await player?.dispose();
+        try {
+          await player?.dispose();
+        } finally {
+          await _subtitles?.dispose();
+        }
       }
     }());
     _positionNotifier.dispose();
@@ -2939,6 +2998,12 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
     final settings =
         ref.watch(appSettingsProvider).asData?.value.videoPlayerSettings ??
             const VideoPlayerSettings();
+    ref.listen(
+      appSettingsProvider.select((value) => value.asData?.value.videoPlayerSettings),
+      (_, next) {
+        if (next != null) unawaited(_subtitles?.apply(next));
+      },
+    );
     _rememberPlaybackProgress = settings.rememberPlaybackProgress;
     final (videoFit, aspectRatio) =
         _resolveAspectRatio(settings.aspectRatioMode);
@@ -3022,29 +3087,6 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                             fit: videoFit,
                             aspectRatio: aspectRatio,
                             fill: const Color(0xFF000000),
-                            subtitleViewConfiguration:
-                                SubtitleViewConfiguration(
-                              style: TextStyle(
-                                height: 1.35,
-                                fontSize: settings.subtitleFontSize,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFFFFFFFF),
-                                fontFamily: 'Microsoft YaHei UI',
-                                shadows: const [
-                                  Shadow(
-                                    color: Color(0xDD000000),
-                                    blurRadius: 6,
-                                    offset: Offset(0, 1.5),
-                                  ),
-                                ],
-                              ),
-                              padding: EdgeInsets.fromLTRB(
-                                28,
-                                12,
-                                28,
-                                settings.subtitleBottomPadding,
-                              ),
-                            ),
                           ),
                         )
                       : const Center(
@@ -5134,9 +5176,155 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
         );
   }
 
+  Widget _buildSubtitleStyle(VideoPlayerSettings settings) {
+    final l10n = AppLocalizations.of(context);
+    final save = ref.read(appSettingsProvider.notifier).updateVideoPlayerSettings;
+    final mode = settings.subtitleStyleMode;
+    const label = TextStyle(color: Color(0xB3FFFFFF), fontSize: 12);
+    final fonts = {
+      'Microsoft YaHei UI': l10n.vpSubFontYaHei,
+      'SimSun': l10n.vpSubFontSong,
+      'SimHei': l10n.vpSubFontHei,
+      'KaiTi': l10n.vpSubFontKai,
+      'Arial': 'Arial',
+    };
+    final colors = {
+      0xFFFFFF: l10n.vpSubWhite,
+      0xFFDD60: l10n.vpSubGold,
+      0x89F5C2: l10n.vpSubMint,
+      0x8CDBFF: l10n.vpSubSky,
+      0xFFAEC9: l10n.vpSubRose,
+    };
+    return _CinemaSectionCard(
+      title: l10n.vpSecSubStyle,
+      icon: AppIcons.lineSpacing,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final option in SubtitleStyleMode.values)
+                _SpeedChip(
+                  key: Key('vp_sub_style_${option.name}'),
+                  label: switch (option) {
+                    SubtitleStyleMode.original => l10n.vpSubOriginal,
+                    SubtitleStyleMode.scaled => l10n.vpSubScaled,
+                    SubtitleStyleMode.custom => l10n.vpSubCustom,
+                  },
+                  active: mode == option,
+                  onTap: () => save(settings.copyWith(subtitleStyleMode: option)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            switch (mode) {
+              SubtitleStyleMode.original => l10n.vpSubOriginalHint,
+              SubtitleStyleMode.scaled => l10n.vpSubScaledHint,
+              SubtitleStyleMode.custom => l10n.vpSubCustomHint,
+            },
+            style: label,
+          ),
+          if (mode == SubtitleStyleMode.scaled) ...[
+            const SizedBox(height: 12),
+            _DrawerSliderRow(
+              label: l10n.vpSubScale,
+              valueText: '${(settings.subtitleScale * 100).round()}%',
+              value: settings.subtitleScale,
+              min: 0.5,
+              max: 2,
+              divisions: 30,
+              onChanged: (v) => save(settings.copyWith(subtitleScale: v)),
+            ),
+          ],
+          if (mode == SubtitleStyleMode.custom) ...[
+            const SizedBox(height: 12),
+            Text(l10n.fontFamily, style: label),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final font in fonts.entries)
+                  _SpeedChip(
+                    label: font.value,
+                    active: settings.subtitleFont == font.key,
+                    onTap: () => save(settings.copyWith(subtitleFont: font.key)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(l10n.vpSubColor, style: label),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final color in colors.entries)
+                  Tooltip(
+                    message: color.value,
+                    child: Semantics(
+                      button: true,
+                      selected: settings.subtitleColor == color.key,
+                      child: GestureDetector(
+                        onTap: () => save(settings.copyWith(subtitleColor: color.key)),
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Color(0xFF000000 | color.key),
+                            ),
+                            child: settings.subtitleColor == color.key
+                                ? const Icon(AppIcons.check, size: 18, color: Color(0xFF152030))
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            _DrawerSliderRow(
+              label: l10n.vpSubFontSize,
+              valueText: settings.subtitleFontSize.round().toString(),
+              value: settings.subtitleFontSize,
+              min: 18,
+              max: 64,
+              divisions: 23,
+              onChanged: (v) => save(settings.copyWith(subtitleFontSize: v)),
+            ),
+            _DrawerSliderRow(
+              label: l10n.vpSubOutline,
+              valueText: settings.subtitleOutline.toStringAsFixed(1),
+              value: settings.subtitleOutline,
+              min: 0,
+              max: 8,
+              divisions: 16,
+              onChanged: (v) => save(settings.copyWith(subtitleOutline: v)),
+            ),
+            _DrawerSliderRow(
+              label: l10n.vpSubBottomMargin,
+              valueText: settings.subtitleBottomPadding.round().toString(),
+              value: settings.subtitleBottomPadding,
+              min: 8,
+              max: 120,
+              divisions: 28,
+              onChanged: (v) => save(settings.copyWith(subtitleBottomPadding: v)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildSubtitlesDrawer(VideoPlayerSettings settings) {
     final l10n = AppLocalizations.of(context);
-    final notifier = ref.read(appSettingsProvider.notifier);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -5167,6 +5355,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                     icon: AppIcons.prohibited,
                     label: l10n.vpDisableSubBtn,
                     onPressed: () async {
+                      ++_subtitleRequest;
                       await _player?.setSubtitleTrack(SubtitleTrack.no());
                       if (mounted) {
                         setState(() => _activeExternalSubLabel = null);
@@ -5201,6 +5390,8 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
             ],
           ),
         ),
+        const SizedBox(height: 12),
+        _buildSubtitleStyle(settings),
         const SizedBox(height: 12),
         _CinemaSectionCard(
           title: l10n.vpSecLocalAndEmbeddedSubs,
@@ -5253,6 +5444,7 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
                     selected: _activeExternalSubLabel == null &&
                         _activeSubtitle.id == tr.id,
                     onTap: () async {
+                      ++_subtitleRequest;
                       await _player?.setSubtitleTrack(tr);
                       if (mounted) {
                         setState(() => _activeExternalSubLabel = null);
@@ -5335,36 +5527,6 @@ class _VideoPlayerPageState extends ConsumerState<VideoPlayerPage> with WidgetsB
           ),
         ),
         const SizedBox(height: 12),
-        _CinemaSectionCard(
-          title: l10n.vpSecSubStyle,
-          icon: AppIcons.lineSpacing,
-          child: Column(
-            children: [
-              _DrawerSliderRow(
-                label: l10n.vpSubFontSize,
-                valueText: '${settings.subtitleFontSize.round()} px',
-                value: settings.subtitleFontSize,
-                min: 18,
-                max: 64,
-                divisions: 23,
-                onChanged: (v) => notifier.updateVideoPlayerSettings(
-                  settings.copyWith(subtitleFontSize: v),
-                ),
-              ),
-              _DrawerSliderRow(
-                label: l10n.vpSubBottomMargin,
-                valueText: '${settings.subtitleBottomPadding.round()} px',
-                value: settings.subtitleBottomPadding,
-                min: 8,
-                max: 120,
-                divisions: 28,
-                onChanged: (v) => notifier.updateVideoPlayerSettings(
-                  settings.copyWith(subtitleBottomPadding: v),
-                ),
-              ),
-            ],
-          ),
-        ),
         if (_audioTracks.length > 1) ...[
           const SizedBox(height: 12),
           _CinemaSectionCard(

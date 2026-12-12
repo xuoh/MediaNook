@@ -3433,6 +3433,60 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vpSecSubStyle => '字幕样式';
 
   @override
+  String get vpSubOriginal => '原始样式';
+
+  @override
+  String get vpSubScaled => '原样缩放';
+
+  @override
+  String get vpSubCustom => '自定义';
+
+  @override
+  String get vpSubOriginalHint => '保留 ASS / SSA 的字体、颜色、位置和特效。普通文本字幕沿用自定义设置。';
+
+  @override
+  String get vpSubScaledHint => '保留原有样式并调整字幕大小。定位特效可能受缩放影响。';
+
+  @override
+  String get vpSubCustomHint => '统一文字字幕的样式和位置，忽略原有排版与特效。图片字幕保留原貌。';
+
+  @override
+  String get vpSubScale => '整体缩放';
+
+  @override
+  String get vpSubOutline => '黑色描边';
+
+  @override
+  String get vpSubColor => '文字颜色';
+
+  @override
+  String get vpSubWhite => '白色';
+
+  @override
+  String get vpSubGold => '金黄';
+
+  @override
+  String get vpSubMint => '薄荷绿';
+
+  @override
+  String get vpSubSky => '天蓝';
+
+  @override
+  String get vpSubRose => '粉色';
+
+  @override
+  String get vpSubFontYaHei => '微软雅黑';
+
+  @override
+  String get vpSubFontSong => '宋体';
+
+  @override
+  String get vpSubFontHei => '黑体';
+
+  @override
+  String get vpSubFontKai => '楷体';
+
+  @override
   String get vpSubFontSize => '字幕字号';
 
   @override

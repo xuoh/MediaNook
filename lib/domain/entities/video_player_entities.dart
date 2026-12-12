@@ -376,6 +376,8 @@ int? episodeCountdown({
   return ms <= 0 ? 0 : (ms / 1000).ceil();
 }
 
+enum SubtitleStyleMode { original, scaled, custom }
+
 /// Persistent preferences for the built-in `media_kit` video player, danmaku
 /// engine, custom speeds, hardware decode, per-work skip intro/outro, and
 /// online subtitle search.
@@ -419,6 +421,11 @@ class VideoPlayerSettings {
     this.danmakuSources = const [],
     this.openSubtitlesApiKey = '',
     this.customSubtitleApiUrl = '',
+    this.subtitleStyleMode = SubtitleStyleMode.original,
+    this.subtitleScale = 1.0,
+    this.subtitleFont = 'Microsoft YaHei UI',
+    this.subtitleColor = 0xFFFFFF,
+    this.subtitleOutline = 2.0,
     this.subtitleFontSize = 36.0,
     this.subtitleBottomPadding = 28.0,
     this.aspectRatioMode = 'auto',
@@ -452,6 +459,11 @@ class VideoPlayerSettings {
   // Subtitle search & styling
   final String openSubtitlesApiKey;
   final String customSubtitleApiUrl;
+  final SubtitleStyleMode subtitleStyleMode;
+  final double subtitleScale;
+  final String subtitleFont;
+  final int subtitleColor;
+  final double subtitleOutline;
   final double subtitleFontSize;
   final double subtitleBottomPadding;
   final String aspectRatioMode;
@@ -508,6 +520,11 @@ class VideoPlayerSettings {
     List<DanmakuSourceConfig>? danmakuSources,
     String? openSubtitlesApiKey,
     String? customSubtitleApiUrl,
+    SubtitleStyleMode? subtitleStyleMode,
+    double? subtitleScale,
+    String? subtitleFont,
+    int? subtitleColor,
+    double? subtitleOutline,
     double? subtitleFontSize,
     double? subtitleBottomPadding,
     String? aspectRatioMode,
@@ -544,6 +561,13 @@ class VideoPlayerSettings {
       danmakuSources: danmakuSources ?? this.danmakuSources,
       openSubtitlesApiKey: openSubtitlesApiKey ?? this.openSubtitlesApiKey,
       customSubtitleApiUrl: customSubtitleApiUrl ?? this.customSubtitleApiUrl,
+      subtitleStyleMode: subtitleStyleMode ?? this.subtitleStyleMode,
+      subtitleScale: (subtitleScale ?? this.subtitleScale).clamp(0.5, 2.0),
+      subtitleFont: subtitleFont?.trim().isNotEmpty == true
+          ? subtitleFont!.trim()
+          : this.subtitleFont,
+      subtitleColor: (subtitleColor ?? this.subtitleColor) & 0xFFFFFF,
+      subtitleOutline: (subtitleOutline ?? this.subtitleOutline).clamp(0.0, 8.0),
       subtitleFontSize:
           (subtitleFontSize ?? this.subtitleFontSize).clamp(18.0, 64.0),
       subtitleBottomPadding:
@@ -579,6 +603,11 @@ class VideoPlayerSettings {
         'danmakuSources': danmakuSources.map((s) => s.toJson()).toList(),
         'openSubtitlesApiKey': openSubtitlesApiKey,
         'customSubtitleApiUrl': customSubtitleApiUrl,
+        'subtitleStyleMode': subtitleStyleMode.name,
+        'subtitleScale': subtitleScale,
+        'subtitleFont': subtitleFont,
+        'subtitleColor': subtitleColor,
+        'subtitleOutline': subtitleOutline,
         'subtitleFontSize': subtitleFontSize,
         'subtitleBottomPadding': subtitleBottomPadding,
         'aspectRatioMode': aspectRatioMode,
@@ -669,6 +698,19 @@ class VideoPlayerSettings {
       danmakuSources: sources,
       openSubtitlesApiKey: json['openSubtitlesApiKey'] as String? ?? '',
       customSubtitleApiUrl: json['customSubtitleApiUrl'] as String? ?? '',
+      subtitleStyleMode: SubtitleStyleMode.values.firstWhere(
+        (mode) => mode.name == json['subtitleStyleMode'],
+        orElse: () => SubtitleStyleMode.original,
+      ),
+      subtitleScale:
+          ((json['subtitleScale'] as num?)?.toDouble() ?? 1.0).clamp(0.5, 2.0),
+      subtitleFont: switch (json['subtitleFont']) {
+        final String font when font.trim().isNotEmpty => font.trim(),
+        _ => 'Microsoft YaHei UI',
+      },
+      subtitleColor: ((json['subtitleColor'] as int?) ?? 0xFFFFFF) & 0xFFFFFF,
+      subtitleOutline:
+          ((json['subtitleOutline'] as num?)?.toDouble() ?? 2.0).clamp(0.0, 8.0),
       subtitleFontSize:
           ((json['subtitleFontSize'] as num?)?.toDouble() ?? 36.0)
               .clamp(18.0, 64.0),

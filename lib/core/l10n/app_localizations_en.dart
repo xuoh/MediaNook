@@ -3515,6 +3515,63 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vpSecSubStyle => 'Subtitle Style';
 
   @override
+  String get vpSubOriginal => 'Original';
+
+  @override
+  String get vpSubScaled => 'Scaled';
+
+  @override
+  String get vpSubCustom => 'Custom';
+
+  @override
+  String get vpSubOriginalHint =>
+      'Keep ASS / SSA fonts, colors, positioning and effects. Plain text uses your custom settings.';
+
+  @override
+  String get vpSubScaledHint =>
+      'Resize styled subtitles. Scaling may affect positioned effects.';
+
+  @override
+  String get vpSubCustomHint =>
+      'Replace text styling and positioning, including effects. Bitmap subtitles retain their appearance.';
+
+  @override
+  String get vpSubScale => 'Scale';
+
+  @override
+  String get vpSubOutline => 'Black outline';
+
+  @override
+  String get vpSubColor => 'Text color';
+
+  @override
+  String get vpSubWhite => 'White';
+
+  @override
+  String get vpSubGold => 'Gold';
+
+  @override
+  String get vpSubMint => 'Mint';
+
+  @override
+  String get vpSubSky => 'Sky blue';
+
+  @override
+  String get vpSubRose => 'Pink';
+
+  @override
+  String get vpSubFontYaHei => 'YaHei UI';
+
+  @override
+  String get vpSubFontSong => 'SimSun';
+
+  @override
+  String get vpSubFontHei => 'SimHei';
+
+  @override
+  String get vpSubFontKai => 'KaiTi';
+
+  @override
   String get vpSubFontSize => 'Font Size';
 
   @override

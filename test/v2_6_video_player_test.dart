@@ -744,6 +744,30 @@ Dialogue: 0,0:00:07.25,0:00:11.25,Bottom,,0,0,0,,{\\an2}底部提示
       await tester.tap(find.text('字幕'));
       await tester.pumpAndSettle();
       expect(find.text('字幕与音轨'), findsOneWidget);
+      final original = find.byKey(const Key('vp_sub_style_original'));
+      final scaled = find.byKey(const Key('vp_sub_style_scaled'));
+      final custom = find.byKey(const Key('vp_sub_style_custom'));
+      VideoPlayerSettings current() =>
+          container.read(appSettingsProvider).requireValue.videoPlayerSettings;
+      expect(current().subtitleStyleMode, SubtitleStyleMode.original);
+      await tester.ensureVisible(scaled);
+      await tester.tap(scaled);
+      await tester.pumpAndSettle();
+      expect(current().subtitleStyleMode, SubtitleStyleMode.scaled);
+      expect(find.text('整体缩放'), findsOneWidget);
+      await tester.tap(custom);
+      await tester.pumpAndSettle();
+      expect(current().subtitleStyleMode, SubtitleStyleMode.custom);
+      expect(find.text('黑色描边'), findsOneWidget);
+      await tester.ensureVisible(find.text('楷体'));
+      await tester.tap(find.text('楷体'));
+      await tester.pumpAndSettle();
+      expect(current().subtitleFont, 'KaiTi');
+      await tester.ensureVisible(original);
+      await tester.tap(original);
+      await tester.pumpAndSettle();
+      expect(current().subtitleStyleMode, SubtitleStyleMode.original);
+      expect(find.text('黑色描边'), findsNothing);
 
       await tester.tap(find.text('选集 (1/2)'));
       await tester.pumpAndSettle();

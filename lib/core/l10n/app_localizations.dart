@@ -6179,6 +6179,114 @@ abstract class AppLocalizations {
   /// **'字幕样式'**
   String get vpSecSubStyle;
 
+  /// No description provided for @vpSubOriginal.
+  ///
+  /// In zh, this message translates to:
+  /// **'原始样式'**
+  String get vpSubOriginal;
+
+  /// No description provided for @vpSubScaled.
+  ///
+  /// In zh, this message translates to:
+  /// **'原样缩放'**
+  String get vpSubScaled;
+
+  /// No description provided for @vpSubCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义'**
+  String get vpSubCustom;
+
+  /// No description provided for @vpSubOriginalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留 ASS / SSA 的字体、颜色、位置和特效。普通文本字幕沿用自定义设置。'**
+  String get vpSubOriginalHint;
+
+  /// No description provided for @vpSubScaledHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留原有样式并调整字幕大小。定位特效可能受缩放影响。'**
+  String get vpSubScaledHint;
+
+  /// No description provided for @vpSubCustomHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'统一文字字幕的样式和位置，忽略原有排版与特效。图片字幕保留原貌。'**
+  String get vpSubCustomHint;
+
+  /// No description provided for @vpSubScale.
+  ///
+  /// In zh, this message translates to:
+  /// **'整体缩放'**
+  String get vpSubScale;
+
+  /// No description provided for @vpSubOutline.
+  ///
+  /// In zh, this message translates to:
+  /// **'黑色描边'**
+  String get vpSubOutline;
+
+  /// No description provided for @vpSubColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字颜色'**
+  String get vpSubColor;
+
+  /// No description provided for @vpSubWhite.
+  ///
+  /// In zh, this message translates to:
+  /// **'白色'**
+  String get vpSubWhite;
+
+  /// No description provided for @vpSubGold.
+  ///
+  /// In zh, this message translates to:
+  /// **'金黄'**
+  String get vpSubGold;
+
+  /// No description provided for @vpSubMint.
+  ///
+  /// In zh, this message translates to:
+  /// **'薄荷绿'**
+  String get vpSubMint;
+
+  /// No description provided for @vpSubSky.
+  ///
+  /// In zh, this message translates to:
+  /// **'天蓝'**
+  String get vpSubSky;
+
+  /// No description provided for @vpSubRose.
+  ///
+  /// In zh, this message translates to:
+  /// **'粉色'**
+  String get vpSubRose;
+
+  /// No description provided for @vpSubFontYaHei.
+  ///
+  /// In zh, this message translates to:
+  /// **'微软雅黑'**
+  String get vpSubFontYaHei;
+
+  /// No description provided for @vpSubFontSong.
+  ///
+  /// In zh, this message translates to:
+  /// **'宋体'**
+  String get vpSubFontSong;
+
+  /// No description provided for @vpSubFontHei.
+  ///
+  /// In zh, this message translates to:
+  /// **'黑体'**
+  String get vpSubFontHei;
+
+  /// No description provided for @vpSubFontKai.
+  ///
+  /// In zh, this message translates to:
+  /// **'楷体'**
+  String get vpSubFontKai;
+
   /// No description provided for @vpSubFontSize.
   ///
   /// In zh, this message translates to:
