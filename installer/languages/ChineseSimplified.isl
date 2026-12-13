@@ -19,7 +19,6 @@ ButtonNo=否(&N)
 ButtonNoToAll=全否(&O)
 ButtonFinish=完成(&F)
 ButtonBrowse=浏览(&R)...
-WizardWelcome=欢迎使用 %1 安装向导
 WelcomeLabel1=欢迎使用 [name] 安装向导
 WelcomeLabel2=即将安装 [name/ver] 到您的电脑。%n%n建议先关闭正在运行的 MediaNook 后再继续。
 WizardLicense=开源许可协议

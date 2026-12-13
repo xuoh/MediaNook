@@ -603,13 +603,14 @@ void main() {
       expect(watcher.offlineSourceUuids, contains('src-usb'));
 
       // Drive reconnects.
+      final firstReconnect = watcher.changes.first;
       online = true;
       await watcher.checkHealthNow();
       expect(attachCount, 2);
       expect(watcher.activeSourceUuids, contains('src-usb'));
       expect(watcher.offlineSourceUuids, isEmpty);
 
-      await Future<void>.delayed(const Duration(milliseconds: 90));
+      await firstReconnect.timeout(const Duration(seconds: 5));
       expect(events.length, 1);
       expect(events.first, 'src-usb');
 
@@ -620,11 +621,12 @@ void main() {
       expect(watcher.offlineSourceUuids, contains('src-usb'));
 
       // Health check re-attaches once reachable again.
+      final secondReconnect = watcher.changes.first;
       await watcher.checkHealthNow();
       expect(attachCount, 3);
       expect(watcher.activeSourceUuids, contains('src-usb'));
-      await Future<void>.delayed(const Duration(milliseconds: 90));
-      expect(events.length, 2);
+      await secondReconnect.timeout(const Duration(seconds: 5));
+      expect(events, ['src-usb', 'src-usb']);
     });
   });
 }

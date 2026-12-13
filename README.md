@@ -1,10 +1,16 @@
 # MediaNook
 
-[![Version](https://img.shields.io/badge/version-v5.1.0-2563EB.svg)](https://github.com/xuoh/MediaNook/releases)
+[![Version](https://img.shields.io/badge/version-v5.2.0-2563EB.svg)](https://github.com/xuoh/MediaNook/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0078D4.svg)](https://github.com/xuoh/MediaNook/releases)
 [![License](https://img.shields.io/badge/license-MIT-16A34A.svg)](LICENSE)
 
 MediaNook 是一款基于 **Flutter** 开发的 Windows 桌面端本地与自扩展媒体管理工具，用于在同一套轻量界面下整理、阅读与播放本地及用户自行接入的图书、漫画、视频与音频资源。
+
+## 5.2.0 更新亮点
+
+- **播放与选集**　悬停进度条预览本地画面，长按空格临时切到 3 倍速。在独立选集面板跨季搜索，字幕默认保留 ASS / SSA 原有样式。
+- **媒体库整理**　在视频库检查缺集与重复集。移动整个媒体目录后，可在「媒体源」中重新关联目录，核对差异并保留进度和手动归类。
+- **下载与续播**　在侧栏「下载管理」查看四类媒体的下载进度和空间占用，重试失败章节，或直接离线打开。首页「继续」会显示上次读到的章节、页码或播放位置。
 
 ---
 
@@ -61,8 +67,8 @@ MediaNook 是一款基于 **Flutter** 开发的 Windows 桌面端本地与自扩
 
 | 版本形态 | 文件名示例 | 适用场景 |
 |---|---|---|
-| **安装版（推荐）** | `MediaNook-5.1.0-windows-x64-setup.exe` | 标准 Windows 安装向导，单用户免管理员安装，支持可选右键「打开方式」文件关联与开始菜单快捷方式 |
-| **便携版** | `MediaNook-5.1.0-windows-x64-portable.zip` | 解压即用，内含 `portable.mode` 标记，全部数据库与缓存保存在程序同级 `data/` 目录 |
+| **安装版（推荐）** | `MediaNook-5.2.0-windows-x64-setup.exe` | 标准 Windows 安装向导，单用户免管理员安装，支持可选右键「打开方式」文件关联与开始菜单快捷方式 |
+| **便携版** | `MediaNook-5.2.0-windows-x64-portable.zip` | 解压即用，内含 `portable.mode` 标记，全部数据库与缓存保存在程序同级 `data/` 目录 |
 | **校验清单** | `SHA256SUMS.txt` | 用于核对安装包与压缩包的 SHA-256 文件完整性 |
 
 ### 系统要求
@@ -77,7 +83,7 @@ MediaNook 是一款基于 **Flutter** 开发的 Windows 桌面端本地与自扩
 可在 PowerShell 中核对下载文件的 SHA-256 哈希值：
 
 ```powershell
-Get-FileHash .\MediaNook-5.1.0-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\MediaNook-5.2.0-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 ---

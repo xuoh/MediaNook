@@ -356,19 +356,37 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('缓存所选 (2)'), findsOneWidget);
 
-      await tester.runAsync(() async {
-        await HttpOverrides.runWithHttpOverrides(() async {
-          await tester.tap(find.byKey(const Key('online_cache_selected_btn')));
-          await Future<void>.delayed(const Duration(milliseconds: 250));
-        }, _DirectHttpOverrides());
-      });
+      // The controller publishes progress before the journal reaches disk.
+      // Wait for the actual persisted result in the same real I/O zone as the tap.
+      Future<DownloadTask?> tapAndWaitForSave(
+        Finder button,
+        DownloadStatus status,
+      ) {
+        return tester.runAsync(() async {
+          return HttpOverrides.runWithHttpOverrides(() async {
+            await tester.tap(button);
+            final key = '${source.uuid}::${item.detailUrl}';
+            final timer = Stopwatch()..start();
+            while (true) {
+              final saved = await diskCache.loadTask(key);
+              if (saved != null && saved.status == status) return saved;
+              if (timer.elapsed >= const Duration(seconds: 10)) {
+                fail('Expected $status on disk, last observed ${saved?.status}');
+              }
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+            }
+          }, _DirectHttpOverrides());
+        });
+      }
+
+      final failed = await tapAndWaitForSave(
+        find.byKey(const Key('online_cache_selected_btn')),
+        DownloadStatus.failed,
+      );
       await tester.pump(const Duration(milliseconds: 250));
 
       expect(fakeService.resolvedChapterUrls, ['$baseUrl/ep1.mp4', '$baseUrl/ep3.mp4']);
-      await tester.runAsync(()async{
-        final saved=await diskCache.loadTask('vid-src-1::$baseUrl/work/1');
-        expect(saved!.failures,{'$baseUrl/ep3.mp4':'invalid'});
-      });
+      expect(failed!.failures, {'$baseUrl/ep3.mp4': 'invalid'});
       final failedBtn = find.byKey(const Key('online_detail_offline_failed_btn'));
       await tester.ensureVisible(failedBtn);
       await tester.tap(failedBtn);
@@ -377,19 +395,14 @@ void main() {
       expect(find.descendant(of: failedDialog, matching: find.text('第3集')), findsOneWidget);
       expect(find.descendant(of: failedDialog, matching: find.text('第1集')), findsNothing);
       fakeService.failedChapterUrls.clear();
-      await tester.runAsync(() async {
-        await HttpOverrides.runWithHttpOverrides(() async {
-          await tester.tap(find.text('重试失败项'));
-          await Future<void>.delayed(const Duration(milliseconds: 250));
-        }, _DirectHttpOverrides());
-      });
+      final retried = await tapAndWaitForSave(
+        find.text('重试失败项'),
+        DownloadStatus.completed,
+      );
       await tester.pumpAndSettle();
       expect(fakeService.resolvedChapterUrls, ['$baseUrl/ep1.mp4', '$baseUrl/ep3.mp4', '$baseUrl/ep3.mp4']);
       expect(failedBtn, findsNothing);
-      await tester.runAsync(()async{
-        final saved=await diskCache.loadTask('vid-src-1::$baseUrl/work/1');
-        expect(saved!.failures,isEmpty);
-      });
+      expect(retried!.failures, isEmpty);
       final cached = await tester.runAsync(
         () => diskCache.listCachedMediaStreamUrls(
           sourceUuid: 'vid-src-1',
